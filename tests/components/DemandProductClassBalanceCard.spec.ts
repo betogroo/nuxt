@@ -111,11 +111,44 @@ describe('DemandProductClassBalanceCard Component', () => {
     }
 
     const wrapper = mount(DemandProductClassBalanceCard, {
-      props: { balance, loading: false },
+      props: { balance, loading: false, modality: 'dispensation' },
       global: { stubs: commonStubs },
     })
 
     expect(wrapper.text()).toContain('Atenção: A inclusão deste item ultrapassará o teto da classe')
     expect(wrapper.find('.text-error').exists()).toBe(true)
+  })
+
+  it('does not render ceiling warning alert or error styling when modality is bidding (Pregão)', () => {
+    const balance: SingleClassBalanceResult = {
+      classId: '7530',
+      className: 'Papelaria e Papel',
+      hasLinkedClass: true,
+      year: 2026,
+      ceilingAmount: 5000,
+      isCeilingConfigured: true,
+      committedInOtherDemands: 3000,
+      currentDemandAmount: 4500,
+      currentBalance: -2500,
+      additionAmount: 1200,
+      projectedBalance: -3700,
+      isExceededCurrently: true,
+      willExceedWithAddition: true,
+    }
+
+    const wrapper = mount(DemandProductClassBalanceCard, {
+      props: { balance, loading: false, modality: 'bidding' },
+      global: { stubs: commonStubs },
+    })
+
+    expect(wrapper.text()).toContain('Classe 7530')
+    expect(wrapper.text()).toContain('Modalidade Pregão (sem limite de teto de dispensa)')
+    expect(wrapper.text()).toContain('Total na demanda após inserir:')
+    expect(wrapper.text()).not.toContain(
+      'Atenção: A inclusão deste item ultrapassará o teto da classe',
+    )
+    expect(wrapper.text()).not.toContain('Teto anual (2026):')
+    expect(wrapper.text()).not.toContain('Saldo Disponível')
+    expect(wrapper.find('.text-error').exists()).toBe(false)
   })
 })

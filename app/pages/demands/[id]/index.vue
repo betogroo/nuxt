@@ -1848,7 +1848,7 @@
                   <div class="text-body-1 font-weight-medium d-flex align-center ga-1">
                     <span>{{ formatDemandModality(demand?.modality) }}</span>
                     <UiChip
-                      v-if="demandClassCeilingCheck.isExceeded"
+                      v-if="demandClassCeilingCheck.isExceeded && demand?.modality !== 'bidding'"
                       color="warning"
                       size="xs"
                       title="Teto anual por classe excedido: Dispensa indisponível"
@@ -3105,6 +3105,7 @@
           :balance="addingItemClassBalance"
           class="mt-4"
           :loading="isSpendingDataLoading"
+          :modality="demand?.modality"
         />
       </template>
 
@@ -3257,6 +3258,7 @@
           :balance="addingItemClassBalance"
           class="mt-4"
           :loading="isSpendingDataLoading"
+          :modality="demand?.modality"
         />
 
         <div class="text-right">

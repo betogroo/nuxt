@@ -1,17 +1,23 @@
 <script setup lang="ts">
+  import { computed } from 'vue'
   import type { SingleClassBalanceResult } from '~/utils/demandClassBalanceTable'
+  import type { DemandModality } from '~/utils/demandModality'
   import { formatCurrency } from '~/utils/formatters'
 
   const props = withDefaults(
     defineProps<{
       balance?: SingleClassBalanceResult | null
       loading?: boolean
+      modality?: DemandModality | null
     }>(),
     {
       balance: null,
       loading: false,
+      modality: 'dispensation',
     },
   )
+
+  const isCeilingApplicable = computed(() => props.modality !== 'bidding')
 </script>
 
 <template>
@@ -46,12 +52,14 @@
       v-else-if="balance && balance.hasLinkedClass"
       class="pa-3"
       :style="{
-        backgroundColor: balance.willExceedWithAddition
-          ? 'rgba(239, 68, 68, 0.04)'
-          : 'rgba(16, 185, 129, 0.03)',
-        borderColor: balance.willExceedWithAddition
-          ? 'rgba(239, 68, 68, 0.35)'
-          : 'rgba(16, 185, 129, 0.35)',
+        backgroundColor:
+          isCeilingApplicable && balance.willExceedWithAddition
+            ? 'rgba(239, 68, 68, 0.04)'
+            : 'rgba(16, 185, 129, 0.03)',
+        borderColor:
+          isCeilingApplicable && balance.willExceedWithAddition
+            ? 'rgba(239, 68, 68, 0.35)'
+            : 'rgba(16, 185, 129, 0.35)',
       }"
       variant="outline"
     >
@@ -63,10 +71,13 @@
             {{ balance.className }}
           </span>
         </div>
-        <span class="text-caption text-medium-emphasis">
+        <span v-if="isCeilingApplicable" class="text-caption text-medium-emphasis">
           Teto anual ({{ balance.year }}):
           <strong class="text-high-emphasis">{{ formatCurrency(balance.ceilingAmount) }}</strong>
         </span>
+        <UiChip v-else color="secondary" size="xs" variant="soft">
+          Modalidade Pregão (sem limite de teto de dispensa)
+        </UiChip>
       </div>
 
       <!-- Resumo de Saldos e Empenhos -->
@@ -83,7 +94,7 @@
           <span class="font-weight-medium">{{ formatCurrency(balance.currentDemandAmount) }}</span>
         </div>
 
-        <div class="d-flex flex-column text-right">
+        <div v-if="isCeilingApplicable" class="d-flex flex-column text-right">
           <span class="text-medium-emphasis">Saldo Disponível</span>
           <span
             class="font-weight-bold"
@@ -104,7 +115,7 @@
           <span class="font-weight-medium">+ {{ formatCurrency(balance.additionAmount) }}</span>
         </div>
 
-        <div class="d-flex align-center ga-1 text-right">
+        <div v-if="isCeilingApplicable" class="d-flex align-center ga-1 text-right">
           <span class="text-medium-emphasis">Saldo após inserir:</span>
           <span
             class="font-weight-bold"
@@ -113,11 +124,17 @@
             {{ formatCurrency(balance.projectedBalance) }}
           </span>
         </div>
+        <div v-else class="d-flex align-center ga-1 text-right">
+          <span class="text-medium-emphasis">Total na demanda após inserir:</span>
+          <span class="font-weight-bold text-high-emphasis">
+            {{ formatCurrency(balance.currentDemandAmount + balance.additionAmount) }}
+          </span>
+        </div>
       </div>
 
-      <!-- Alerta visual caso o saldo vá estourar com este item -->
+      <!-- Alerta visual caso o saldo vá estourar com este item (apenas na modalidade Dispensa) -->
       <UiAlert
-        v-if="balance.willExceedWithAddition"
+        v-if="isCeilingApplicable && balance.willExceedWithAddition"
         class="mt-2 mb-0"
         size="xs"
         type="warning"

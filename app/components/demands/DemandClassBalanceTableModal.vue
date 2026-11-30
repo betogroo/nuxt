@@ -17,7 +17,9 @@
   export type DemandClassBalanceModalDemand = Pick<
     DemandRow,
     'id' | 'name' | 'dispute_date' | 'internal_process_number' | 'created_at'
-  >
+  > & {
+    modality?: DemandRow['modality'] | null
+  }
 
   const props = withDefaults(
     defineProps<{
@@ -67,10 +69,13 @@
     }
   }
 
+  const isBiddingModality = computed(() => props.demand?.modality === 'bidding')
+
   watch(
     () => isModalOpen.value,
     (open) => {
       if (open) {
+        hideCeilingAndBalance.value = isBiddingModality.value
         loadSpendingContext()
       }
     },
@@ -170,9 +175,9 @@
         </div>
       </UiAlert>
 
-      <!-- Alerta caso alguma classe extrapole o teto anual -->
+      <!-- Alerta caso alguma classe extrapole o teto anual (apenas quando a modalidade é Dispensa) -->
       <UiAlert
-        v-if="exceededClasses.length > 0"
+        v-if="!isBiddingModality && exceededClasses.length > 0"
         class="mb-4"
         size="sm"
         type="warning"
