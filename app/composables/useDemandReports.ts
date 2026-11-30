@@ -269,10 +269,14 @@ export function generateDisputeReportData(
         outcomeLabel: disputeRes.label,
       }
 
-      // Winning supplier details
+      // Winning supplier details (prioritize bid snapshot so historical demands preserve the name from the dispute date)
       const rawSupp = disputeRes.winningBid?.suppliers
       const supplierId = rawSupp?.id || 'unknown'
-      const companyName = rawSupp?.company_name || disputeRes.winnerSupplierName || 'Fornecedor'
+      const companyName =
+        disputeRes.winningBid?.supplier_name_snapshot?.trim() ||
+        rawSupp?.company_name ||
+        disputeRes.winnerSupplierName ||
+        'Fornecedor'
       const cnpj = rawSupp?.cnpj || ''
       const cnpjFormatted = formatCnpj(cnpj)
 
@@ -901,7 +905,7 @@ export const useDemandReports = () => {
     const { data, error } = await supabase
       .from('demands')
       .select(
-        'id, name, status, process_number, internal_process_number, dispute_date, created_at, deleted_at, demand_products(id, demand_id, product_id, quantity, commitment_number, execution_status, product_name_snapshot, product:products(id, name, cat_bec, cat_mat, product_class_id, product_classes(id, name), expense_nature_id, expense_natures(id, name)), demand_product_bids(id, supplier_id, amount, status, created_at, suppliers(id, company_name, cnpj)))',
+        'id, name, status, process_number, internal_process_number, dispute_date, created_at, deleted_at, demand_products(id, demand_id, product_id, quantity, commitment_number, execution_status, product_name_snapshot, product:products(id, name, cat_bec, cat_mat, product_class_id, product_classes(id, name), expense_nature_id, expense_natures(id, name)), demand_product_bids(id, supplier_id, supplier_name_snapshot, amount, status, created_at, suppliers(id, company_name, cnpj)))',
       )
       .is('deleted_at', null)
       .neq('status', 'cancelled')
@@ -1639,6 +1643,7 @@ export function calculateClassSpendingByYear(params: {
         winningUnitPrice,
         totalFinal,
         winnerSupplierName:
+          disputeRes.winningBid?.supplier_name_snapshot?.trim() ||
           disputeRes.winningBid?.suppliers?.company_name ||
           disputeRes.winnerSupplierName ||
           'Fornecedor Homologado',
@@ -2322,7 +2327,8 @@ export function generateDemandCommitmentsReportData(
       observation: nl.observation || null,
     }))
 
-    const supplierName = c.suppliers?.company_name || 'Fornecedor não identificado'
+    const supplierName =
+      c.supplier_name_snapshot?.trim() || c.suppliers?.company_name || 'Fornecedor não identificado'
     const supplierCnpj = c.suppliers?.cnpj || ''
     const supplierCnpjFormatted = supplierCnpj ? formatCnpj(supplierCnpj) : '-'
     const statusLabel =

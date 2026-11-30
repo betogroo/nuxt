@@ -6,6 +6,7 @@ export const supplierFormSchema = z.object({
   id: z.string().optional(),
   cnpj: cnpjValidator,
   company_name: z.string().trim().min(1, 'O Nome da Empresa é obrigatório.'),
+  former_company_names: z.array(z.string().trim()).default([]),
   responsible_name: z.string().trim().nullable().default(null),
   email: z
     .union([z.string(), z.array(z.string()), z.null(), z.undefined()])

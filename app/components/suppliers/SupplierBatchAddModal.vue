@@ -6,6 +6,7 @@
     type ParsedBatchSupplierItem,
     type ParseBatchSuppliersResult,
   } from '~/utils/parseBatchSuppliers'
+  import { hasSupplierNameChanged } from '~/utils/supplierFilter'
 
   const emit = defineEmits<{
     (e: 'saved', count: number): void
@@ -13,7 +14,8 @@
 
   const isOpen = defineModel<boolean>({ default: false })
 
-  const { checkExistingSuppliersByCnpjs, createSuppliersBatch } = useSuppliers()
+  const { checkExistingSuppliersByCnpjs, createSuppliersBatch, updateSuppliersCompanyNameBatch } =
+    useSuppliers()
 
   // State
   const rawText = ref('')
@@ -31,12 +33,18 @@
   // Results for completed stage
   const successfullySavedSuppliers = ref<SupplierRow[]>([])
 
+  const existingSuppliersMap = ref<Map<string, SupplierRow>>(new Map())
+
   const readyItems = computed(() =>
-    parsedItems.value.filter((item) => item.isValid && item.status === 'ready'),
+    parsedItems.value.filter(
+      (item) => item.isValid && (item.status === 'ready' || item.status === 'name_update'),
+    ),
   )
 
   const ignoredItems = computed(() =>
-    parsedItems.value.filter((item) => !item.isValid || item.status !== 'ready'),
+    parsedItems.value.filter(
+      (item) => !item.isValid || (item.status !== 'ready' && item.status !== 'name_update'),
+    ),
   )
 
   const resetState = () => {
@@ -81,16 +89,26 @@
 
       // Verificar no banco quais já existem
       const existingMap = await checkExistingSuppliersByCnpjs(candidateCleanCnpjs)
+      existingSuppliersMap.value = existingMap
 
       // Atualizar o status dos itens baseado na existência no banco
       result.items.forEach((item) => {
         if (item.isValid && item.cleanCnpj) {
           const existing = existingMap.get(item.cleanCnpj)
           if (existing) {
-            item.isValid = false
-            item.status = 'already_registered'
-            item.errorReason = `Fornecedor já cadastrado no sistema (${existing.company_name}).`
-            item.existingSupplierId = existing.id
+            if (hasSupplierNameChanged(existing.company_name, item.company_name)) {
+              item.isValid = true
+              item.status = 'name_update'
+              item.existingSupplierId = existing.id
+              item.existingCompanyName = existing.company_name
+              item.errorReason = null
+            } else {
+              item.isValid = false
+              item.status = 'already_registered'
+              item.errorReason = `Fornecedor já cadastrado no sistema com a mesma Razão Social (${existing.company_name}).`
+              item.existingSupplierId = existing.id
+              item.existingCompanyName = existing.company_name
+            }
           }
         }
       })
@@ -98,8 +116,10 @@
       parsedItems.value = result.items
       hasParsed.value = true
 
-      // Ajusta aba ativa inicial: se houver itens prontos, foca neles; senão, foca nos ignorados
-      if (result.items.some((i) => i.isValid && i.status === 'ready')) {
+      // Ajusta aba ativa inicial: se houver itens prontos ou com atualização de nome, foca neles; senão, foca nos ignorados
+      if (
+        result.items.some((i) => i.isValid && (i.status === 'ready' || i.status === 'name_update'))
+      ) {
         activeTab.value = 'ready'
       } else {
         activeTab.value = 'ignored'
@@ -121,7 +141,7 @@
   const handleConfirmSave = async () => {
     const toSave = readyItems.value
     if (toSave.length === 0) {
-      saveError.value = 'Não há fornecedores válidos e novos para cadastrar.'
+      saveError.value = 'Não há fornecedores válidos para cadastrar ou atualizar.'
       return
     }
 
@@ -129,15 +149,36 @@
     saveError.value = ''
 
     try {
-      const payloads = toSave.map((item) => ({
-        cnpj: item.cnpj,
-        company_name: item.company_name,
-      }))
+      const newPayloads = toSave
+        .filter((item) => item.status === 'ready')
+        .map((item) => ({
+          cnpj: item.cnpj,
+          company_name: item.company_name,
+        }))
 
-      const created = await createSuppliersBatch(payloads)
-      successfullySavedSuppliers.value = created
+      const updatePayloads = toSave
+        .filter((item) => item.status === 'name_update' && item.existingSupplierId)
+        .map((item) => {
+          const existing = existingSuppliersMap.value.get(item.cleanCnpj)
+          return {
+            id: item.existingSupplierId!,
+            company_name: item.company_name,
+            previous_company_name: existing?.company_name || item.existingCompanyName || null,
+            former_company_names: existing?.former_company_names || [],
+          }
+        })
+
+      const [created, updated] = await Promise.all([
+        newPayloads.length > 0 ? createSuppliersBatch(newPayloads) : Promise.resolve([]),
+        updatePayloads.length > 0
+          ? updateSuppliersCompanyNameBatch(updatePayloads)
+          : Promise.resolve([]),
+      ])
+
+      const allSaved = [...created, ...updated]
+      successfullySavedSuppliers.value = allSaved
       isCompleted.value = true
-      emit('saved', created.length)
+      emit('saved', allSaved.length)
     } catch (err: unknown) {
       console.error('Erro ao salvar lote de fornecedores:', err)
       saveError.value =
@@ -155,6 +196,8 @@
     switch (status) {
       case 'ready':
         return 'success'
+      case 'name_update':
+        return 'info'
       case 'already_registered':
         return 'secondary'
       case 'duplicate_in_batch':
@@ -170,6 +213,8 @@
     switch (status) {
       case 'ready':
         return 'Pronto para Cadastrar'
+      case 'name_update':
+        return 'Atualizar Razão Social'
       case 'already_registered':
         return 'Já Cadastrado'
       case 'duplicate_in_batch':
@@ -355,7 +400,16 @@ ME/EPP
               <span class="font-weight-medium font-monospace">{{ item.cnpj }}</span>
             </template>
             <template #item-company_name="{ item }">
-              <span>{{ item.company_name }}</span>
+              <div class="d-flex flex-column py-1">
+                <span class="font-weight-medium">{{ item.company_name }}</span>
+                <span
+                  v-if="item.status === 'name_update' && item.existingCompanyName"
+                  class="text-caption text-grey"
+                >
+                  Anteriormente cadastrado como:
+                  <strong>{{ item.existingCompanyName }}</strong> (será mantido no histórico)
+                </span>
+              </div>
             </template>
             <template #item-status="{ item }">
               <UiChip :color="getStatusChipColor(item.status)" size="xs" variant="soft">
@@ -460,7 +514,16 @@ ME/EPP
               <span class="font-weight-medium font-monospace">{{ item.cnpj }}</span>
             </template>
             <template #item-company_name="{ item }">
-              <span>{{ item.company_name }}</span>
+              <div class="d-flex flex-column py-1">
+                <span class="font-weight-medium">{{ item.company_name }}</span>
+                <span
+                  v-if="item.status === 'name_update' && item.existingCompanyName"
+                  class="text-caption text-grey"
+                >
+                  Anteriormente cadastrado como:
+                  <strong>{{ item.existingCompanyName }}</strong> (será mantido no histórico)
+                </span>
+              </div>
             </template>
             <template #item-status>
               <UiChip color="success" size="xs" variant="soft"> Cadastrado </UiChip>

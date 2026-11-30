@@ -12,6 +12,7 @@ export type { BidStatus }
 
 export interface AddBidOptions {
   referencePrice?: number | string | null
+  supplierNameSnapshot?: string | null
 }
 
 export const useProductBids = () => {
@@ -88,12 +89,15 @@ export const useProductBids = () => {
       numericRefPrice > 0 &&
       Math.round(finalAmount * 10000) > Math.round(numericRefPrice * 10000)
 
+    const cleanSnapshot = options?.supplierNameSnapshot?.trim() || null
+
     const payload: DemandProductBidInsert = {
       demand_product_id: demandProductId,
       supplier_id,
       amount: finalAmount,
       status: isAboveReference ? 'disqualified' : 'classified',
       disqualification_reason: isAboveReference ? DISQUALIFICATION_REASON_ABOVE_REFERENCE : null,
+      ...(cleanSnapshot ? { supplier_name_snapshot: cleanSnapshot } : {}),
     }
 
     const { error } = await supabase.from('demand_product_bids').insert(payload)
@@ -115,6 +119,7 @@ export const useProductBids = () => {
     demandProductId: string,
     bids: Array<{
       supplier_id: string
+      supplier_name_snapshot?: string | null
       amount: number | string
       status?: Database['public']['Enums']['bid_status'] | null
       disqualification_reason?: string | null
@@ -161,9 +166,12 @@ export const useProductBids = () => {
         }
       }
 
+      const cleanSnapshot = b.supplier_name_snapshot?.trim() || null
+
       return {
         demand_product_id: demandProductId,
         supplier_id: b.supplier_id,
+        ...(cleanSnapshot ? { supplier_name_snapshot: cleanSnapshot } : {}),
         amount: finalAmount,
         status,
         disqualification_reason:

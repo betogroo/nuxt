@@ -483,7 +483,11 @@
     const supplier = getSupplierOption(supplierItem)
     if (supplier?.cnpj) {
       const info = getCnpjEstablishmentInfo(supplier.cnpj)
-      return info ? `${formatCnpj(supplier.cnpj)} • ${info.label}` : formatCnpj(supplier.cnpj)
+      const base = info ? `${formatCnpj(supplier.cnpj)} • ${info.label}` : formatCnpj(supplier.cnpj)
+      if (supplier.former_company_names && supplier.former_company_names.length > 0) {
+        return `${base} • Antes: ${supplier.former_company_names.join(', ')}`
+      }
+      return base
     }
     return undefined
   }
@@ -504,6 +508,12 @@
   const selectedBidSupplier = computed(
     () => suppliers.value.find((s) => s.id === bidSupplierId.value) || null,
   )
+
+  const bidSupplierNameSnapshot = ref('')
+
+  watch(selectedBidSupplier, (sup) => {
+    bidSupplierNameSnapshot.value = sup?.company_name || ''
+  })
 
   const selectedBidSupplierInfo = computed(() =>
     getCnpjEstablishmentInfo(selectedBidSupplier.value?.cnpj),
@@ -577,6 +587,7 @@
       return
     }
     lastSubmittedBidInfo.value = null
+    bidSupplierNameSnapshot.value = ''
     bidReset({
       values: {
         isNewSupplier: false,
@@ -637,8 +648,13 @@
         await fetchSuppliersList()
       }
 
+      const customSnapshot = values.isNewSupplier
+        ? values.newSupplierName?.trim() || null
+        : bidSupplierNameSnapshot.value?.trim() || null
+
       await addBid(itemId.value, finalSupplierId!, values.amount, {
         referencePrice: item.value?.reference_price,
+        supplierNameSnapshot: customSnapshot,
       })
       await refreshBids()
       await invalidateParentDemandItems()
@@ -649,7 +665,7 @@
         registeredSupplierName = values.newSupplierName || 'Fornecedor'
       } else {
         const found = suppliers.value.find((s) => s.id === finalSupplierId)
-        registeredSupplierName = found?.company_name || 'Fornecedor'
+        registeredSupplierName = customSnapshot || found?.company_name || 'Fornecedor'
       }
       lastSubmittedBidInfo.value = {
         supplierName: registeredSupplierName,
@@ -1210,7 +1226,19 @@
           </template>
 
           <template #item-supplier="{ item: bid }">
-            <div class="font-weight-bold">{{ bid.suppliers?.company_name }}</div>
+            <div class="font-weight-bold">
+              {{ bid.supplier_name_snapshot || bid.suppliers?.company_name }}
+            </div>
+            <div
+              v-if="
+                bid.supplier_name_snapshot &&
+                bid.suppliers?.company_name &&
+                bid.supplier_name_snapshot !== bid.suppliers.company_name
+              "
+              class="text-caption text-medium-emphasis"
+            >
+              Razão Social atual: <strong>{{ bid.suppliers.company_name }}</strong>
+            </div>
             <div class="d-flex align-center flex-wrap ga-1 text-caption text-grey">
               <span>{{ formatCnpj(bid.suppliers?.cnpj) }}</span>
               <UiChip
@@ -1560,6 +1588,68 @@
             </template>
           </UiAutocomplete>
 
+          <!-- Seleção ou ajuste da Razão Social usada neste certame (Snapshot do Lance) -->
+          <div
+            v-if="
+              selectedBidSupplier &&
+              ((selectedBidSupplier.former_company_names &&
+                selectedBidSupplier.former_company_names.length > 0) ||
+                item?.demand?.is_historical)
+            "
+            class="mb-3 pa-3 rounded border bg-surface-variant"
+          >
+            <div class="text-caption font-weight-bold text-medium-emphasis mb-1">
+              Razão Social neste Certame (Snapshot do Lance)
+            </div>
+            <div class="text-caption text-grey mb-2">
+              Se esta licitação for antiga e a empresa utilizava outra denominação na época, escolha
+              ou informe o nome vigente na disputa:
+            </div>
+            <UiInput
+              v-model="bidSupplierNameSnapshot"
+              class="mb-2"
+              density="compact"
+              hide-details
+              label="Razão Social na época desta disputa"
+              size="sm"
+            />
+            <div
+              v-if="
+                selectedBidSupplier.former_company_names &&
+                selectedBidSupplier.former_company_names.length > 0
+              "
+              class="d-flex flex-wrap align-center ga-1"
+            >
+              <span class="text-caption text-medium-emphasis">Usar denominação:</span>
+              <UiChip
+                class="cursor-pointer"
+                :color="
+                  bidSupplierNameSnapshot === selectedBidSupplier.company_name
+                    ? 'primary'
+                    : 'default'
+                "
+                size="xs"
+                :variant="
+                  bidSupplierNameSnapshot === selectedBidSupplier.company_name ? 'solid' : 'soft'
+                "
+                @click="bidSupplierNameSnapshot = selectedBidSupplier.company_name"
+              >
+                Atual: {{ selectedBidSupplier.company_name }}
+              </UiChip>
+              <UiChip
+                v-for="former in selectedBidSupplier.former_company_names"
+                :key="former"
+                class="cursor-pointer"
+                :color="bidSupplierNameSnapshot === former ? 'primary' : 'secondary'"
+                size="xs"
+                :variant="bidSupplierNameSnapshot === former ? 'solid' : 'soft'"
+                @click="bidSupplierNameSnapshot = former"
+              >
+                Anterior: {{ former }}
+              </UiChip>
+            </div>
+          </div>
+
           <!-- Alerta Crítico: Outro CNPJ da mesma raiz já utilizado nesta demanda -->
           <UiAlert
             v-if="siblingsAlreadyInDemand.length > 0 && selectedBidSupplier"
@@ -1843,6 +1933,7 @@
       v-model="isBatchBidModalOpen"
       :can-register-bids="canRegisterBids"
       :demand-product-id="itemId"
+      :is-historical-demand="Boolean(item?.demand?.is_historical)"
       :reference-price="item?.reference_price"
       @saved="handleBatchBidsSaved"
     />

@@ -75,7 +75,11 @@
   const { fetchAllActiveProductClasses } = useProductClasses()
   const { fetchAllActiveExpenseNatures } = useExpenseNatures()
   const { fetchUnits, resolveOrCreateUnit } = useMeasurementUnits()
-  const { fetchAllActiveSuppliers, replaceSupplierInDemandBids } = useSuppliers()
+  const {
+    fetchAllActiveSuppliers,
+    replaceSupplierInDemandBids,
+    updateSupplierNameSnapshotInDemand,
+  } = useSuppliers()
   const { getBecProductUrl, fetchProductClassAnnualCeilings, getCeilingForYear } =
     useSystemSettings()
   const { fetchDemandsForClassSpending, resolveDemandYear } = useDemandReports()
@@ -1088,6 +1092,33 @@
           `Estabelecimento atualizado com sucesso! ${result.updatedCount} lance(s) migrado(s) para ${formatCnpj(toOption.supplier.cnpj)}.`,
         )
       }
+    })
+  }
+
+  // --- AJUSTE DA RAZÃO SOCIAL DO FORNECEDOR NESTA DEMANDA (SNAPSHOT HISTÓRICO) ---
+  const editSupplierSnapshotModal = useFormModal<WinningSupplierSummaryItem>()
+  const snapshotSupplierNameInput = ref('')
+  const alsoUpdateCurrentSupplierName = ref(false)
+
+  const openEditSupplierSnapshotModal = (supplier: WinningSupplierSummaryItem) => {
+    snapshotSupplierNameInput.value = supplier.company_name || ''
+    alsoUpdateCurrentSupplierName.value = false
+    editSupplierSnapshotModal.openForTarget(supplier)
+  }
+
+  const handleConfirmSupplierSnapshot = async () => {
+    const targetSupplier = editSupplierSnapshotModal.targetItem.value
+    if (!targetSupplier || !snapshotSupplierNameInput.value.trim()) return
+
+    await editSupplierSnapshotModal.executeSave(async () => {
+      await updateSupplierNameSnapshotInDemand({
+        demandId,
+        supplierId: targetSupplier.id,
+        snapshotName: snapshotSupplierNameInput.value.trim(),
+        alsoUpdateCurrentCompanyName: alsoUpdateCurrentSupplierName.value,
+      })
+      await refreshItems()
+      toast.success('Razão Social do fornecedor nesta demanda atualizada com sucesso!')
     })
   }
 
@@ -2679,12 +2710,29 @@
                   {{ supplier.company_name }}
                 </NuxtLink>
                 <UiActionButton
+                  v-if="canWorkOnDemand"
+                  color="secondary"
+                  icon="edit"
+                  size="xs"
+                  tooltip="Ajustar Razão Social utilizada nesta demanda"
+                  @click="openEditSupplierSnapshotModal(supplier)"
+                />
+                <UiActionButton
                   color="grey"
                   icon="externalLink"
                   size="xs"
                   :to="`/suppliers/${supplier.id}`"
                   tooltip="Cadastro do Fornecedor"
                 />
+              </div>
+              <div
+                v-if="
+                  supplier.current_company_name &&
+                  supplier.current_company_name !== supplier.company_name
+                "
+                class="text-caption text-medium-emphasis"
+              >
+                Razão Social atual: <strong>{{ supplier.current_company_name }}</strong>
               </div>
               <div class="d-flex align-center flex-wrap ga-1 text-caption text-grey">
                 <span>{{ formatCnpj(supplier.cnpj) }}</span>
@@ -3907,6 +3955,117 @@
           @click="handleConfirmReplaceEstablishment"
         >
           Confirmar Troca de CNPJ
+        </UiButton>
+      </template>
+    </UiModal>
+
+    <!-- Modal de Ajuste da Razão Social do Fornecedor nesta Demanda (Snapshot Histórico) -->
+    <UiModal
+      v-model="editSupplierSnapshotModal.isOpen.value"
+      max-width="560px"
+      persistent
+      title="Razão Social do Fornecedor nesta Demanda"
+    >
+      <UiAlert
+        v-if="editSupplierSnapshotModal.saveError.value"
+        class="mb-4"
+        size="sm"
+        type="error"
+        variant="soft"
+      >
+        {{ editSupplierSnapshotModal.saveError.value }}
+      </UiAlert>
+
+      <div v-if="editSupplierSnapshotModal.targetItem.value" class="d-flex flex-column ga-3">
+        <UiAlert icon="info" size="sm" type="info" variant="soft">
+          Defina qual <strong>Razão Social</strong> este CNPJ (<strong>{{
+            formatCnpj(editSupplierSnapshotModal.targetItem.value.cnpj)
+          }}</strong
+          >) utilizava na época desta licitação. Todos os lances, empenhos e relatórios desta
+          demanda exibirão o nome abaixo.
+        </UiAlert>
+
+        <div class="pa-3 rounded border bg-surface-variant">
+          <div class="text-caption text-medium-emphasis">
+            Razão Social Atual no Cadastro do Fornecedor:
+          </div>
+          <div class="text-body-2 font-weight-bold mt-1">
+            {{
+              editSupplierSnapshotModal.targetItem.value.current_company_name ||
+              editSupplierSnapshotModal.targetItem.value.company_name
+            }}
+          </div>
+          <div
+            v-if="
+              editSupplierSnapshotModal.targetItem.value.former_company_names &&
+              editSupplierSnapshotModal.targetItem.value.former_company_names.length > 0
+            "
+            class="mt-2 d-flex flex-wrap align-center ga-1"
+          >
+            <span class="text-caption text-medium-emphasis"
+              >Selecionar denominação registrada:</span
+            >
+            <UiChip
+              class="cursor-pointer"
+              color="primary"
+              size="xs"
+              variant="soft"
+              @click="
+                snapshotSupplierNameInput =
+                  editSupplierSnapshotModal.targetItem.value.current_company_name ||
+                  editSupplierSnapshotModal.targetItem.value.company_name
+              "
+            >
+              Atual:
+              {{
+                editSupplierSnapshotModal.targetItem.value.current_company_name ||
+                editSupplierSnapshotModal.targetItem.value.company_name
+              }}
+            </UiChip>
+            <UiChip
+              v-for="former in editSupplierSnapshotModal.targetItem.value.former_company_names"
+              :key="former"
+              class="cursor-pointer"
+              color="secondary"
+              size="xs"
+              variant="soft"
+              @click="snapshotSupplierNameInput = former"
+            >
+              Anterior: {{ former }}
+            </UiChip>
+          </div>
+        </div>
+
+        <UiInput
+          v-model="snapshotSupplierNameInput"
+          label="Razão Social nesta Demanda *"
+          placeholder="Ex: XXX ME"
+        />
+
+        <UiCheckbox
+          v-model="alsoUpdateCurrentSupplierName"
+          density="compact"
+          hide-details
+          label="Atualizar também a Razão Social atual do fornecedor no cadastro geral (para novas licitações)"
+        />
+      </div>
+
+      <template #actions>
+        <UiButton
+          :disabled="editSupplierSnapshotModal.isSaving.value"
+          variant="ghost"
+          @click="editSupplierSnapshotModal.close()"
+        >
+          Cancelar
+        </UiButton>
+        <UiButton
+          color="primary"
+          :disabled="!snapshotSupplierNameInput.trim()"
+          :loading="editSupplierSnapshotModal.isSaving.value"
+          prepend-icon="check"
+          @click="handleConfirmSupplierSnapshot"
+        >
+          Salvar Razão Social na Demanda
         </UiButton>
       </template>
     </UiModal>

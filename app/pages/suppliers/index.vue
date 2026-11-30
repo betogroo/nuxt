@@ -198,12 +198,20 @@
             </template>
 
             <template #item-company_name="{ item }">
-              <NuxtLink
-                class="text-primary font-weight-medium text-decoration-none"
-                :to="`/suppliers/${item.id}`"
-              >
-                {{ item.company_name }}
-              </NuxtLink>
+              <div class="d-flex flex-column py-1">
+                <NuxtLink
+                  class="text-primary font-weight-medium text-decoration-none"
+                  :to="`/suppliers/${item.id}`"
+                >
+                  {{ item.company_name }}
+                </NuxtLink>
+                <span
+                  v-if="item.former_company_names && item.former_company_names.length > 0"
+                  class="text-caption text-medium-emphasis"
+                >
+                  Anteriormente: {{ item.former_company_names.join(' • ') }}
+                </span>
+              </div>
             </template>
 
             <template #item-email="{ item }">
@@ -326,12 +334,20 @@
             </template>
 
             <template #item-company_name="{ item }">
-              <NuxtLink
-                class="text-primary font-weight-medium text-decoration-none"
-                :to="`/suppliers/${item.id}`"
-              >
-                {{ item.company_name }}
-              </NuxtLink>
+              <div class="d-flex flex-column py-1">
+                <NuxtLink
+                  class="text-primary font-weight-medium text-decoration-none"
+                  :to="`/suppliers/${item.id}`"
+                >
+                  {{ item.company_name }}
+                </NuxtLink>
+                <span
+                  v-if="item.former_company_names && item.former_company_names.length > 0"
+                  class="text-caption text-medium-emphasis"
+                >
+                  Anteriormente: {{ item.former_company_names.join(' • ') }}
+                </span>
+              </div>
             </template>
 
             <template #item-email="{ item }">

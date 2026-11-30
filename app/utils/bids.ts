@@ -143,7 +143,10 @@ export interface ItemDisputeResult<T extends BidItem = BidItem> {
  * - 'winner' (Vencedor): possui pelo menos um lance classificado (o menor valor vence).
  */
 export function getItemDisputeResult<
-  T extends BidItem & { suppliers?: { company_name?: string; name?: string } | null },
+  T extends BidItem & {
+    supplier_name_snapshot?: string | null
+    suppliers?: { company_name?: string; name?: string } | null
+  },
 >(item: {
   quantity?: number | null
   execution_status?: string | null
@@ -182,13 +185,17 @@ export function getItemDisputeResult<
 
   const numericAmount = Number(winning.amount) || 0
   const qty = Number(item.quantity) || 1
+  const snapshotName = winning.supplier_name_snapshot?.trim() || null
   return {
     outcome: 'winner',
     label: 'Vencedor',
     color: 'success',
     winningBid: winning,
     winnerSupplierName:
-      winning.suppliers?.company_name || winning.suppliers?.name || 'Fornecedor Vencedor',
+      snapshotName ||
+      winning.suppliers?.company_name ||
+      winning.suppliers?.name ||
+      'Fornecedor Vencedor',
     winningAmount: numericAmount,
     totalFinal: numericAmount * qty,
   }

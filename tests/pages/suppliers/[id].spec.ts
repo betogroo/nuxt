@@ -278,4 +278,86 @@ describe('SupplierDetailPage (/suppliers/[id])', () => {
     // Restore
     mockWonSummaryData.value = originalSummary
   })
+
+  it('filters between won demands, all participations, and no-win demands without extra network calls', async () => {
+    const originalSummary = mockWonSummaryData.value
+    const wonDemand = {
+      demand_id: 'dem-won',
+      demand_name: 'Aquisição Vencida',
+      process_number: '042/2026',
+      status: 'completed' as const,
+      type: 'consumption' as const,
+      dispute_date: '2026-06-15T14:00:00Z',
+      items_count: 1,
+      participated_items_count: 2,
+      disqualified_items_count: 0,
+      did_win_any: true,
+      total_amount: 1500,
+      items: [],
+    }
+    const lostDemand = {
+      demand_id: 'dem-lost',
+      demand_name: 'Pregão Sem Vitória',
+      process_number: '099/2026',
+      status: 'completed' as const,
+      type: 'permanente' as const,
+      dispute_date: '2026-08-10T10:00:00Z',
+      items_count: 0,
+      participated_items_count: 3,
+      disqualified_items_count: 1,
+      did_win_any: false,
+      total_amount: 0,
+      items: [],
+    }
+
+    mockWonSummaryData.value = {
+      totalDemandsWon: 1,
+      totalDemandsParticipated: 2,
+      totalItemsWon: 1,
+      totalItemsParticipated: 5,
+      totalAmountWon: 1500,
+      averageDemandAmount: 1500,
+      demands: [wonDemand],
+      participatedDemands: [lostDemand, wonDemand],
+    } as typeof mockWonSummaryData.value
+
+    const wrapper = mount(SupplierDetailPage, {
+      global: {
+        stubs,
+      },
+    })
+
+    // Default filter is 'won'
+    expect(wrapper.text()).toContain('Aquisição Vencida')
+    expect(wrapper.text()).not.toContain('Pregão Sem Vitória')
+    expect(wrapper.text()).toContain('De 2 demandas participadas')
+    expect(wrapper.text()).toContain('De 5 itens cotados / disputados')
+
+    // Switch to 'all'
+    const allBtn = wrapper
+      .findAll('button.ui-button')
+      .find((b) => b.text().includes('Todas as Participações (2)'))
+    expect(allBtn).toBeDefined()
+    await allBtn!.trigger('click')
+
+    expect(wrapper.text()).toContain('Aquisição Vencida')
+    expect(wrapper.text()).toContain('Pregão Sem Vitória')
+    expect(wrapper.text()).toContain('Venceu 1 de 2 itens')
+    expect(wrapper.text()).toContain('Participou em 3 itens • Sem vitória')
+    expect(wrapper.text()).toContain('Desclassificado em 1 item')
+
+    // Switch to 'no_win'
+    const noWinBtn = wrapper
+      .findAll('button.ui-button')
+      .find((b) => b.text().includes('Sem Vitória (1)'))
+    expect(noWinBtn).toBeDefined()
+    await noWinBtn!.trigger('click')
+
+    expect(wrapper.text()).not.toContain('Aquisição Vencida')
+    expect(wrapper.text()).toContain('Pregão Sem Vitória')
+    expect(mockFetchSupplierWonDemands).not.toHaveBeenCalled()
+
+    // Restore
+    mockWonSummaryData.value = originalSummary
+  })
 })

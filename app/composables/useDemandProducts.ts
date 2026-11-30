@@ -130,7 +130,7 @@ export const useDemandProducts = () => {
     const { data, error } = await supabase
       .from('demand_products')
       .select(
-        '*, product:products(*, product_characteristics(id, value, key_id, key:product_characteristic_keys(id, name, is_pending, is_active))), measurement_units(*), measurement_unit_aliases(*), demand:demands(status)',
+        '*, product:products(*, product_characteristics(id, value, key_id, key:product_characteristic_keys(id, name, is_pending, is_active))), measurement_units(*), measurement_unit_aliases(*), demand:demands(status, is_historical)',
       )
       .eq('id', itemId)
       .single()

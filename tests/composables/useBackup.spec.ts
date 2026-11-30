@@ -375,6 +375,7 @@ describe('useBackup Composable', () => {
           {
             id: '550e8400-e29b-41d4-a716-446655440000',
             company_name: 'Fornecedor Exemplo LTDA',
+            former_company_names: ['Fornecedor Exemplo ME'],
             cnpj: '12.345.678/0001-90',
             is_active: true,
           },

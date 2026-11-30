@@ -244,6 +244,24 @@ describe('utils/bids', () => {
       expect(result.totalFinal).toBe(85.5 * 3)
     })
 
+    it('prioritizes supplier_name_snapshot on winning bid over current suppliers.company_name', () => {
+      const result = getItemDisputeResult({
+        quantity: 2,
+        demand_product_bids: [
+          {
+            id: 'b1',
+            amount: 50,
+            status: 'classified',
+            supplier_name_snapshot: 'XXX ME',
+            suppliers: { company_name: 'YYY LTDA' },
+          },
+        ],
+      })
+      expect(result.outcome).toBe('winner')
+      expect(result.winnerSupplierName).toBe('XXX ME')
+      expect(result.totalFinal).toBe(100)
+    })
+
     it('returns failed with totalFinal 0 and null winningBid when item execution_status is cancelled', () => {
       const result = getItemDisputeResult({
         quantity: 5,

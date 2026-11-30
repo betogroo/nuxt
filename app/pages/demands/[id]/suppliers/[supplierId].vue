@@ -47,6 +47,17 @@
     return items
   })
 
+  const supplierDisplayNameInDemand = computed(() => {
+    for (const product of demandProducts.value || []) {
+      for (const bid of product.demand_product_bids || []) {
+        if (bid.supplier_id === supplierId && bid.supplier_name_snapshot?.trim()) {
+          return bid.supplier_name_snapshot.trim()
+        }
+      }
+    }
+    return supplier.value?.company_name || ''
+  })
+
   const grandTotal = computed(() => {
     return wonItems.value.reduce((sum, item) => sum + item.subtotal, 0)
   })
@@ -71,8 +82,20 @@
               <template #prepend>
                 <UiIcon color="grey" name="company" />
               </template>
-              <UiListItemTitle>Razão Social</UiListItemTitle>
-              <UiListItemSubtitle class="text-wrap">{{ supplier.company_name }}</UiListItemSubtitle>
+              <UiListItemTitle>Razão Social nesta Demanda</UiListItemTitle>
+              <UiListItemSubtitle class="text-wrap">{{
+                supplierDisplayNameInDemand || supplier.company_name
+              }}</UiListItemSubtitle>
+              <div
+                v-if="
+                  supplierDisplayNameInDemand &&
+                  supplier.company_name &&
+                  supplierDisplayNameInDemand !== supplier.company_name
+                "
+                class="text-caption text-medium-emphasis mt-1"
+              >
+                Razão Social atual: <strong>{{ supplier.company_name }}</strong>
+              </div>
             </UiListItem>
             <UiListItem>
               <template #prepend>

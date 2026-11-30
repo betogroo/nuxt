@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { ref, computed, watch } from 'vue'
-  import { useSuppliers } from '~/composables/useSuppliers'
+  import { useSuppliers, type SupplierRow } from '~/composables/useSuppliers'
   import { useProductBids } from '~/composables/useProductBids'
   import {
     parseBatchBidsText,
@@ -9,11 +9,16 @@
     type ParseBatchBidsResult,
   } from '~/utils/parseBatchBids'
   import { formatCnpj, formatUnitPrice } from '~/utils/formatters'
+  import { hasSupplierNameChanged } from '~/utils/supplierFilter'
 
   interface PreviewBatchBidItem extends ParsedBatchBidItem {
     supplierName: string
     supplierId?: string | null
     isNewSupplier: boolean
+    existingSupplierName?: string | null
+    existingFormerNames?: string[]
+    hasNameChange?: boolean
+    shouldUpdateGlobalSupplierName?: boolean
   }
 
   const props = withDefaults(
@@ -21,10 +26,12 @@
       demandProductId: string
       referencePrice?: number | string | null
       canRegisterBids?: boolean
+      isHistoricalDemand?: boolean
     }>(),
     {
       referencePrice: null,
       canRegisterBids: true,
+      isHistoricalDemand: false,
     },
   )
 
@@ -34,7 +41,12 @@
 
   const isOpen = defineModel<boolean>({ default: false })
 
-  const { checkExistingSuppliersByCnpjs, createSuppliersBatch } = useSuppliers()
+  const {
+    checkExistingSuppliersByCnpjs,
+    createSuppliersBatch,
+    updateSuppliersCompanyNameBatch,
+    archiveSupplierFormerNamesBatch,
+  } = useSuppliers()
   const { addBidsBatch } = useProductBids()
   const toast = useToast()
 
@@ -59,6 +71,10 @@
 
   const newSuppliersCount = computed(
     () => readyItems.value.filter((item) => item.isNewSupplier).length,
+  )
+
+  const nameChangedSuppliersCount = computed(
+    () => readyItems.value.filter((item) => item.hasNameChange).length,
   )
 
   const isBidAboveReference = (amount: number | null): boolean => {
@@ -121,26 +137,43 @@
         .map((item) => item.cleanCnpj)
 
       // Verifica fornecedores existentes na base
-      const existingMap = await checkExistingSuppliersByCnpjs(candidateCleanCnpjs)
+      const existingMap: Map<string, SupplierRow> =
+        await checkExistingSuppliersByCnpjs(candidateCleanCnpjs)
 
       const enhancedItems: PreviewBatchBidItem[] = result.items.map((item) => {
         if (item.isValid && item.cleanCnpj) {
           const existing = existingMap.get(item.cleanCnpj)
+          const pastedName = item.supplierName?.trim() || ''
+
           if (existing) {
+            const nameChanged =
+              Boolean(pastedName) && hasSupplierNameChanged(existing.company_name, pastedName)
+
             return {
               ...item,
-              supplierName: existing.company_name,
+              // Preserva o nome que veio na ata colada (se informado), evitando que uma demanda
+              // histórica pegue o nome novo ou vice-versa!
+              supplierName: pastedName || existing.company_name,
               supplierId: existing.id,
               isNewSupplier: false,
+              existingSupplierName: existing.company_name,
+              existingFormerNames: existing.former_company_names || [],
+              hasNameChange: nameChanged,
+              // Se for demanda histórica, o padrão é NÃO sobrescrever o nome atual do fornecedor (apenas usar o nome da ata neste lance).
+              // Se for demanda atual/em andamento, o padrão é atualizar o nome atual do fornecedor para o nome novo da ata.
+              shouldUpdateGlobalSupplierName: nameChanged ? !props.isHistoricalDemand : false,
             }
           } else {
-            const defaultName =
-              item.supplierName?.trim() || `Fornecedor ${formatCnpj(item.cleanCnpj)}`
+            const defaultName = pastedName || `Fornecedor ${formatCnpj(item.cleanCnpj)}`
             return {
               ...item,
               supplierName: defaultName,
               supplierId: null,
               isNewSupplier: true,
+              existingSupplierName: null,
+              existingFormerNames: [],
+              hasNameChange: false,
+              shouldUpdateGlobalSupplierName: false,
             }
           }
         }
@@ -149,6 +182,10 @@
           supplierName: '',
           supplierId: null,
           isNewSupplier: false,
+          existingSupplierName: null,
+          existingFormerNames: [],
+          hasNameChange: false,
+          shouldUpdateGlobalSupplierName: false,
         }
       })
 
@@ -215,7 +252,53 @@
         }
       }
 
-      // 2. Montar lista de lances com os respectivos IDs de fornecedor
+      // 1b. Tratar fornecedores já cadastrados que vieram com Razão Social diferente na ata
+      const globalNameUpdates: Array<{
+        id: string
+        company_name: string
+        previous_company_name?: string | null
+        former_company_names?: string[] | null
+      }> = []
+      const historicalFormerNamesToArchive: Array<{
+        id: string
+        current_company_name: string
+        former_name_to_add: string
+        existing_former_names?: string[] | null
+      }> = []
+
+      for (const item of readyItems.value) {
+        if (
+          !item.isNewSupplier &&
+          item.supplierId &&
+          item.existingSupplierName &&
+          hasSupplierNameChanged(item.existingSupplierName, item.supplierName)
+        ) {
+          if (item.shouldUpdateGlobalSupplierName) {
+            globalNameUpdates.push({
+              id: item.supplierId,
+              company_name: item.supplierName.trim(),
+              previous_company_name: item.existingSupplierName,
+              former_company_names: item.existingFormerNames || [],
+            })
+          } else {
+            historicalFormerNamesToArchive.push({
+              id: item.supplierId,
+              current_company_name: item.existingSupplierName,
+              former_name_to_add: item.supplierName.trim(),
+              existing_former_names: item.existingFormerNames || [],
+            })
+          }
+        }
+      }
+
+      if (globalNameUpdates.length > 0) {
+        await updateSuppliersCompanyNameBatch(globalNameUpdates)
+      }
+      if (historicalFormerNamesToArchive.length > 0) {
+        await archiveSupplierFormerNamesBatch(historicalFormerNamesToArchive)
+      }
+
+      // 2. Montar lista de lances com os respectivos IDs de fornecedor e snapshot da Razão Social da ata
       const bidsToInsert = readyItems.value.map((item) => {
         let finalSupplierId = item.supplierId
         if (item.isNewSupplier && !finalSupplierId) {
@@ -228,6 +311,7 @@
         }
         return {
           supplier_id: finalSupplierId,
+          supplier_name_snapshot: item.supplierName?.trim() || item.existingSupplierName || null,
           amount: item.amount!,
           status: item.isHistoricalDisqualified ? ('disqualified' as const) : undefined,
           disqualification_reason: item.isHistoricalDisqualified
@@ -361,6 +445,9 @@ Padrão em linha única:
           <UiChip v-if="newSuppliersCount > 0" color="info" size="sm" variant="tonal">
             Novos Fornecedores: {{ newSuppliersCount }}
           </UiChip>
+          <UiChip v-if="nameChangedSuppliersCount > 0" color="warning" size="sm" variant="tonal">
+            Razão Social Divergente: {{ nameChangedSuppliersCount }}
+          </UiChip>
           <UiChip v-if="invalidItems.length > 0" color="error" size="sm" variant="tonal">
             Linhas com Erro: {{ invalidItems.length }}
           </UiChip>
@@ -383,6 +470,27 @@ Padrão em linha única:
             informado na tabela abaixo (editável).
           </UiAlert>
 
+          <UiAlert
+            v-if="nameChangedSuppliersCount > 0"
+            class="mb-3"
+            size="sm"
+            type="warning"
+            variant="soft"
+          >
+            <div class="font-weight-bold mb-1">
+              {{ nameChangedSuppliersCount }} fornecedor(es) já cadastrado(s) vieram com outra Razão
+              Social na ata:
+            </div>
+            <div class="text-caption">
+              O nome exibido no campo abaixo será salvo como
+              <strong>snapshot exclusivo desta licitação</strong>. Caso a empresa tenha mudado de
+              nome recentemente e você queira atualizar também o cadastro principal do fornecedor,
+              mantenha marcada a opção <strong>"Atualizar cadastro atual do fornecedor"</strong>. Se
+              esta for uma <strong>demanda histórica/antiga</strong>, deixe desmarcada para que o
+              lance preserve o nome antigo da época sem sobrescrever o nome novo atual!
+            </div>
+          </UiAlert>
+
           <UiTable
             :headers="[
               { text: '#', value: 'index', width: '50px' },
@@ -402,7 +510,7 @@ Padrão em linha única:
             </template>
 
             <template #item-supplier="{ item }">
-              <div v-if="item.isNewSupplier" class="d-flex align-center ga-2">
+              <div v-if="item.isNewSupplier" class="d-flex align-center ga-2 py-1">
                 <UiTextField
                   v-model="item.supplierName"
                   density="compact"
@@ -412,7 +520,43 @@ Padrão em linha única:
                 />
                 <UiChip color="info" size="x-small" variant="flat">Novo</UiChip>
               </div>
-              <div v-else class="d-flex align-center ga-2">
+              <div v-else-if="item.hasNameChange" class="d-flex flex-column ga-1 py-2">
+                <div class="d-flex align-center ga-2">
+                  <UiTextField
+                    v-model="item.supplierName"
+                    density="compact"
+                    hide-details
+                    label="Razão Social neste lance (da ata)"
+                    variant="outlined"
+                  />
+                  <UiChip color="warning" size="x-small" variant="flat">
+                    Outra Razão Social
+                  </UiChip>
+                </div>
+                <div class="d-flex align-center justify-space-between flex-wrap ga-2 text-caption">
+                  <span class="text-medium-emphasis">
+                    No cadastro atual: <strong>{{ item.existingSupplierName }}</strong>
+                  </span>
+                  <div class="d-flex align-center ga-2">
+                    <UiButton
+                      v-if="item.supplierName !== item.existingSupplierName"
+                      color="secondary"
+                      size="xs"
+                      variant="ghost"
+                      @click="item.supplierName = item.existingSupplierName || item.supplierName"
+                    >
+                      Usar nome do cadastro
+                    </UiButton>
+                    <UiCheckbox
+                      v-model="item.shouldUpdateGlobalSupplierName"
+                      density="compact"
+                      hide-details
+                      label="Atualizar cadastro atual do fornecedor"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div v-else class="d-flex align-center ga-2 py-1">
                 <span class="font-weight-medium">{{ item.supplierName }}</span>
                 <UiChip color="success" size="x-small" variant="soft">Cadastrado</UiChip>
               </div>

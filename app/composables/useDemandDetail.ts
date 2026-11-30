@@ -17,6 +17,8 @@ export interface SupplierCommitmentGroup {
 export interface WinningSupplierSummaryItem {
   id: string
   company_name: string
+  current_company_name?: string
+  former_company_names?: string[]
   cnpj: string
   email?: string | null
   is_simples_optant?: boolean
@@ -195,6 +197,7 @@ export function useDemandDetail(demandId: string) {
       string,
       {
         supplier: Record<string, unknown>
+        snapshotName: string | null
         participated: Set<string>
         won: Set<string>
         totalAmountWon: number
@@ -220,6 +223,7 @@ export function useDemandDetail(demandId: string) {
           if (!supplierStats.has(suppId)) {
             supplierStats.set(suppId, {
               supplier: bid.suppliers as unknown as Record<string, unknown>,
+              snapshotName: bid.supplier_name_snapshot?.trim() || null,
               participated: new Set(),
               won: new Set(),
               totalAmountWon: 0,
@@ -227,6 +231,11 @@ export function useDemandDetail(demandId: string) {
               pendingCommitmentsCount: 0,
               pendingCommitmentsAmount: 0,
             })
+          } else if (
+            !supplierStats.get(suppId)!.snapshotName &&
+            bid.supplier_name_snapshot?.trim()
+          ) {
+            supplierStats.get(suppId)!.snapshotName = bid.supplier_name_snapshot.trim()
           }
           supplierStats.get(suppId)!.participated.add(product.id)
         }
@@ -241,6 +250,9 @@ export function useDemandDetail(demandId: string) {
         const winningBid = disputeRes.winningBid
         const stats = supplierStats.get(winningBid.supplier_id)
         if (stats) {
+          if (winningBid.supplier_name_snapshot?.trim()) {
+            stats.snapshotName = winningBid.supplier_name_snapshot.trim()
+          }
           stats.won.add(product.id)
           const subtotal =
             disputeRes.totalFinal ?? getItemSubtotal(winningBid.amount, product.quantity)
@@ -300,10 +312,18 @@ export function useDemandDetail(demandId: string) {
         const hasPendingCommitments = pendingCommitmentsCount > 0
         const allPendingCommitments = hasPendingCommitments && !hasCommitments
 
+        const currentCompanyName = String(s.supplier.company_name || '')
+        const effectiveCompanyName = s.snapshotName || currentCompanyName
+        const formerNames = Array.isArray(s.supplier.former_company_names)
+          ? (s.supplier.former_company_names as string[])
+          : []
+
         return {
           ...s.supplier,
           id: String(s.supplier.id || ''),
-          company_name: String(s.supplier.company_name || ''),
+          company_name: effectiveCompanyName,
+          current_company_name: currentCompanyName,
+          former_company_names: formerNames,
           cnpj: String(s.supplier.cnpj || ''),
           email: (s.supplier.email as string | null) || null,
           is_simples_optant: Boolean(s.supplier.is_simples_optant),

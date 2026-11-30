@@ -42,9 +42,14 @@
   )
 
   // Fetch won demands and metrics
-  const { data: wonSummary, pending: isWonLoading } = useAsyncData(
+  const {
+    data: wonSummary,
+    pending: isWonLoading,
+    refresh: refreshWonDemands,
+  } = useAsyncData(
     `supplier-won-demands-${supplierId.value}`,
     () => fetchSupplierWonDemands(supplierId.value),
+    { watch: [supplierId] },
   )
 
   useHead({
@@ -64,7 +69,7 @@
   }
 
   const onSupplierSaved = async () => {
-    await refreshSupplier()
+    await Promise.all([refreshSupplier(), refreshWonDemands()])
   }
 
   // Status toggle
@@ -90,16 +95,50 @@
     router.push('/suppliers')
   }
 
-  // Headers for won demands table
-  const demandHeaders = [
+  // Filter mode for demands table ('won' | 'all' | 'no_win')
+  type DemandParticipationFilter = 'won' | 'all' | 'no_win'
+  const demandFilter = ref<DemandParticipationFilter>('won')
+
+  const allParticipatedDemands = computed(() => {
+    return wonSummary.value?.participatedDemands ?? wonSummary.value?.demands ?? []
+  })
+
+  const wonDemandsCount = computed(() => {
+    return wonSummary.value?.totalDemandsWon ?? (wonSummary.value?.demands?.length || 0)
+  })
+
+  const totalParticipatedCount = computed(() => {
+    return wonSummary.value?.totalDemandsParticipated ?? allParticipatedDemands.value.length
+  })
+
+  const noWinDemandsCount = computed(() => {
+    return Math.max(0, totalParticipatedCount.value - wonDemandsCount.value)
+  })
+
+  const displayedDemands = computed(() => {
+    if (demandFilter.value === 'all') {
+      return allParticipatedDemands.value
+    }
+    if (demandFilter.value === 'no_win') {
+      return allParticipatedDemands.value.filter((d) => d.items_count === 0)
+    }
+    return wonSummary.value?.demands || []
+  })
+
+  // Headers for demands table
+  const demandHeaders = computed(() => [
     { text: 'Demanda', value: 'demand_name' },
     { text: 'Nº Processo', value: 'process_number' },
     { text: 'Status', value: 'status', align: 'center' as const },
     { text: 'Data Disputa', value: 'dispute_date', align: 'center' as const },
-    { text: 'Itens Ganhos', value: 'items_count', align: 'center' as const },
+    {
+      text: demandFilter.value === 'won' ? 'Itens Ganhos' : 'Participação nos Itens',
+      value: 'items_count',
+      align: 'center' as const,
+    },
     { text: 'Total Vencido', value: 'total_amount', align: 'right' as const },
     { text: 'Ações', value: 'actions', align: 'right' as const },
-  ]
+  ])
 </script>
 
 <template>
@@ -189,10 +228,25 @@
               <UiRow>
                 <UiCol cols="12" md="4" sm="6">
                   <div class="text-caption text-medium-emphasis font-weight-bold text-uppercase">
-                    Razão Social
+                    Razão Social Atual
                   </div>
                   <div class="text-body-1 font-weight-medium">
                     {{ supplier.company_name }}
+                  </div>
+                  <div
+                    v-if="supplier.former_company_names && supplier.former_company_names.length > 0"
+                    class="mt-1 d-flex flex-wrap align-center ga-1"
+                  >
+                    <span class="text-caption text-medium-emphasis">Anteriormente:</span>
+                    <UiChip
+                      v-for="oldName in supplier.former_company_names"
+                      :key="oldName"
+                      color="secondary"
+                      size="xs"
+                      variant="soft"
+                    >
+                      {{ oldName }}
+                    </UiChip>
                   </div>
                 </UiCol>
 
@@ -399,7 +453,13 @@
                   {{ wonSummary?.totalDemandsWon ?? 0 }}
                 </div>
                 <div class="text-caption text-medium-emphasis mt-1">
-                  Demandas com itens arrematados
+                  <template v-if="totalParticipatedCount > wonDemandsCount">
+                    De {{ totalParticipatedCount }}
+                    {{
+                      totalParticipatedCount === 1 ? 'demanda participada' : 'demandas participadas'
+                    }}
+                  </template>
+                  <template v-else>Demandas com itens arrematados</template>
                 </div>
               </div>
             </UiCard>
@@ -419,7 +479,19 @@
                   {{ wonSummary?.totalItemsWon ?? 0 }}
                 </div>
                 <div class="text-caption text-medium-emphasis mt-1">
-                  Total de produtos / lotes vencidos
+                  <template
+                    v-if="
+                      (wonSummary?.totalItemsParticipated ?? 0) > (wonSummary?.totalItemsWon ?? 0)
+                    "
+                  >
+                    De {{ wonSummary?.totalItemsParticipated }}
+                    {{
+                      wonSummary?.totalItemsParticipated === 1
+                        ? 'item cotado / disputado'
+                        : 'itens cotados / disputados'
+                    }}
+                  </template>
+                  <template v-else>Total de produtos / lotes vencidos</template>
                 </div>
               </div>
             </UiCard>
@@ -463,22 +535,70 @@
         </UiRow>
       </div>
 
-      <!-- Won Demands Table -->
+      <!-- Demands Participation Table -->
       <UiRow>
         <UiCol cols="12">
-          <UiCard title="Lista de Demandas Vencidas" variant="outline">
-            <UiTable
-              :headers="demandHeaders"
-              :items="wonSummary?.demands || []"
-              :loading="isWonLoading"
-            >
+          <UiCard variant="outline">
+            <template #header>
+              <div class="d-flex align-center justify-space-between flex-wrap ga-2 w-100">
+                <span>
+                  {{
+                    demandFilter === 'won'
+                      ? 'Lista de Demandas Vencidas'
+                      : demandFilter === 'no_win'
+                        ? 'Demandas Participadas Sem Vitória'
+                        : 'Todas as Demandas Participadas'
+                  }}
+                </span>
+                <div class="d-flex align-center flex-wrap ga-1">
+                  <UiButton
+                    :color="demandFilter === 'won' ? 'primary' : 'default'"
+                    size="xs"
+                    :variant="demandFilter === 'won' ? 'solid' : 'soft'"
+                    @click="demandFilter = 'won'"
+                  >
+                    Vencidas ({{ wonDemandsCount }})
+                  </UiButton>
+                  <UiButton
+                    :color="demandFilter === 'all' ? 'primary' : 'default'"
+                    size="xs"
+                    :variant="demandFilter === 'all' ? 'solid' : 'soft'"
+                    @click="demandFilter = 'all'"
+                  >
+                    Todas as Participações ({{ totalParticipatedCount }})
+                  </UiButton>
+                  <UiButton
+                    v-if="noWinDemandsCount > 0 || demandFilter === 'no_win'"
+                    :color="demandFilter === 'no_win' ? 'primary' : 'default'"
+                    size="xs"
+                    :variant="demandFilter === 'no_win' ? 'solid' : 'soft'"
+                    @click="demandFilter = 'no_win'"
+                  >
+                    Sem Vitória ({{ noWinDemandsCount }})
+                  </UiButton>
+                </div>
+              </div>
+            </template>
+
+            <UiTable :headers="demandHeaders" :items="displayedDemands" :loading="isWonLoading">
               <template #item-demand_name="{ item }">
-                <NuxtLink
-                  class="text-primary font-weight-medium text-decoration-none"
-                  :to="`/demands/${item.demand_id}`"
-                >
-                  {{ item.demand_name }}
-                </NuxtLink>
+                <div class="d-flex flex-column py-1">
+                  <NuxtLink
+                    class="text-primary font-weight-medium text-decoration-none"
+                    :to="`/demands/${item.demand_id}`"
+                  >
+                    {{ item.demand_name }}
+                  </NuxtLink>
+                  <span
+                    v-if="
+                      item.supplier_name_snapshot &&
+                      item.supplier_name_snapshot !== supplier?.company_name
+                    "
+                    class="text-caption text-medium-emphasis"
+                  >
+                    Razão Social na disputa: <strong>{{ item.supplier_name_snapshot }}</strong>
+                  </span>
+                </div>
               </template>
 
               <template #item-process_number="{ item }">
@@ -496,35 +616,101 @@
               </template>
 
               <template #item-items_count="{ item }">
-                <UiChip size="sm" variant="outline">
-                  {{ item.items_count }} {{ item.items_count === 1 ? 'item' : 'itens' }}
-                </UiChip>
+                <div class="d-flex flex-column align-center ga-1 py-1">
+                  <UiChip v-if="item.items_count > 0" color="success" size="sm" variant="soft">
+                    <template
+                      v-if="
+                        item.participated_items_count &&
+                        item.participated_items_count > item.items_count
+                      "
+                    >
+                      Venceu {{ item.items_count }} de {{ item.participated_items_count }} itens
+                    </template>
+                    <template v-else>
+                      {{ item.items_count }} {{ item.items_count === 1 ? 'item' : 'itens' }}
+                    </template>
+                  </UiChip>
+                  <UiChip v-else color="secondary" size="sm" variant="soft">
+                    Participou em {{ item.participated_items_count || 1 }}
+                    {{ (item.participated_items_count || 1) === 1 ? 'item' : 'itens' }} • Sem
+                    vitória
+                  </UiChip>
+                  <span
+                    v-if="item.disqualified_items_count && item.disqualified_items_count > 0"
+                    class="text-caption text-error"
+                  >
+                    Desclassificado em {{ item.disqualified_items_count }}
+                    {{ item.disqualified_items_count === 1 ? 'item' : 'itens' }}
+                  </span>
+                </div>
               </template>
 
               <template #item-total_amount="{ item }">
-                <span class="font-weight-bold text-success">
+                <span v-if="item.items_count > 0" class="font-weight-bold text-success">
                   {{ formatCurrency(item.total_amount) }}
                 </span>
+                <span v-else class="text-body-2 text-medium-emphasis">-</span>
               </template>
 
               <template #item-actions="{ item }">
                 <UiActionButton
+                  v-if="item.items_count > 0"
                   action="view"
                   icon="recordsList"
                   tooltip="Ver itens arrematados"
                   @click="router.push(`/demands/${item.demand_id}/suppliers/${supplierId}`)"
                 />
+                <UiActionButton
+                  v-else
+                  action="view"
+                  icon="externalLink"
+                  tooltip="Ver detalhes da demanda"
+                  @click="router.push(`/demands/${item.demand_id}`)"
+                />
               </template>
 
               <template #empty>
                 <div class="text-center py-4">
-                  <div class="text-body-1 font-weight-medium">
-                    Nenhuma demanda vencida encontrada
-                  </div>
-                  <div class="text-caption text-medium-emphasis">
-                    Este fornecedor ainda não se sagrou vencedor de nenhum item ou demanda
-                    cadastrada.
-                  </div>
+                  <template v-if="demandFilter === 'won'">
+                    <div class="text-body-1 font-weight-medium">
+                      Nenhuma demanda vencida encontrada
+                    </div>
+                    <div class="text-caption text-medium-emphasis">
+                      Este fornecedor ainda não se sagrou vencedor de nenhum item ou demanda
+                      cadastrada.
+                    </div>
+                    <div v-if="noWinDemandsCount > 0" class="mt-3">
+                      <UiButton
+                        color="primary"
+                        size="xs"
+                        variant="soft"
+                        @click="demandFilter = 'all'"
+                      >
+                        Ver {{ totalParticipatedCount }}
+                        {{
+                          totalParticipatedCount === 1
+                            ? 'demanda em que participou'
+                            : 'demandas em que participou'
+                        }}
+                      </UiButton>
+                    </div>
+                  </template>
+                  <template v-else-if="demandFilter === 'no_win'">
+                    <div class="text-body-1 font-weight-medium">
+                      Nenhuma participação sem vitória
+                    </div>
+                    <div class="text-caption text-medium-emphasis">
+                      O fornecedor venceu ao menos um item em todas as demandas de que participou.
+                    </div>
+                  </template>
+                  <template v-else>
+                    <div class="text-body-1 font-weight-medium">
+                      Nenhuma participação encontrada
+                    </div>
+                    <div class="text-caption text-medium-emphasis">
+                      Este fornecedor ainda não possui propostas registradas em demandas do sistema.
+                    </div>
+                  </template>
                 </div>
               </template>
             </UiTable>

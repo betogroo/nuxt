@@ -2,7 +2,12 @@ import { formatCnpj, isValidCnpj } from '~/utils/formatters'
 import { cleanSupplierName } from '~/utils/parseBatchBids'
 
 export type BatchSupplierItemStatus =
-  'ready' | 'already_registered' | 'invalid_cnpj' | 'missing_name' | 'duplicate_in_batch'
+  | 'ready'
+  | 'name_update'
+  | 'already_registered'
+  | 'invalid_cnpj'
+  | 'missing_name'
+  | 'duplicate_in_batch'
 
 export interface ParsedBatchSupplierItem {
   cnpj: string
@@ -14,6 +19,7 @@ export interface ParsedBatchSupplierItem {
   status: BatchSupplierItemStatus
   errorReason: string | null
   existingSupplierId?: string | null
+  existingCompanyName?: string | null
 }
 
 export interface ParseBatchSuppliersResult {

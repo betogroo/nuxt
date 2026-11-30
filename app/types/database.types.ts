@@ -231,6 +231,7 @@ export type Database = {
           observation: string | null
           status: Database['public']['Enums']['demand_item_execution_status']
           supplier_id: string
+          supplier_name_snapshot: string | null
           updated_at: string
         }
         Insert: {
@@ -255,6 +256,7 @@ export type Database = {
           observation?: string | null
           status?: Database['public']['Enums']['demand_item_execution_status']
           supplier_id: string
+          supplier_name_snapshot?: string | null
           updated_at?: string
         }
         Update: {
@@ -279,6 +281,7 @@ export type Database = {
           observation?: string | null
           status?: Database['public']['Enums']['demand_item_execution_status']
           supplier_id?: string
+          supplier_name_snapshot?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -358,6 +361,7 @@ export type Database = {
           id: string
           status: Database['public']['Enums']['bid_status']
           supplier_id: string
+          supplier_name_snapshot: string | null
         }
         Insert: {
           amount: number
@@ -368,6 +372,7 @@ export type Database = {
           id?: string
           status?: Database['public']['Enums']['bid_status']
           supplier_id: string
+          supplier_name_snapshot?: string | null
         }
         Update: {
           amount?: number
@@ -378,6 +383,7 @@ export type Database = {
           id?: string
           status?: Database['public']['Enums']['bid_status']
           supplier_id?: string
+          supplier_name_snapshot?: string | null
         }
         Relationships: [
           {
@@ -1599,6 +1605,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           email: string | null
+          former_company_names: string[]
           has_bb_account: string | null
           id: string
           is_active: boolean
@@ -1616,6 +1623,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           email?: string | null
+          former_company_names?: string[]
           has_bb_account?: string | null
           id?: string
           is_active?: boolean
@@ -1633,6 +1641,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           email?: string | null
+          former_company_names?: string[]
           has_bb_account?: string | null
           id?: string
           is_active?: boolean
