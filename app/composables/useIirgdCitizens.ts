@@ -29,6 +29,7 @@ export const useIirgdCitizens = () => {
       .from('iirgd_citizens')
       .select('*', { count: 'exact' })
       .order('name', { ascending: true })
+      .order('id', { ascending: true })
 
     if (searchQuery) {
       const searchNumber = searchQuery.replace(/\D/g, '')

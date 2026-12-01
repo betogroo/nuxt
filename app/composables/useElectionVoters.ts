@@ -20,7 +20,11 @@ export function useElectionVoters() {
     isLoading.value = true
     error.value = null
     try {
-      let query = supabase.from('election_voters').select('*').order('name', { ascending: true })
+      let query = supabase
+        .from('election_voters')
+        .select('*')
+        .order('name', { ascending: true })
+        .order('id', { ascending: true })
 
       if (filter?.search) {
         const term = `%${filter.search.trim()}%`
@@ -69,6 +73,9 @@ export function useElectionVoters() {
         .from('election_voters')
         .select('*', { count: 'exact' })
         .order(sortBy, { ascending })
+      if (sortBy !== 'id') {
+        query = query.order('id', { ascending })
+      }
 
       if (filter?.search) {
         const term = `%${filter.search.trim()}%`

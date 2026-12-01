@@ -146,6 +146,7 @@ export const useDemands = () => {
       .is('deleted_at', null)
       .order('internal_process_number', { ascending: false, nullsFirst: false })
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .range(from, to)
 
     if (statusFilter) {

@@ -61,7 +61,10 @@ export function useElections() {
         }
       }
 
-      query = query.order('election_date', { ascending: false }).range(from, to)
+      query = query
+        .order('election_date', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to)
 
       const { data, count, error: err } = await query
 

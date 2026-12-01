@@ -35,7 +35,9 @@
   const { fetchSettings, computePriority } = useIirgdSettings()
 
   // Pagination & Filters
-  const { currentPage, itemsPerPage, totalItems, totalPages, resetPage } = usePagination(10)
+  const { currentPage, itemsPerPage, totalItems, totalPages, resetPage } = usePagination({
+    defaultItemsPerPage: 10,
+  })
   const searchQuery = ref('')
   const stationCode = ref<string>('Todos')
   const selectedStatus = ref<string>('all')

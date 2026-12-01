@@ -28,7 +28,8 @@ describe('useElectionVoters Composable', () => {
   }
 
   it('fetchVoters should query election_voters and return list', async () => {
-    const orderMock = vi.fn().mockResolvedValue({ data: [mockVoter], error: null })
+    const secondOrderMock = vi.fn().mockResolvedValue({ data: [mockVoter], error: null })
+    const orderMock = vi.fn().mockReturnValue({ order: secondOrderMock })
     const selectMock = vi.fn().mockReturnValue({ order: orderMock })
     fromMock.mockReturnValue({ select: selectMock })
 
@@ -38,12 +39,14 @@ describe('useElectionVoters Composable', () => {
     expect(fromMock).toHaveBeenCalledWith('election_voters')
     expect(selectMock).toHaveBeenCalledWith('*')
     expect(orderMock).toHaveBeenCalledWith('name', { ascending: true })
+    expect(secondOrderMock).toHaveBeenCalledWith('id', { ascending: true })
     expect(result).toEqual([mockVoter])
   })
 
   it('fetchVoters should apply search filter when term provided', async () => {
     const orMock = vi.fn().mockResolvedValue({ data: [mockVoter], error: null })
-    const orderMock = vi.fn().mockReturnValue({ or: orMock })
+    const orderMock = vi.fn()
+    orderMock.mockReturnValue({ order: orderMock, or: orMock })
     const selectMock = vi.fn().mockReturnValue({ order: orderMock })
     fromMock.mockReturnValue({ select: selectMock })
 
@@ -57,7 +60,8 @@ describe('useElectionVoters Composable', () => {
 
   it('fetchVotersPaged should query paginated voters with count', async () => {
     const rangeMock = vi.fn().mockResolvedValue({ data: [mockVoter], error: null, count: 1 })
-    const orderMock = vi.fn().mockReturnValue({ range: rangeMock })
+    const orderMock = vi.fn()
+    orderMock.mockReturnValue({ order: orderMock, range: rangeMock })
     const selectMock = vi.fn().mockReturnValue({ order: orderMock })
     fromMock.mockReturnValue({ select: selectMock })
 
@@ -66,7 +70,8 @@ describe('useElectionVoters Composable', () => {
 
     expect(fromMock).toHaveBeenCalledWith('election_voters')
     expect(selectMock).toHaveBeenCalledWith('*', { count: 'exact' })
-    expect(orderMock).toHaveBeenCalledWith('name', { ascending: true })
+    expect(orderMock).toHaveBeenNthCalledWith(1, 'name', { ascending: true })
+    expect(orderMock).toHaveBeenNthCalledWith(2, 'id', { ascending: true })
     expect(rangeMock).toHaveBeenCalledWith(0, 9)
     expect(result).toEqual({ data: [mockVoter], count: 1 })
   })

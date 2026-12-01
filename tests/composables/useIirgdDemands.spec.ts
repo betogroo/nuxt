@@ -141,8 +141,34 @@ describe('useIirgdDemands', () => {
     const { fetchDemands } = useIirgdDemands()
     await fetchDemands({ page: 2, itemsPerPage: 20 })
     expect(supabaseFromMock.in).not.toHaveBeenCalledWith('status', expect.anything())
-    expect(supabaseFromMock.order).toHaveBeenCalledWith('created_at', { ascending: false })
+    expect(supabaseFromMock.order).toHaveBeenNthCalledWith(1, 'created_at', { ascending: false })
+    expect(supabaseFromMock.order).toHaveBeenNthCalledWith(2, 'id', { ascending: false })
     expect(supabaseFromMock.range).toHaveBeenCalledWith(20, 39)
+  })
+
+  it('fetchDemands should apply deterministic id tie-breaker ordering before range for statusGroup pagination', async () => {
+    const callOrder: string[] = []
+    supabaseFromMock.order = vi.fn((col: string, opts: { ascending: boolean }) => {
+      callOrder.push(`order:${col}:${opts.ascending ? 'asc' : 'desc'}`)
+      return supabaseFromMock
+    })
+    supabaseFromMock.range = vi.fn((from: number, to: number) => {
+      callOrder.push(`range:${from}-${to}`)
+      return supabaseFromMock
+    })
+
+    const { fetchDemands } = useIirgdDemands()
+    await fetchDemands({ page: 2, itemsPerPage: 10, statusGroup: 'in-progress' })
+
+    expect(callOrder).toEqual(['order:created_at:asc', 'order:id:asc', 'range:10-19'])
+  })
+
+  it('fetchDemands should not duplicate id ordering when orderBy is already id', async () => {
+    const { fetchDemands } = useIirgdDemands()
+    await fetchDemands({ page: 1, itemsPerPage: 10, orderBy: 'id', ascending: true })
+
+    expect(supabaseFromMock.order).toHaveBeenCalledTimes(1)
+    expect(supabaseFromMock.order).toHaveBeenCalledWith('id', { ascending: true })
   })
 
   it('fetchDemands should filter by single status when provided', async () => {

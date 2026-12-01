@@ -34,6 +34,7 @@ export const useIirgdDocumentTypes = () => {
       .select('*', { count: 'exact' })
       .eq('is_pending', false)
       .order('name', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, to)
 
     if (searchQuery) {

@@ -96,6 +96,7 @@ export const useSuppliers = () => {
       .from('suppliers')
       .select('*', { count: 'exact' })
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .range(from, to)
 
     if (params.searchQuery) {

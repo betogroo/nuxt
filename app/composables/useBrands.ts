@@ -55,7 +55,10 @@ export const useBrands = () => {
       query = query.ilike('name', `%${searchQuery.trim()}%`)
     }
 
-    const { data, count, error } = await query.order('name', { ascending: true }).range(from, to)
+    const { data, count, error } = await query
+      .order('name', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to)
 
     if (error) throw error
     return { data: (data || []) as BrandRow[], count: count || 0 }

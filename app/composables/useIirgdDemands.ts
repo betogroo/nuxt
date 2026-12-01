@@ -231,13 +231,18 @@ export const useIirgdDemands = () => {
       }
     }
 
+    query = query.order(orderBy, { ascending })
+    if (orderBy !== 'id') {
+      query = query.order('id', { ascending })
+    }
+
     if (!noPagination) {
       const from = (page - 1) * itemsPerPage
       const to = from + itemsPerPage - 1
       query = query.range(from, to)
     }
 
-    const { data, count, error } = await query.order(orderBy, { ascending })
+    const { data, count, error } = await query
 
     if (error) {
       console.error(error)

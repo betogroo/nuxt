@@ -42,7 +42,8 @@ describe('useBrands', () => {
     it('should query active/non-pending brands with pagination and order', async () => {
       const mockData = [{ id: 'b-1', name: 'BIC', is_active: true, is_pending: false }]
       const rangeMock = vi.fn().mockResolvedValue({ data: mockData, count: 1, error: null })
-      const orderMock = vi.fn().mockReturnValue({ range: rangeMock })
+      const orderMock = vi.fn()
+      orderMock.mockReturnValue({ order: orderMock, range: rangeMock })
       const eqPendingMock = vi.fn().mockReturnValue({ order: orderMock })
       const selectMock = vi.fn().mockReturnValue({ eq: eqPendingMock })
       mockSupabase.from.mockReturnValue({ select: selectMock })
@@ -53,7 +54,8 @@ describe('useBrands', () => {
       expect(mockSupabase.from).toHaveBeenCalledWith('brands')
       expect(selectMock).toHaveBeenCalledWith('*', { count: 'exact' })
       expect(eqPendingMock).toHaveBeenCalledWith('is_pending', false)
-      expect(orderMock).toHaveBeenCalledWith('name', { ascending: true })
+      expect(orderMock).toHaveBeenNthCalledWith(1, 'name', { ascending: true })
+      expect(orderMock).toHaveBeenNthCalledWith(2, 'id', { ascending: true })
       expect(rangeMock).toHaveBeenCalledWith(0, 9)
       expect(result).toEqual({ data: mockData, count: 1 })
     })
@@ -61,7 +63,8 @@ describe('useBrands', () => {
     it('should apply ilike filter when search query is passed', async () => {
       const mockData = [{ id: 'b-1', name: 'BIC', is_active: true, is_pending: false }]
       const rangeMock = vi.fn().mockResolvedValue({ data: mockData, count: 1, error: null })
-      const orderMock = vi.fn().mockReturnValue({ range: rangeMock })
+      const orderMock = vi.fn()
+      orderMock.mockReturnValue({ order: orderMock, range: rangeMock })
       const ilikeMock = vi.fn().mockReturnValue({ order: orderMock })
       const eqPendingMock = vi.fn().mockReturnValue({ ilike: ilikeMock })
       const selectMock = vi.fn().mockReturnValue({ eq: eqPendingMock })
@@ -71,7 +74,8 @@ describe('useBrands', () => {
       const result = await fetchBrands(1, 10, 'BI')
 
       expect(ilikeMock).toHaveBeenCalledWith('name', '%BI%')
-      expect(orderMock).toHaveBeenCalledWith('name', { ascending: true })
+      expect(orderMock).toHaveBeenNthCalledWith(1, 'name', { ascending: true })
+      expect(orderMock).toHaveBeenNthCalledWith(2, 'id', { ascending: true })
       expect(rangeMock).toHaveBeenCalledWith(0, 9)
       expect(result.data).toEqual(mockData)
     })

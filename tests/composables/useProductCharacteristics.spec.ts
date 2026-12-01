@@ -39,12 +39,16 @@ describe('useProductCharacteristics Composable', () => {
       error: null,
     })
 
+    const orderMock = vi.fn()
+    orderMock.mockReturnValue({
+      order: orderMock,
+      range: rangeMock,
+    })
+
     mockSupabase.from.mockReturnValue({
       select: vi.fn().mockReturnValue({
         eq: vi.fn().mockReturnValue({
-          order: vi.fn().mockReturnValue({
-            range: rangeMock,
-          }),
+          order: orderMock,
         }),
       }),
     })

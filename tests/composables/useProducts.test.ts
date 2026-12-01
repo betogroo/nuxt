@@ -51,16 +51,20 @@ describe('useProducts', () => {
   })
 
   it('fetchProducts should fetch paginated products with expense_natures and product_classes', async () => {
-    const selectMock = vi.fn().mockReturnValue({
-      order: vi.fn().mockReturnValue({
-        range: vi.fn().mockReturnValue({
-          eq: vi.fn().mockResolvedValue({
-            data: [{ id: 'prod-1', name: 'Caneta Azul', is_active: true }],
-            count: 1,
-            error: null,
-          }),
-        }),
+    const rangeMock = vi.fn().mockReturnValue({
+      eq: vi.fn().mockResolvedValue({
+        data: [{ id: 'prod-1', name: 'Caneta Azul', is_active: true }],
+        count: 1,
+        error: null,
       }),
+    })
+    const orderMock = vi.fn()
+    orderMock.mockReturnValue({
+      order: orderMock,
+      range: rangeMock,
+    })
+    const selectMock = vi.fn().mockReturnValue({
+      order: orderMock,
     })
 
     mockSupabase.from.mockReturnValue({
@@ -91,7 +95,9 @@ describe('useProducts', () => {
     const rangeMock = vi.fn().mockReturnValue({
       eq: eqMock,
     })
-    const orderMock = vi.fn().mockReturnValue({
+    const orderMock = vi.fn()
+    orderMock.mockReturnValue({
+      order: orderMock,
       range: rangeMock,
     })
     const selectMock = vi.fn().mockReturnValue({
@@ -131,7 +137,9 @@ describe('useProducts', () => {
     const rangeMock = vi.fn().mockReturnValue({
       eq: eqMock,
     })
-    const orderMock = vi.fn().mockReturnValue({
+    const orderMock = vi.fn()
+    orderMock.mockReturnValue({
+      order: orderMock,
       range: rangeMock,
     })
     const selectMock = vi.fn().mockReturnValue({
@@ -174,7 +182,9 @@ describe('useProducts', () => {
     const rangeMock = vi.fn().mockReturnValue({
       eq: eqMock,
     })
-    const orderMock = vi.fn().mockReturnValue({
+    const orderMock = vi.fn()
+    orderMock.mockReturnValue({
+      order: orderMock,
       range: rangeMock,
     })
     const selectMock = vi.fn().mockReturnValue({

@@ -51,6 +51,7 @@ export const useProductCharacteristics = () => {
       .select('*, product_characteristics(count)', { count: 'exact' })
       .eq('is_pending', false)
       .order('name', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, to)
 
     if (searchQuery && searchQuery.trim() !== '') {
