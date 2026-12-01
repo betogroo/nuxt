@@ -1782,4 +1782,76 @@ describe('useCommitments Composable', () => {
       expect(fromMock).not.toHaveBeenCalled()
     })
   })
+
+  describe('fetchCommitmentItems', () => {
+    it('returns empty items without querying when commitment number is blank', async () => {
+      const { fetchCommitmentItems } = useCommitments()
+      const result = await fetchCommitmentItems({
+        commitment_number: '   ',
+        cancels_commitment_number: null,
+        demand_id: 'dem-1',
+        supplier_id: 'sup-1',
+        status: 'commitment_issued',
+      })
+
+      expect(result).toEqual({ items: [], total_amount: 0 })
+      expect(fromMock).not.toHaveBeenCalled()
+    })
+
+    it('fetches linked items and computes totals without querying demand_commitments', async () => {
+      const itemsOrderSecond = vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: 'dp-2',
+            demand_id: 'dem-1',
+            quantity: 4,
+            execution_status: 'commitment_issued',
+            commitment_number: '2026NE00313',
+            demand_product_bids: [
+              { id: 'b-1', supplier_id: 'sup-1', amount: 25, status: 'classified' },
+            ],
+          },
+        ],
+        error: null,
+      })
+      const demandOrderSecond = vi.fn().mockResolvedValue({
+        data: [{ id: 'dp-1' }, { id: 'dp-2' }],
+        error: null,
+      })
+
+      let callCount = 0
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'demand_products') {
+          callCount += 1
+          const isFirst = callCount === 1
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                order: vi.fn().mockReturnValue({
+                  order: isFirst ? itemsOrderSecond : demandOrderSecond,
+                }),
+              }),
+            }),
+          }
+        }
+        return {}
+      })
+
+      const { fetchCommitmentItems } = useCommitments()
+      const result = await fetchCommitmentItems({
+        commitment_number: '2026ne00313',
+        cancels_commitment_number: null,
+        demand_id: 'dem-1',
+        supplier_id: 'sup-1',
+        status: 'commitment_issued',
+      })
+
+      expect(fromMock).toHaveBeenCalledWith('demand_products')
+      expect(fromMock).not.toHaveBeenCalledWith('demand_commitments')
+      expect(result.items).toHaveLength(1)
+      expect(result.items[0].demand_item_number).toBe(2)
+      expect(result.items[0].total_item_value).toBe(100)
+      expect(result.total_amount).toBe(100)
+    })
+  })
 })

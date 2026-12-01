@@ -97,7 +97,7 @@ const stubs = {
   UiCol: { template: '<div class="ui-col"><slot /></div>' },
   UiCard: { template: '<div class="ui-card"><slot /></div>' },
   UiButton: {
-    template: '<button class="ui-button"><slot /></button>',
+    template: '<button class="ui-button" :data-to="to" @click="$emit(\'click\')"><slot /></button>',
     props: ['color', 'variant', 'size', 'loading', 'to', 'prependIcon'],
   },
   UiChip: { template: '<span class="ui-chip"><slot /></span>' },
@@ -128,6 +128,10 @@ const stubs = {
   CancelCommitmentModal: {
     template: '<div class="cancel-commitment-modal-stub" />',
     props: ['modelValue', 'commitment'],
+  },
+  CommitmentQuickViewModal: {
+    template: '<div class="commitment-quick-view-modal-stub" :data-open="modelValue" />',
+    props: ['modelValue', 'commitment', 'itemsCache'],
   },
   UiActionButton: {
     template: '<button class="ui-action-button" @click="$emit(\'click\')" />',
@@ -242,5 +246,34 @@ describe('CommitmentsIndexPage (/commitments)', () => {
       `Data de emissão da NE ${target.commitment_number} atualizada!`,
     )
     expect(vm.issueDateModal.isOpen.value).toBe(false)
+  })
+
+  it('opens quick view modal on "Abrir NE" click without URL navigation while keeping link on NE number', async () => {
+    const wrapper = mount(CommitmentsIndexPage, {
+      global: {
+        stubs,
+      },
+    })
+
+    const vm = wrapper.vm as unknown as {
+      filteredCommitments: Array<{ commitment_number: string }>
+      isQuickViewModalOpen: boolean
+      selectedCommitmentForQuickView: { commitment_number: string } | null
+    }
+    const firstVisibleNe = vm.filteredCommitments[0].commitment_number
+
+    const neLink = wrapper.find(`a[href="/commitments/${firstVisibleNe}"]`)
+    expect(neLink.exists()).toBe(true)
+
+    const openBtn = wrapper.findAll('button.ui-button').find((b) => b.text().includes('Abrir NE'))
+    expect(openBtn).toBeDefined()
+    expect(openBtn!.attributes('data-to')).toBeUndefined()
+
+    expect(vm.isQuickViewModalOpen).toBe(false)
+
+    await openBtn!.trigger('click')
+
+    expect(vm.isQuickViewModalOpen).toBe(true)
+    expect(vm.selectedCommitmentForQuickView?.commitment_number).toBe(firstVisibleNe)
   })
 })

@@ -209,24 +209,15 @@ export const useCommitments = () => {
     return (data || []) as unknown as CommitmentRow[]
   }
 
-  const fetchCommitmentByNumber = async (
-    commitmentNumber: string,
-  ): Promise<CommitmentDetail | null> => {
-    const normalized = normalizeSiafemNumber(commitmentNumber)
-    if (!normalized) return null
+  const fetchCommitmentItems = async (
+    commitment: Pick<
+      CommitmentRow,
+      'commitment_number' | 'cancels_commitment_number' | 'demand_id' | 'supplier_id' | 'status'
+    >,
+  ): Promise<{ items: CommitmentItemWithTotals[]; total_amount: number }> => {
+    const normalized = normalizeSiafemNumber(commitment.commitment_number)
+    if (!normalized) return { items: [], total_amount: 0 }
 
-    const { data: commitmentData, error: commitmentErr } = await supabase
-      .from('demand_commitments')
-      .select(
-        '*, demands(id, name, internal_process_number, process_number, status, type, work_program, ptres, bidding_notice_number, contract_number, dispute_date, created_at), suppliers(id, company_name, cnpj, is_simples_optant), expense_natures(id, name), demand_commitment_liquidations(*)',
-      )
-      .eq('commitment_number', normalized)
-      .maybeSingle()
-
-    if (commitmentErr) throw commitmentErr
-    if (!commitmentData) return null
-
-    const commitment = commitmentData as unknown as CommitmentRow
     const effectiveItemsCommitmentNumber = commitment.cancels_commitment_number
       ? normalizeSiafemNumber(commitment.cancels_commitment_number)
       : normalized
@@ -301,6 +292,29 @@ export const useCommitments = () => {
         demand_item_number: demandItemNumberMap.get(item.id) ?? fallbackIndex + 1,
       }
     })
+
+    return { items, total_amount: totalAmount }
+  }
+
+  const fetchCommitmentByNumber = async (
+    commitmentNumber: string,
+  ): Promise<CommitmentDetail | null> => {
+    const normalized = normalizeSiafemNumber(commitmentNumber)
+    if (!normalized) return null
+
+    const { data: commitmentData, error: commitmentErr } = await supabase
+      .from('demand_commitments')
+      .select(
+        '*, demands(id, name, internal_process_number, process_number, status, type, work_program, ptres, bidding_notice_number, contract_number, dispute_date, created_at), suppliers(id, company_name, cnpj, is_simples_optant), expense_natures(id, name), demand_commitment_liquidations(*)',
+      )
+      .eq('commitment_number', normalized)
+      .maybeSingle()
+
+    if (commitmentErr) throw commitmentErr
+    if (!commitmentData) return null
+
+    const commitment = commitmentData as unknown as CommitmentRow
+    const { items, total_amount: totalAmount } = await fetchCommitmentItems(commitment)
 
     const itemIds = items.map((i) => i.id)
     const statusHistory: DemandItemStatusHistoryRow[] = []
@@ -1479,6 +1493,7 @@ export const useCommitments = () => {
     isValidCommitmentNumber,
     fetchCommitments,
     fetchCommitmentsByDemand,
+    fetchCommitmentItems,
     fetchCommitmentByNumber,
     fetchCommitmentIssueDates,
     updateCommitmentIssueDate,

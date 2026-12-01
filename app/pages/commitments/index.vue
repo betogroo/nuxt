@@ -1,9 +1,11 @@
 <script setup lang="ts">
   import { computed, onMounted, ref } from 'vue'
+  import CommitmentQuickViewModal from '~/components/commitments/CommitmentQuickViewModal.vue'
   import CancelCommitmentModal from '~/components/demands/CancelCommitmentModal.vue'
   import {
     isOrdinaryLiquidationNote,
     useCommitments,
+    type CommitmentItemWithTotals,
     type CommitmentListItem,
   } from '~/composables/useCommitments'
   import { useFormModal } from '~/composables/useFormModal'
@@ -40,6 +42,9 @@
   const sortDirection = ref<'asc' | 'desc'>('asc')
   const isCancelModalOpen = ref(false)
   const selectedCommitmentToCancel = ref<CommitmentListItem | null>(null)
+  const isQuickViewModalOpen = ref(false)
+  const selectedCommitmentForQuickView = ref<CommitmentListItem | null>(null)
+  const quickViewItemsCache = ref<Record<string, CommitmentItemWithTotals[]>>({})
   const issueDateModal = useFormModal<CommitmentListItem>()
   const editingIssueDate = ref(getTodayDateString())
 
@@ -47,6 +52,21 @@
     { title: 'Nº da NE (Crescente)', value: 'asc' },
     { title: 'Nº da NE (Decrescente)', value: 'desc' },
   ]
+
+  const openQuickViewModal = (commitment: CommitmentListItem) => {
+    selectedCommitmentForQuickView.value = commitment
+    isQuickViewModalOpen.value = true
+  }
+
+  const handleQuickViewItemsLoaded = (payload: {
+    commitmentNumber: string
+    items: CommitmentItemWithTotals[]
+  }) => {
+    quickViewItemsCache.value = {
+      ...quickViewItemsCache.value,
+      [payload.commitmentNumber]: payload.items,
+    }
+  }
 
   const openCancelModal = (commitment: CommitmentListItem) => {
     selectedCommitmentToCancel.value = commitment
@@ -91,6 +111,11 @@
   } = useAsyncData('all-commitments-list', () => fetchCommitments(), {
     default: () => [],
   })
+
+  const refreshAll = async () => {
+    quickViewItemsCache.value = {}
+    await refresh()
+  }
 
   onMounted(() => {
     refresh()
@@ -206,7 +231,7 @@
           :loading="pending"
           prepend-icon="refresh"
           variant="soft"
-          @click="() => refresh()"
+          @click="refreshAll"
         >
           Atualizar
         </UiButton>
@@ -462,8 +487,8 @@
               color="primary"
               prepend-icon="eye"
               size="sm"
-              :to="APP_ROUTES.commitments.detail(item.commitment_number)"
               variant="soft"
+              @click="openQuickViewModal(item)"
             >
               Abrir NE
             </UiButton>
@@ -484,6 +509,13 @@
         </template>
       </UiTable>
     </UiCard>
+
+    <CommitmentQuickViewModal
+      v-model="isQuickViewModalOpen"
+      :commitment="selectedCommitmentForQuickView"
+      :items-cache="quickViewItemsCache"
+      @items-loaded="handleQuickViewItemsLoaded"
+    />
 
     <UiModal
       v-model="issueDateModal.isOpen.value"
@@ -518,7 +550,7 @@
       v-model="isCancelModalOpen"
       :commitment="selectedCommitmentToCancel"
       :items-count="selectedCommitmentToCancel?.items_count"
-      @cancelled="() => refresh()"
+      @cancelled="refreshAll"
     />
   </div>
 </template>
