@@ -4,10 +4,22 @@ export const COMMITMENT_NUMBER_REGEX = /^\d{4}NE\d{5}$/i
 export const LIQUIDATION_NUMBER_REGEX = /^\d{4}NL\d{5}$/i
 export const DISBURSEMENT_PROGRAM_REGEX = /^\d{4}PD\d{5}$/i
 export const BANK_ORDER_REGEX = /^\d{4}OB[A-Z0-9]\d{4}$/i
+export const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
 
 export const MIN_LIQUIDATIONS_FOR_PD = 2
 
 export const normalizeSiafemNumber = (value: string): string => value.trim().toUpperCase()
+
+export const isValidIsoDate = (value: string): boolean => {
+  const trimmed = value.trim()
+  if (!ISO_DATE_REGEX.test(trimmed)) return false
+  const [yearStr, monthStr, dayStr] = trimmed.split('-')
+  const year = Number(yearStr)
+  const month = Number(monthStr)
+  const day = Number(dayStr)
+  const date = new Date(year, month - 1, day)
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+}
 
 export const isValidCommitmentNumber = (value: string): boolean =>
   COMMITMENT_NUMBER_REGEX.test(value.trim())
@@ -188,6 +200,19 @@ export type DisbursementProgramFormValues = z.output<typeof disbursementProgramF
 
 export type BankOrderFormInput = z.input<typeof bankOrderFormSchema>
 export type BankOrderFormValues = z.output<typeof bankOrderFormSchema>
+
+export const commitmentIssueDateFormSchema = z.object({
+  issue_date: z
+    .string({ error: 'Informe a data de emissão da Nota de Empenho.' })
+    .trim()
+    .min(1, 'A data de emissão é obrigatória.')
+    .refine((val) => isValidIsoDate(val), {
+      message: 'Data de emissão inválida.',
+    }),
+})
+
+export type CommitmentIssueDateFormInput = z.input<typeof commitmentIssueDateFormSchema>
+export type CommitmentIssueDateFormValues = z.output<typeof commitmentIssueDateFormSchema>
 
 export const cancelCommitmentFormSchema = z.object({
   reason: z

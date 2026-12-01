@@ -12,6 +12,7 @@
   } from '~/constants/demand-item-status'
   import type { DemandProductRow } from '~/composables/useDemandProducts'
   import { getWinningBid } from '~/utils/bids'
+  import { getTodayDateString } from '~/utils/formatters'
 
   const props = defineProps<{
     modelValue: boolean
@@ -40,6 +41,7 @@
     {
       status: 'homologated',
       commitment_number: '',
+      commitment_issue_date: getTodayDateString(),
       observation: '',
       error_details: '',
     },
@@ -47,6 +49,7 @@
 
   const [status, statusProps] = defineField('status')
   const [commitmentNumber, commitmentNumberProps] = defineField('commitment_number')
+  const [commitmentIssueDate, commitmentIssueDateProps] = defineField('commitment_issue_date')
   const [observation, observationProps] = defineField('observation')
   const [errorDetails, errorDetailsProps] = defineField('error_details')
 
@@ -83,6 +86,7 @@
           values: {
             status: 'homologated',
             commitment_number: '',
+            commitment_issue_date: getTodayDateString(),
             observation: '',
             error_details: '',
           },
@@ -114,6 +118,10 @@
         itemIds,
         status: values.status,
         commitmentNumber: values.commitment_number || null,
+        commitmentIssueDate:
+          values.status === 'commitment_issued'
+            ? values.commitment_issue_date?.trim() || getTodayDateString()
+            : null,
         observation: values.observation || null,
         errorDetails: values.status === 'error' ? values.error_details || null : null,
       })
@@ -194,17 +202,28 @@
         label="Novo Status de Execução para os Itens *"
       />
 
-      <UiInput
-        v-if="status === 'commitment_issued'"
-        v-model="commitmentNumber"
-        v-bind="commitmentNumberProps"
-        class="mt-3"
-        :error-messages="errors.commitment_number"
-        hint="Padrão SIAFEM: 2026NE00000"
-        label="Número da Nota de Empenho (NE) *"
-        persistent-hint
-        placeholder="Ex: 2026NE00001"
-      />
+      <UiRow v-if="status === 'commitment_issued'" class="mt-1">
+        <UiCol cols="12" sm="7">
+          <UiInput
+            v-model="commitmentNumber"
+            v-bind="commitmentNumberProps"
+            :error-messages="errors.commitment_number"
+            hint="Padrão SIAFEM: 2026NE00000"
+            label="Número da Nota de Empenho (NE) *"
+            persistent-hint
+            placeholder="Ex: 2026NE00001"
+          />
+        </UiCol>
+        <UiCol cols="12" sm="5">
+          <UiInput
+            v-model="commitmentIssueDate"
+            v-bind="commitmentIssueDateProps"
+            :error-messages="errors.commitment_issue_date"
+            label="Data de Emissão da NE *"
+            type="date"
+          />
+        </UiCol>
+      </UiRow>
 
       <UiTextarea
         v-if="status === 'error'"

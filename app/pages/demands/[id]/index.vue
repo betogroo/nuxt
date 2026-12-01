@@ -982,6 +982,7 @@
 
   const handleBatchExecutionSaved = async () => {
     clearSelection()
+    demandCommitmentsList.value = []
     await refreshItems()
   }
 
@@ -995,6 +996,7 @@
   }
 
   const handleExecutionStatusSaved = async () => {
+    demandCommitmentsList.value = []
     await refreshItems()
   }
 
@@ -1008,6 +1010,7 @@
   }
 
   const handleCommitmentsBatchSaved = async () => {
+    demandCommitmentsList.value = []
     await refreshItems()
   }
 

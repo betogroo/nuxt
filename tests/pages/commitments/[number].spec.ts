@@ -97,6 +97,7 @@ const mockDetailData = ref({
 })
 
 const mockFetchCommitmentByNumber = vi.fn().mockResolvedValue(mockDetailData.value)
+const mockUpdateCommitmentIssueDate = vi.fn().mockResolvedValue('2026-03-22')
 const mockUpdateCommitmentLogisticsStatus = vi.fn()
 const mockAddLiquidationNote = vi.fn()
 const mockUpdateLiquidationNote = vi.fn()
@@ -119,6 +120,7 @@ mockNuxtImport('useLogger', () => () => ({ logAction: mockLogAction }))
 
 mockNuxtImport('useCommitments', () => () => ({
   fetchCommitmentByNumber: mockFetchCommitmentByNumber,
+  updateCommitmentIssueDate: mockUpdateCommitmentIssueDate,
   updateCommitmentLogisticsStatus: mockUpdateCommitmentLogisticsStatus,
   addLiquidationNote: mockAddLiquidationNote,
   updateLiquidationNote: mockUpdateLiquidationNote,
@@ -754,5 +756,36 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
       'GENERATE_COMMITMENT_EXTRACT',
       'Aberto extrato da Nota de Empenho 2026NE00313',
     )
+  })
+
+  it('opens edit issue date modal and saves updated commitment issue date', async () => {
+    mockDetailData.value.commitment.issue_date = '2026-04-10'
+
+    const wrapper = mount(CommitmentDetailPage, {
+      global: {
+        stubs,
+      },
+    })
+    const vm = wrapper.vm as unknown as {
+      issueDateModal: { isOpen: { value: boolean }; error: { value: string | null } }
+      commitmentIssueDateInput: string
+      openEditIssueDateModal: () => void
+      handleSaveIssueDate: () => Promise<void>
+    }
+
+    vm.openEditIssueDateModal()
+    expect(vm.issueDateModal.isOpen.value).toBe(true)
+    expect(vm.commitmentIssueDateInput).toBe('2026-04-10')
+
+    vm.commitmentIssueDateInput = '2026-03-22'
+    await vm.handleSaveIssueDate()
+
+    expect(mockUpdateCommitmentIssueDate).toHaveBeenCalledWith({
+      commitmentId: 'comm-1',
+      commitmentNumber: '2026NE00313',
+      issueDate: '2026-03-22',
+    })
+    expect(mockToast.success).toHaveBeenCalledWith('Data de emissão da Nota de Empenho atualizada!')
+    expect(vm.issueDateModal.isOpen.value).toBe(false)
   })
 })

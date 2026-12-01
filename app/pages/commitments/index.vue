@@ -6,13 +6,16 @@
     useCommitments,
     type CommitmentListItem,
   } from '~/composables/useCommitments'
+  import { useFormModal } from '~/composables/useFormModal'
+  import { useToast } from '~/composables/useToast'
   import {
     DEMAND_ITEM_EXECUTION_STATUS_OPTIONS,
     formatDemandItemExecutionStatus,
     getDemandItemExecutionStatusColor,
     getDemandItemExecutionStatusIcon,
   } from '~/constants/demand-item-status'
-  import { formatCnpj, formatCurrency, formatDate } from '~/utils/formatters'
+  import { commitmentIssueDateFormSchema } from '~/schemas/forms/commitment'
+  import { formatCnpj, formatCurrency, formatDate, getTodayDateString } from '~/utils/formatters'
   import { APP_ROUTES } from '~/utils/routes'
 
   definePageMeta({
@@ -29,13 +32,16 @@
 
   useHead({ title: 'Notas de Empenho (NE)' })
 
-  const { fetchCommitments } = useCommitments()
+  const toast = useToast()
+  const { fetchCommitments, updateCommitmentIssueDate } = useCommitments()
 
   const searchQuery = ref('')
   const selectedStatus = ref<string>('all')
   const sortDirection = ref<'asc' | 'desc'>('asc')
   const isCancelModalOpen = ref(false)
   const selectedCommitmentToCancel = ref<CommitmentListItem | null>(null)
+  const issueDateModal = useFormModal<CommitmentListItem>()
+  const editingIssueDate = ref(getTodayDateString())
 
   const sortDirectionOptions = [
     { title: 'Nº da NE (Crescente)', value: 'asc' },
@@ -45,6 +51,36 @@
   const openCancelModal = (commitment: CommitmentListItem) => {
     selectedCommitmentToCancel.value = commitment
     isCancelModalOpen.value = true
+  }
+
+  const openEditIssueDateModal = (commitment: CommitmentListItem) => {
+    editingIssueDate.value = commitment.issue_date || getTodayDateString()
+    issueDateModal.openEdit(commitment)
+  }
+
+  const handleSaveIssueDate = async () => {
+    const target = issueDateModal.target.value
+    if (!target) return
+
+    const parsed = commitmentIssueDateFormSchema.safeParse({
+      issue_date: editingIssueDate.value || '',
+    })
+
+    if (!parsed.success) {
+      issueDateModal.error.value = parsed.error.issues[0]?.message || 'Data de emissão inválida.'
+      return
+    }
+
+    await issueDateModal.executeSave(async () => {
+      await updateCommitmentIssueDate({
+        commitmentId: target.id,
+        commitmentNumber: target.commitment_number,
+        issueDate: parsed.data.issue_date,
+      })
+      await refresh()
+      toast.success(`Data de emissão da NE ${target.commitment_number} atualizada!`)
+      issueDateModal.close()
+    })
   }
 
   const {
@@ -432,6 +468,11 @@
               Abrir NE
             </UiButton>
             <UiActionButton
+              action="edit"
+              tooltip="Editar data de emissão"
+              @click="openEditIssueDateModal(item)"
+            />
+            <UiActionButton
               v-if="item.status !== 'completed' && item.status !== 'cancelled'"
               action="delete"
               color="error"
@@ -443,6 +484,35 @@
         </template>
       </UiTable>
     </UiCard>
+
+    <UiModal
+      v-model="issueDateModal.isOpen.value"
+      max-width="440px"
+      title="Editar Data de Emissão da NE"
+      transparent-header
+    >
+      <UiAlert v-if="issueDateModal.error.value" class="mb-3" type="error" variant="soft">
+        {{ issueDateModal.error.value }}
+      </UiAlert>
+
+      <div v-if="issueDateModal.target.value" class="text-body-2 mb-3">
+        Nota de Empenho:
+        <strong class="text-primary">{{ issueDateModal.target.value.commitment_number }}</strong>
+      </div>
+
+      <UiInput v-model="editingIssueDate" label="Data de Emissão *" type="date" variant="outline" />
+
+      <template #actions>
+        <UiButton variant="ghost" @click="issueDateModal.close()">Cancelar</UiButton>
+        <UiButton
+          color="primary"
+          :loading="issueDateModal.isSaving.value"
+          @click="handleSaveIssueDate"
+        >
+          Salvar Data
+        </UiButton>
+      </template>
+    </UiModal>
 
     <CancelCommitmentModal
       v-model="isCancelModalOpen"

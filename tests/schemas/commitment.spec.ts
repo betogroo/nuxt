@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   bankOrderFormSchema,
+  commitmentIssueDateFormSchema,
   commitmentNumberSchema,
   disbursementProgramFormSchema,
   isValidBankOrderNumber,
   isValidCommitmentNumber,
   isValidDisbursementProgramNumber,
+  isValidIsoDate,
   isValidLiquidationNumber,
   liquidationNoteFormSchema,
 } from '~/schemas/forms/commitment'
@@ -149,5 +151,23 @@ describe('Commitment & Financial Execution SIAFEM Schemas', () => {
       commitment_number: '2026NE00313',
     })
     expect(validNe.success).toBe(true)
+  })
+
+  it('validates commitmentIssueDateFormSchema and ISO dates', () => {
+    expect(isValidIsoDate('2026-04-15')).toBe(true)
+    expect(isValidIsoDate('2026-02-30')).toBe(false)
+    expect(isValidIsoDate('15/04/2026')).toBe(false)
+
+    const emptyRes = commitmentIssueDateFormSchema.safeParse({ issue_date: '' })
+    expect(emptyRes.success).toBe(false)
+
+    const invalidRes = commitmentIssueDateFormSchema.safeParse({ issue_date: '2026-13-40' })
+    expect(invalidRes.success).toBe(false)
+
+    const validRes = commitmentIssueDateFormSchema.safeParse({ issue_date: '2026-03-20' })
+    expect(validRes.success).toBe(true)
+    if (validRes.success) {
+      expect(validRes.data.issue_date).toBe('2026-03-20')
+    }
   })
 })

@@ -11,7 +11,9 @@
     type DemandItemExecutionStatus,
   } from '~/constants/demand-item-status'
   import type { DemandProductRow } from '~/composables/useDemandProducts'
+  import { normalizeSiafemNumber } from '~/schemas/forms/commitment'
   import { getWinningBid } from '~/utils/bids'
+  import { getTodayDateString } from '~/utils/formatters'
   import { APP_ROUTES } from '~/utils/routes'
 
   const props = defineProps<{
@@ -26,8 +28,10 @@
 
   const toast = useToast()
   const { updateDemandItemExecutionStatus } = useDemandProducts()
+  const { fetchCommitmentIssueDates } = useCommitments()
   const isSaving = ref(false)
   const serverError = ref('')
+  const loadedCommitmentIssueDate = ref<string | null>(null)
 
   const winningBid = computed(() => {
     if (!props.item?.demand_product_bids) return null
@@ -48,6 +52,7 @@
     {
       status: 'homologated',
       commitment_number: '',
+      commitment_issue_date: getTodayDateString(),
       observation: '',
       error_details: '',
     },
@@ -55,23 +60,40 @@
 
   const [status, statusProps] = defineField('status')
   const [commitmentNumber, commitmentNumberProps] = defineField('commitment_number')
+  const [commitmentIssueDate, commitmentIssueDateProps] = defineField('commitment_issue_date')
   const [observation, observationProps] = defineField('observation')
   const [errorDetails, errorDetailsProps] = defineField('error_details')
 
   watch(
     () => props.modelValue,
-    (isOpen) => {
+    async (isOpen) => {
       if (isOpen && props.item) {
         const current = (props.item.execution_status || 'homologated') as DemandItemExecutionStatus
+        const today = getTodayDateString()
+        loadedCommitmentIssueDate.value = null
         resetForm({
           values: {
             status: current === 'completed' ? 'delivered' : current,
             commitment_number: props.item.commitment_number || '',
+            commitment_issue_date: today,
             observation: '',
             error_details: props.item.execution_error_details || '',
           },
         })
         serverError.value = ''
+
+        if (props.item.commitment_number && typeof fetchCommitmentIssueDates === 'function') {
+          try {
+            const normalized = normalizeSiafemNumber(props.item.commitment_number)
+            const datesMap = await fetchCommitmentIssueDates([normalized])
+            if (datesMap[normalized]) {
+              loadedCommitmentIssueDate.value = datesMap[normalized]
+              commitmentIssueDate.value = datesMap[normalized]
+            }
+          } catch {
+            // Keep default today date if lookup fails
+          }
+        }
       }
     },
     { immediate: true },
@@ -87,10 +109,24 @@
     serverError.value = ''
 
     try {
+      const effectiveIssueDate =
+        values.status === 'commitment_issued'
+          ? values.commitment_issue_date?.trim() || getTodayDateString()
+          : null
+
+      const shouldUpdateExistingDate = Boolean(
+        values.status === 'commitment_issued' &&
+        loadedCommitmentIssueDate.value &&
+        effectiveIssueDate &&
+        effectiveIssueDate !== loadedCommitmentIssueDate.value,
+      )
+
       await updateDemandItemExecutionStatus({
         itemId: props.item.id,
         status: values.status,
         commitmentNumber: values.commitment_number || null,
+        commitmentIssueDate: effectiveIssueDate,
+        updateCommitmentIssueDate: shouldUpdateExistingDate,
         observation: values.observation || null,
         errorDetails: values.status === 'error' ? values.error_details || null : null,
         supplierId: winningBid.value?.supplier_id || null,
@@ -165,17 +201,28 @@
       label="Novo Status de Execução *"
     />
 
-    <UiInput
-      v-if="status === 'commitment_issued'"
-      v-model="commitmentNumber"
-      v-bind="commitmentNumberProps"
-      class="mt-3"
-      :error-messages="errors.commitment_number"
-      hint="Padrão SIAFEM obrigatório: 2026NE00000"
-      label="Número da Nota de Empenho *"
-      persistent-hint
-      placeholder="Ex: 2026NE00000"
-    />
+    <UiRow v-if="status === 'commitment_issued'" class="mt-1">
+      <UiCol cols="12" sm="7">
+        <UiInput
+          v-model="commitmentNumber"
+          v-bind="commitmentNumberProps"
+          :error-messages="errors.commitment_number"
+          hint="Padrão SIAFEM obrigatório: 2026NE00000"
+          label="Número da Nota de Empenho *"
+          persistent-hint
+          placeholder="Ex: 2026NE00000"
+        />
+      </UiCol>
+      <UiCol cols="12" sm="5">
+        <UiInput
+          v-model="commitmentIssueDate"
+          v-bind="commitmentIssueDateProps"
+          :error-messages="errors.commitment_issue_date"
+          label="Data de Emissão da NE *"
+          type="date"
+        />
+      </UiCol>
+    </UiRow>
 
     <UiTextarea
       v-if="status === 'error'"

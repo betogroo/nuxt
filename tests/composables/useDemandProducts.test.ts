@@ -1155,6 +1155,118 @@ describe('useDemandProducts', () => {
       )
     })
 
+    it('persists custom issueDate on new commitment insert and updates issue_date on existing commitment', async () => {
+      const { batchUpdateCommitmentsByNature } = useDemandProducts()
+
+      const mockProductUpdate = vi.fn().mockReturnValue({
+        eq: vi.fn().mockResolvedValue({ error: null }),
+      })
+      const mockCommitmentInsert = vi.fn().mockResolvedValue({ error: null })
+      const mockCommitmentUpdateEq = vi.fn().mockResolvedValue({ error: null })
+      const mockCommitmentUpdate = vi.fn().mockReturnValue({ eq: mockCommitmentUpdateEq })
+
+      mockSupabase.from.mockImplementation((table: string) => {
+        if (table === 'demand_products') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({
+                data: [
+                  {
+                    id: 'dp-new',
+                    commitment_number: null,
+                    execution_status: 'homologated',
+                    product_id: 'p-1',
+                    product: { expense_nature_id: '33903016' },
+                    demand_product_bids: [
+                      { id: 'b-1', supplier_id: 'sup-1', amount: 10, status: 'classified' },
+                    ],
+                  },
+                  {
+                    id: 'dp-existing',
+                    commitment_number: '2026NE00100',
+                    execution_status: 'commitment_issued',
+                    product_id: 'p-2',
+                    product: { expense_nature_id: '33903010' },
+                    demand_product_bids: [
+                      { id: 'b-2', supplier_id: 'sup-1', amount: 20, status: 'classified' },
+                    ],
+                  },
+                ],
+                error: null,
+              }),
+              ilike: vi.fn().mockReturnValue({
+                neq: vi.fn().mockResolvedValue({ data: [], error: null }),
+              }),
+            }),
+            update: mockProductUpdate,
+          }
+        }
+        if (table === 'demand_commitments') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockImplementation((_col: string, val: string) => ({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data:
+                    val === '2026NE00100'
+                      ? {
+                          id: 'comm-existing',
+                          demand_id: 'dem-1',
+                          supplier_id: 'sup-1',
+                          issue_date: '2026-03-01',
+                        }
+                      : null,
+                  error: null,
+                }),
+              })),
+            }),
+            insert: mockCommitmentInsert,
+            update: mockCommitmentUpdate,
+          }
+        }
+        if (table === 'demand_item_status_history') {
+          return {
+            insert: vi.fn().mockResolvedValue({ error: null }),
+          }
+        }
+        return {}
+      })
+
+      await batchUpdateCommitmentsByNature({
+        demandId: 'dem-1',
+        supplierId: 'sup-1',
+        updates: [
+          {
+            expenseNatureId: '33903016',
+            commitmentNumber: '2026NE00250',
+            issueDate: '2026-04-02',
+          },
+          {
+            expenseNatureId: '33903010',
+            commitmentNumber: '2026NE00100',
+            issueDate: '2026-03-18',
+          },
+        ],
+      })
+
+      expect(mockCommitmentInsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          commitment_number: '2026NE00250',
+          issue_date: '2026-04-02',
+        }),
+      )
+      expect(mockCommitmentUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          issue_date: '2026-03-18',
+        }),
+      )
+      expect(mockCommitmentUpdateEq).toHaveBeenCalledWith('id', 'comm-existing')
+      expect(mockLogAction).toHaveBeenCalledWith(
+        'UPDATE_COMMITMENT_ISSUE_DATE',
+        'Data de emissão da Nota de Empenho 2026NE00100 atualizada para 2026-03-18',
+        'user-1',
+      )
+    })
+
     it('addDemandItemWithDependencies should calculate next sort_order based on existing items', async () => {
       const { addDemandItemWithDependencies } = useDemandProducts()
       const mockDemandProductsInsert = vi.fn().mockResolvedValue({ error: null })

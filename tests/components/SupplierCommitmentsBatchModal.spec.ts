@@ -7,6 +7,9 @@ import SupplierCommitmentsBatchModal, {
 import type { DemandProductRow } from '~/composables/useDemandProducts'
 
 const mockBatchUpdateCommitmentsByNature = vi.fn().mockResolvedValue(undefined)
+const mockFetchCommitmentIssueDates = vi.fn().mockResolvedValue({
+  '2026NE00100': '2026-03-10',
+})
 const mockToast = {
   success: vi.fn(),
   error: vi.fn(),
@@ -15,6 +18,9 @@ const mockToast = {
 mockNuxtImport('useToast', () => () => mockToast)
 mockNuxtImport('useDemandProducts', () => () => ({
   batchUpdateCommitmentsByNature: mockBatchUpdateCommitmentsByNature,
+}))
+mockNuxtImport('useCommitments', () => () => ({
+  fetchCommitmentIssueDates: mockFetchCommitmentIssueDates,
 }))
 
 describe('SupplierCommitmentsBatchModal', () => {
@@ -113,6 +119,8 @@ describe('SupplierCommitmentsBatchModal', () => {
           UiModal: {
             template: '<div class="ui-modal-stub"><slot /><slot name="actions" /></div>',
           },
+          UiRow: { template: '<div class="ui-row-stub"><slot /></div>' },
+          UiCol: { template: '<div class="ui-col-stub"><slot /></div>' },
           UiAlert: true,
           UiCard: {
             template: '<div class="ui-card-stub"><slot /></div>',
@@ -161,6 +169,8 @@ describe('SupplierCommitmentsBatchModal', () => {
           UiModal: {
             template: '<div class="ui-modal-stub"><slot /><slot name="actions" /></div>',
           },
+          UiRow: { template: '<div class="ui-row-stub"><slot /></div>' },
+          UiCol: { template: '<div class="ui-col-stub"><slot /></div>' },
           UiAlert: true,
           UiCard: true,
           UiChip: true,
@@ -197,6 +207,8 @@ describe('SupplierCommitmentsBatchModal', () => {
           UiModal: {
             template: '<div class="ui-modal-stub"><slot /><slot name="actions" /></div>',
           },
+          UiRow: { template: '<div class="ui-row-stub"><slot /></div>' },
+          UiCol: { template: '<div class="ui-col-stub"><slot /></div>' },
           UiAlert: true,
           UiCard: true,
           UiChip: true,
@@ -208,10 +220,18 @@ describe('SupplierCommitmentsBatchModal', () => {
 
     const vm = wrapper.vm as unknown as {
       commitmentInputs: Record<string, string>
+      commitmentIssueDateInputs: Record<string, string>
       onSave: () => Promise<void>
     }
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(vm.commitmentIssueDateInputs['33903016']).toBe('2026-03-10')
+
     vm.commitmentInputs['33903016'] = '2026NE00100'
+    vm.commitmentIssueDateInputs['33903016'] = '2026-03-14'
     vm.commitmentInputs['33903010'] = '2026NE00200'
+    vm.commitmentIssueDateInputs['33903010'] = '2026-04-05'
 
     await vm.onSave()
 
@@ -219,8 +239,16 @@ describe('SupplierCommitmentsBatchModal', () => {
       demandId: 'dem-1',
       supplierId: 'sup-alpha',
       updates: [
-        { expenseNatureId: '33903010', commitmentNumber: '2026NE00200' },
-        { expenseNatureId: '33903016', commitmentNumber: '2026NE00100' },
+        {
+          expenseNatureId: '33903010',
+          commitmentNumber: '2026NE00200',
+          issueDate: '2026-04-05',
+        },
+        {
+          expenseNatureId: '33903016',
+          commitmentNumber: '2026NE00100',
+          issueDate: '2026-03-14',
+        },
       ],
     })
     expect(mockToast.success).toHaveBeenCalledWith('Notas de empenho atualizadas com sucesso!')

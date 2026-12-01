@@ -1695,4 +1695,91 @@ describe('useCommitments Composable', () => {
       expect(result[1].commitment_number).toBe('2026NE00020')
     })
   })
+
+  describe('fetchCommitmentIssueDates', () => {
+    it('returns empty map without querying supabase when no valid numbers are provided', async () => {
+      const { fetchCommitmentIssueDates } = useCommitments()
+      const result = await fetchCommitmentIssueDates([])
+      expect(result).toEqual({})
+      expect(fromMock).not.toHaveBeenCalled()
+    })
+
+    it('fetches and normalizes issue dates for valid commitment numbers', async () => {
+      const inMock = vi.fn().mockResolvedValue({
+        data: [
+          { commitment_number: '2026NE00010', issue_date: '2026-03-05' },
+          { commitment_number: '2026NE00020', issue_date: '2026-04-12' },
+        ],
+        error: null,
+      })
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'demand_commitments') {
+          return {
+            select: vi.fn().mockReturnValue({
+              in: inMock,
+            }),
+          }
+        }
+        return {}
+      })
+
+      const { fetchCommitmentIssueDates } = useCommitments()
+      const result = await fetchCommitmentIssueDates(['2026ne00010', '2026NE00020', 'invalido'])
+
+      expect(inMock).toHaveBeenCalledWith('commitment_number', ['2026NE00010', '2026NE00020'])
+      expect(result).toEqual({
+        '2026NE00010': '2026-03-05',
+        '2026NE00020': '2026-04-12',
+      })
+    })
+  })
+
+  describe('updateCommitmentIssueDate', () => {
+    it('updates issue_date in demand_commitments and logs audit action', async () => {
+      const eqMock = vi.fn().mockResolvedValue({ error: null })
+      const updateMock = vi.fn().mockReturnValue({ eq: eqMock })
+
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'demand_commitments') {
+          return {
+            update: updateMock,
+          }
+        }
+        return {}
+      })
+
+      const { updateCommitmentIssueDate } = useCommitments()
+      const updated = await updateCommitmentIssueDate({
+        commitmentId: 'comm-1',
+        commitmentNumber: '2026ne00313',
+        issueDate: '2026-03-25',
+      })
+
+      expect(updated).toBe('2026-03-25')
+      expect(updateMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          issue_date: '2026-03-25',
+        }),
+      )
+      expect(eqMock).toHaveBeenCalledWith('id', 'comm-1')
+      expect(logActionMock).toHaveBeenCalledWith(
+        'UPDATE_COMMITMENT_ISSUE_DATE',
+        'Data de emissão da Nota de Empenho 2026NE00313 atualizada para 2026-03-25',
+        'user-1',
+      )
+    })
+
+    it('rejects invalid issue date strings', async () => {
+      const { updateCommitmentIssueDate } = useCommitments()
+
+      await expect(
+        updateCommitmentIssueDate({
+          commitmentId: 'comm-1',
+          commitmentNumber: '2026NE00313',
+          issueDate: '2026-02-30',
+        }),
+      ).rejects.toThrow('Informe uma data de emissão válida para a Nota de Empenho.')
+      expect(fromMock).not.toHaveBeenCalled()
+    })
+  })
 })

@@ -19,6 +19,7 @@
   } from '~/constants/demand-item-status'
   import {
     bankOrderFormSchema,
+    commitmentIssueDateFormSchema,
     disbursementProgramFormSchema,
     liquidationNoteFormSchema,
   } from '~/schemas/forms/commitment'
@@ -54,6 +55,7 @@
 
   const {
     fetchCommitmentByNumber,
+    updateCommitmentIssueDate,
     updateCommitmentLogisticsStatus,
     addLiquidationNote,
     updateLiquidationNote,
@@ -142,6 +144,39 @@
     { text: 'Status Sincronizado', value: 'status', align: 'center' as const },
     { text: 'Ações', value: 'actions', align: 'right' as const },
   ]
+
+  // --- Modal de Edição da Data de Emissão da NE ---
+  const issueDateModal = useFormModal()
+  const commitmentIssueDateInput = ref(getTodayDateString())
+
+  const openEditIssueDateModal = () => {
+    if (!commitment.value) return
+    commitmentIssueDateInput.value = commitment.value.issue_date || getTodayDateString()
+    issueDateModal.openEdit()
+  }
+
+  const handleSaveIssueDate = async () => {
+    if (!commitment.value) return
+    const parsed = commitmentIssueDateFormSchema.safeParse({
+      issue_date: commitmentIssueDateInput.value || '',
+    })
+
+    if (!parsed.success) {
+      issueDateModal.error.value = parsed.error.issues[0]?.message || 'Data de emissão inválida.'
+      return
+    }
+
+    await issueDateModal.executeSave(async () => {
+      await updateCommitmentIssueDate({
+        commitmentId: commitment.value!.id,
+        commitmentNumber: commitment.value!.commitment_number,
+        issueDate: parsed.data.issue_date,
+      })
+      await refresh()
+      toast.success('Data de emissão da Nota de Empenho atualizada!')
+      issueDateModal.close()
+    })
+  }
 
   // --- Modal de Atualização de Status Logístico ---
   const statusModal = useFormModal()
@@ -783,8 +818,14 @@
             >
               (Empenho Cancelado / Estornado)
             </div>
-            <div v-if="commitment.issue_date" class="text-caption text-grey mt-1">
-              Data de Emissão: {{ formatDate(commitment.issue_date) }}
+            <div class="d-inline-flex align-center justify-end ga-1 text-caption text-grey mt-1">
+              <span>Data de Emissão: {{ formatDate(commitment.issue_date) }}</span>
+              <UiActionButton
+                action="edit"
+                data-testid="btn-edit-commitment-issue-date"
+                tooltip="Editar data de emissão da NE"
+                @click="openEditIssueDateModal"
+              />
             </div>
 
             <div
@@ -1733,6 +1774,40 @@
         <UiButton variant="ghost" @click="obModal.close()">Cancelar</UiButton>
         <UiButton color="success" :loading="obModal.isSaving.value" @click="handleSaveOb">
           Emitir OB e Concluir
+        </UiButton>
+      </template>
+    </UiModal>
+
+    <!-- Modal 0: Editar Data de Emissão da Nota de Empenho -->
+    <UiModal
+      v-model="issueDateModal.isOpen.value"
+      max-width="440px"
+      title="Editar Data de Emissão da NE"
+      transparent-header
+    >
+      <UiAlert v-if="issueDateModal.error.value" class="mb-3" type="error" variant="soft">
+        {{ issueDateModal.error.value }}
+      </UiAlert>
+
+      <div v-if="commitment" class="text-body-2 mb-3">
+        Nota de Empenho: <strong class="text-primary">{{ commitment.commitment_number }}</strong>
+      </div>
+
+      <UiInput
+        v-model="commitmentIssueDateInput"
+        label="Data de Emissão *"
+        type="date"
+        variant="outline"
+      />
+
+      <template #actions>
+        <UiButton variant="ghost" @click="issueDateModal.close()">Cancelar</UiButton>
+        <UiButton
+          color="primary"
+          :loading="issueDateModal.isSaving.value"
+          @click="handleSaveIssueDate"
+        >
+          Salvar Data
         </UiButton>
       </template>
     </UiModal>

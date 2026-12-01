@@ -64,12 +64,21 @@ const mockCommitmentsList = ref([
 ])
 
 const mockFetchCommitments = vi.fn().mockResolvedValue(mockCommitmentsList.value)
+const mockUpdateCommitmentIssueDate = vi.fn().mockResolvedValue('2026-03-19')
+const mockToast = {
+  success: vi.fn(),
+  error: vi.fn(),
+  info: vi.fn(),
+  warning: vi.fn(),
+}
 
 mockNuxtImport('useHead', () => vi.fn())
 mockNuxtImport('definePageMeta', () => vi.fn())
+mockNuxtImport('useToast', () => () => mockToast)
 
 mockNuxtImport('useCommitments', () => () => ({
   fetchCommitments: mockFetchCommitments,
+  updateCommitmentIssueDate: mockUpdateCommitmentIssueDate,
 }))
 
 mockNuxtImport('useAsyncData', () => {
@@ -121,9 +130,14 @@ const stubs = {
     props: ['modelValue', 'commitment'],
   },
   UiActionButton: {
-    template: '<button class="ui-action-button" />',
+    template: '<button class="ui-action-button" @click="$emit(\'click\')" />',
     props: ['action', 'color', 'icon', 'tooltip'],
   },
+  UiModal: {
+    template: '<div class="ui-modal-stub"><slot /><slot name="actions" /></div>',
+    props: ['modelValue', 'title'],
+  },
+  UiAlert: { template: '<div class="ui-alert-stub"><slot /></div>' },
 }
 
 describe('CommitmentsIndexPage (/commitments)', () => {
@@ -195,5 +209,38 @@ describe('CommitmentsIndexPage (/commitments)', () => {
     await header.trigger('click')
 
     expect(renderedNumbers()).toEqual(['2026NE00315', '2026NE00030', '2026NE00029', '2026NE00028'])
+  })
+
+  it('allows editing a commitment issue date directly from the list page', async () => {
+    const wrapper = mount(CommitmentsIndexPage, {
+      global: {
+        stubs,
+      },
+    })
+
+    const vm = wrapper.vm as unknown as {
+      issueDateModal: { isOpen: { value: boolean } }
+      editingIssueDate: string
+      openEditIssueDateModal: (item: (typeof mockCommitmentsList.value)[0]) => void
+      handleSaveIssueDate: () => Promise<void>
+    }
+
+    const target = mockCommitmentsList.value[0]
+    vm.openEditIssueDateModal(target)
+    expect(vm.issueDateModal.isOpen.value).toBe(true)
+    expect(vm.editingIssueDate).toBe(target.issue_date)
+
+    vm.editingIssueDate = '2026-03-19'
+    await vm.handleSaveIssueDate()
+
+    expect(mockUpdateCommitmentIssueDate).toHaveBeenCalledWith({
+      commitmentId: target.id,
+      commitmentNumber: target.commitment_number,
+      issueDate: '2026-03-19',
+    })
+    expect(mockToast.success).toHaveBeenCalledWith(
+      `Data de emissão da NE ${target.commitment_number} atualizada!`,
+    )
+    expect(vm.issueDateModal.isOpen.value).toBe(false)
   })
 })

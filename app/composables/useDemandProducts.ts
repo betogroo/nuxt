@@ -1,7 +1,12 @@
 import type { Database } from '~/types/database.types'
 import type { DemandItemExecutionStatus } from '~/constants/demand-item-status'
 import { getWinningBid, getItemDisputeResult } from '~/utils/bids'
-import { isValidCommitmentNumber, normalizeSiafemNumber } from '~/schemas/forms/commitment'
+import { getTodayDateString } from '~/utils/formatters'
+import {
+  isValidCommitmentNumber,
+  isValidIsoDate,
+  normalizeSiafemNumber,
+} from '~/schemas/forms/commitment'
 import {
   type AddDemandItemWithDependenciesParams,
   createProductForDemand,
@@ -299,15 +304,24 @@ export const useDemandProducts = () => {
     supplierId: string
     expenseNatureId?: string | null
     status?: DemandItemExecutionStatus
+    issueDate?: string | null
+    updateIssueDateIfExists?: boolean
     observation?: string | null
     errorDetails?: string | null
-  }) => {
+  }): Promise<{ issueDateUpdated: boolean }> => {
     const normalized = normalizeSiafemNumber(params.commitmentNumber)
-    if (!isValidCommitmentNumber(normalized)) return
+    if (!isValidCommitmentNumber(normalized)) return { issueDateUpdated: false }
+
+    const cleanIssueDate = params.issueDate?.trim() || null
+    if (cleanIssueDate && !isValidIsoDate(cleanIssueDate)) {
+      throw new Error(
+        `A data de emissão informada para a Nota de Empenho "${normalized}" é inválida.`,
+      )
+    }
 
     const { data: existing } = await supabase
       .from('demand_commitments')
-      .select('id, demand_id, supplier_id')
+      .select('id, demand_id, supplier_id, issue_date')
       .eq('commitment_number', normalized)
       .maybeSingle()
 
@@ -322,7 +336,30 @@ export const useDemandProducts = () => {
           `A Nota de Empenho "${normalized}" já está cadastrada em outra demanda. Cada Nota de Empenho deve possuir numeração única.`,
         )
       }
-      return
+      if (
+        params.updateIssueDateIfExists &&
+        cleanIssueDate &&
+        existing.issue_date !== cleanIssueDate
+      ) {
+        const { error: updateDateErr } = await supabase
+          .from('demand_commitments')
+          .update({
+            issue_date: cleanIssueDate,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', existing.id)
+
+        if (updateDateErr) throw updateDateErr
+
+        await logAction(
+          'UPDATE_COMMITMENT_ISSUE_DATE',
+          `Data de emissão da Nota de Empenho ${normalized} atualizada para ${cleanIssueDate}`,
+          user.value?.id,
+        )
+
+        return { issueDateUpdated: true }
+      }
+      return { issueDateUpdated: false }
     }
 
     const { error } = await supabase.from('demand_commitments').insert({
@@ -332,6 +369,7 @@ export const useDemandProducts = () => {
       expense_nature_id:
         params.expenseNatureId && params.expenseNatureId !== 'none' ? params.expenseNatureId : null,
       status: params.status || 'commitment_issued',
+      issue_date: cleanIssueDate || getTodayDateString(),
       observation: params.observation?.trim() || null,
       error_details: params.errorDetails?.trim() || null,
       created_by: user.value?.id || null,
@@ -340,12 +378,16 @@ export const useDemandProducts = () => {
     if (error && error.code !== '23505') {
       console.error('Erro ao registrar entidade da Nota de Empenho:', error)
     }
+
+    return { issueDateUpdated: false }
   }
 
   const updateDemandItemExecutionStatus = async (params: {
     itemId: string
     status: DemandItemExecutionStatus
     commitmentNumber?: string | null
+    commitmentIssueDate?: string | null
+    updateCommitmentIssueDate?: boolean
     observation?: string | null
     errorDetails?: string | null
     supplierId?: string | null
@@ -426,6 +468,8 @@ export const useDemandProducts = () => {
               supplierId: resolvedSupplierId,
               expenseNatureId: prod?.expense_nature_id || null,
               status: 'commitment_issued',
+              issueDate: params.commitmentIssueDate,
+              updateIssueDateIfExists: Boolean(params.updateCommitmentIssueDate),
               observation: params.observation,
             })
           }
@@ -527,6 +571,7 @@ export const useDemandProducts = () => {
     itemIds: string[]
     status: DemandItemExecutionStatus
     commitmentNumber?: string | null
+    commitmentIssueDate?: string | null
     observation?: string | null
     errorDetails?: string | null
   }) => {
@@ -537,6 +582,7 @@ export const useDemandProducts = () => {
         itemId,
         status: params.status,
         commitmentNumber: params.commitmentNumber,
+        commitmentIssueDate: params.commitmentIssueDate,
         observation: params.observation,
         errorDetails: params.errorDetails,
       })
@@ -572,6 +618,7 @@ export const useDemandProducts = () => {
     updates: Array<{
       expenseNatureId: string
       commitmentNumber: string | null
+      issueDate?: string | null
     }>
   }) => {
     // 1. Fetch current demand items for this demand with their products & bids
@@ -596,6 +643,9 @@ export const useDemandProducts = () => {
           throw new Error(
             `O número de empenho "${trimmed}" é inválido. Utilize o padrão SIAFEM: 2026NE00000.`,
           )
+        }
+        if (update.issueDate?.trim() && !isValidIsoDate(update.issueDate)) {
+          throw new Error(`A data de emissão informada para o empenho "${trimmed}" é inválida.`)
         }
         if (
           seenCommitments.has(trimmed) &&
@@ -652,6 +702,8 @@ export const useDemandProducts = () => {
           supplierId: params.supplierId,
           expenseNatureId: update.expenseNatureId,
           status: 'commitment_issued',
+          issueDate: update.issueDate,
+          updateIssueDateIfExists: true,
           observation: 'Empenho atribuído em lote por Natureza de Despesa',
         })
       }

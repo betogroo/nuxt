@@ -1,10 +1,15 @@
 <script setup lang="ts">
   import { ref, computed, watch } from 'vue'
   import { useToast } from '~/composables/useToast'
+  import { useCommitments } from '~/composables/useCommitments'
   import { useDemandProducts, type DemandProductRow } from '~/composables/useDemandProducts'
-  import { isValidCommitmentNumber, normalizeSiafemNumber } from '~/schemas/forms/commitment'
+  import {
+    isValidCommitmentNumber,
+    isValidIsoDate,
+    normalizeSiafemNumber,
+  } from '~/schemas/forms/commitment'
   import { getItemSubtotal, getItemDisputeResult } from '~/utils/bids'
-  import { formatCurrency, formatCnpj } from '~/utils/formatters'
+  import { formatCurrency, formatCnpj, getTodayDateString } from '~/utils/formatters'
   import { APP_ROUTES } from '~/utils/routes'
 
   export interface NatureGroupItem {
@@ -43,10 +48,12 @@
 
   const toast = useToast()
   const { batchUpdateCommitmentsByNature } = useDemandProducts()
+  const { fetchCommitmentIssueDates } = useCommitments()
 
   const isSaving = ref(false)
   const serverError = ref('')
   const commitmentInputs = ref<Record<string, string>>({})
+  const commitmentIssueDateInputs = ref<Record<string, string>>({})
 
   const natureGroups = computed<SupplierNatureGroup[]>(() => {
     if (!props.supplier || !props.items) return []
@@ -116,14 +123,41 @@
 
   watch(
     () => props.modelValue,
-    (isOpen) => {
+    async (isOpen) => {
       if (isOpen) {
         serverError.value = ''
+        const today = getTodayDateString()
         const inputs: Record<string, string> = {}
+        const dateInputs: Record<string, string> = {}
+        const existingNumbers: string[] = []
+
         for (const g of natureGroups.value) {
           inputs[g.natureId] = g.initialCommitment || ''
+          dateInputs[g.natureId] = today
+          if (g.initialCommitment && isValidCommitmentNumber(g.initialCommitment)) {
+            existingNumbers.push(g.initialCommitment)
+          }
         }
         commitmentInputs.value = inputs
+        commitmentIssueDateInputs.value = dateInputs
+
+        if (existingNumbers.length > 0 && typeof fetchCommitmentIssueDates === 'function') {
+          try {
+            const datesMap = await fetchCommitmentIssueDates(existingNumbers)
+            const updatedDates = { ...commitmentIssueDateInputs.value }
+            for (const g of natureGroups.value) {
+              const normalized = g.initialCommitment
+                ? normalizeSiafemNumber(g.initialCommitment)
+                : ''
+              if (normalized && datesMap[normalized]) {
+                updatedDates[g.natureId] = datesMap[normalized]
+              }
+            }
+            commitmentIssueDateInputs.value = updatedDates
+          } catch {
+            // Keep default today date if lookup fails
+          }
+        }
       }
     },
     { immediate: true },
@@ -142,6 +176,11 @@
       if (val) {
         if (!isValidCommitmentNumber(val)) {
           serverError.value = `O número de empenho "${val}" na natureza "${group.natureName}" é inválido. Utilize o padrão SIAFEM: 2026NE00000.`
+          return false
+        }
+        const issueDate = (commitmentIssueDateInputs.value[group.natureId] || '').trim()
+        if (!issueDate || !isValidIsoDate(issueDate)) {
+          serverError.value = `Informe uma data de emissão válida para o empenho "${val}" na natureza "${group.natureName}".`
           return false
         }
         if (seen.has(val)) {
@@ -163,10 +202,18 @@
     serverError.value = ''
 
     try {
-      const updates = natureGroups.value.map((g) => ({
-        expenseNatureId: g.natureId,
-        commitmentNumber: normalizeSiafemNumber(commitmentInputs.value[g.natureId] || '') || null,
-      }))
+      const updates = natureGroups.value.map((g) => {
+        const commitmentNumber =
+          normalizeSiafemNumber(commitmentInputs.value[g.natureId] || '') || null
+        const issueDate = commitmentNumber
+          ? (commitmentIssueDateInputs.value[g.natureId] || '').trim() || getTodayDateString()
+          : null
+        return {
+          expenseNatureId: g.natureId,
+          commitmentNumber,
+          issueDate,
+        }
+      })
 
       await batchUpdateCommitmentsByNature({
         demandId: props.demandId,
@@ -260,14 +307,25 @@
           </div>
         </div>
 
-        <!-- Campo para a Nota de Empenho do lote -->
-        <UiInput
-          v-model="commitmentInputs[group.natureId]"
-          hint="Padrão SIAFEM obrigatório: 2026NE00000"
-          label="Número da Nota de Empenho *"
-          persistent-hint
-          placeholder="Ex: 2026NE00000"
-        />
+        <!-- Campos para a Nota de Empenho e Data de Emissão do lote -->
+        <UiRow>
+          <UiCol cols="12" sm="7">
+            <UiInput
+              v-model="commitmentInputs[group.natureId]"
+              hint="Padrão SIAFEM obrigatório: 2026NE00000"
+              label="Número da Nota de Empenho *"
+              persistent-hint
+              placeholder="Ex: 2026NE00000"
+            />
+          </UiCol>
+          <UiCol cols="12" sm="5">
+            <UiInput
+              v-model="commitmentIssueDateInputs[group.natureId]"
+              label="Data de Emissão *"
+              type="date"
+            />
+          </UiCol>
+        </UiRow>
       </UiCard>
     </div>
 

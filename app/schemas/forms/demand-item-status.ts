@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { COMMITMENT_NUMBER_REGEX } from './commitment'
+import { COMMITMENT_NUMBER_REGEX, isValidIsoDate } from './commitment'
 
 export const demandItemExecutionStatuses = [
   'homologated',
@@ -18,6 +18,7 @@ export const demandItemStatusChangeFormSchema = z
       error: 'Selecione um status de execução válido.',
     }),
     commitment_number: z.string().optional().default(''),
+    commitment_issue_date: z.string().optional().default(''),
     observation: z.string().optional().default(''),
     error_details: z.string().optional().default(''),
   })
@@ -55,6 +56,18 @@ export const demandItemStatusChangeFormSchema = z
     {
       message: 'O número do empenho deve seguir o padrão SIAFEM: 2026NE00000.',
       path: ['commitment_number'],
+    },
+  )
+  .refine(
+    (data) => {
+      if (data.status === 'commitment_issued' && data.commitment_issue_date?.trim()) {
+        return isValidIsoDate(data.commitment_issue_date)
+      }
+      return true
+    },
+    {
+      message: 'Informe uma data de emissão válida para a Nota de Empenho.',
+      path: ['commitment_issue_date'],
     },
   )
 

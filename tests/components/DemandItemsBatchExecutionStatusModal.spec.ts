@@ -80,6 +80,8 @@ describe('DemandItemsBatchExecutionStatusModal', () => {
           UiModal: {
             template: '<div class="ui-modal-stub"><slot /><slot name="actions" /></div>',
           },
+          UiRow: { template: '<div><slot /></div>' },
+          UiCol: { template: '<div><slot /></div>' },
           UiAlert: true,
           UiSelect: true,
           UiInput: true,
@@ -108,6 +110,8 @@ describe('DemandItemsBatchExecutionStatusModal', () => {
           UiModal: {
             template: '<div class="ui-modal-stub"><slot /></div>',
           },
+          UiRow: { template: '<div><slot /></div>' },
+          UiCol: { template: '<div><slot /></div>' },
           UiAlert: true,
           UiSelect: true,
           UiInput: true,
@@ -130,6 +134,7 @@ describe('DemandItemsBatchExecutionStatusModal', () => {
       itemIds: ['dp-1', 'dp-2'],
       status: 'delivered',
       commitmentNumber: null,
+      commitmentIssueDate: null,
       observation: 'Entregue com nota fiscal',
       errorDetails: null,
     })
@@ -169,6 +174,8 @@ describe('DemandItemsBatchExecutionStatusModal', () => {
           UiModal: {
             template: '<div class="ui-modal-stub"><slot /></div>',
           },
+          UiRow: { template: '<div><slot /></div>' },
+          UiCol: { template: '<div><slot /></div>' },
           UiAlert: true,
           UiSelect: true,
           UiInput: true,
@@ -191,5 +198,49 @@ describe('DemandItemsBatchExecutionStatusModal', () => {
 
     expect(mockBatchUpdateDemandItemsExecutionStatus).not.toHaveBeenCalled()
     expect(vm.serverError).toContain('fornecedores distintos')
+  })
+
+  it('sends chosen commitmentIssueDate when batch status is commitment_issued', async () => {
+    const wrapper = mount(DemandItemsBatchExecutionStatusModal, {
+      props: {
+        modelValue: true,
+        items: mockItems,
+      },
+      global: {
+        stubs: {
+          UiModal: { template: '<div class="ui-modal-stub"><slot /></div>' },
+          UiRow: { template: '<div><slot /></div>' },
+          UiCol: { template: '<div><slot /></div>' },
+          UiAlert: true,
+          UiSelect: true,
+          UiInput: true,
+          UiTextarea: true,
+          UiButton: true,
+          UiCard: true,
+          UiChip: true,
+        },
+      },
+    })
+
+    const vm = wrapper.vm as unknown as {
+      status: string
+      commitmentNumber: string
+      commitmentIssueDate: string
+      onSubmit: () => Promise<void>
+    }
+    vm.status = 'commitment_issued'
+    vm.commitmentNumber = '2026NE00450'
+    vm.commitmentIssueDate = '2026-03-12'
+
+    await vm.onSubmit()
+
+    expect(mockBatchUpdateDemandItemsExecutionStatus).toHaveBeenCalledWith({
+      itemIds: ['dp-1', 'dp-2'],
+      status: 'commitment_issued',
+      commitmentNumber: '2026NE00450',
+      commitmentIssueDate: '2026-03-12',
+      observation: null,
+      errorDetails: null,
+    })
   })
 })

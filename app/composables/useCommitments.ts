@@ -6,6 +6,7 @@ import {
   isValidBankOrderNumber,
   isValidCommitmentNumber,
   isValidDisbursementProgramNumber,
+  isValidIsoDate,
   isValidLiquidationNumber,
   MIN_LIQUIDATIONS_FOR_PD,
   normalizeSiafemNumber,
@@ -1413,11 +1414,74 @@ export const useCommitments = () => {
     )
   }
 
+  const fetchCommitmentIssueDates = async (
+    commitmentNumbers: string[],
+  ): Promise<Record<string, string>> => {
+    const normalized = Array.from(
+      new Set(
+        (commitmentNumbers || [])
+          .map((n) => normalizeSiafemNumber(n || ''))
+          .filter((n) => isValidCommitmentNumber(n)),
+      ),
+    )
+
+    if (normalized.length === 0) return {}
+
+    const { data, error } = await supabase
+      .from('demand_commitments')
+      .select('commitment_number, issue_date')
+      .in('commitment_number', normalized)
+
+    if (error) throw error
+
+    const result: Record<string, string> = {}
+    for (const row of data || []) {
+      if (row.commitment_number && row.issue_date) {
+        result[normalizeSiafemNumber(row.commitment_number)] = row.issue_date
+      }
+    }
+    return result
+  }
+
+  const updateCommitmentIssueDate = async (params: {
+    commitmentId: string
+    commitmentNumber: string
+    issueDate: string
+  }): Promise<string> => {
+    const normalizedNE = normalizeSiafemNumber(params.commitmentNumber || '')
+    const cleanDate = (params.issueDate || '').trim()
+
+    if (!cleanDate || !isValidIsoDate(cleanDate)) {
+      throw new Error('Informe uma data de emissão válida para a Nota de Empenho.')
+    }
+
+    const now = new Date().toISOString()
+    const { error } = await supabase
+      .from('demand_commitments')
+      .update({
+        issue_date: cleanDate,
+        updated_at: now,
+      })
+      .eq('id', params.commitmentId)
+
+    if (error) throw error
+
+    await logAction(
+      'UPDATE_COMMITMENT_ISSUE_DATE',
+      `Data de emissão da Nota de Empenho ${normalizedNE} atualizada para ${cleanDate}`,
+      user.value?.id,
+    )
+
+    return cleanDate
+  }
+
   return {
     isValidCommitmentNumber,
     fetchCommitments,
     fetchCommitmentsByDemand,
     fetchCommitmentByNumber,
+    fetchCommitmentIssueDates,
+    updateCommitmentIssueDate,
     updateCommitmentLogisticsStatus,
     addLiquidationNote,
     addMultipleLiquidationNotes,

@@ -109,4 +109,24 @@ describe('demandItemStatusChangeFormSchema', () => {
       expect(issue?.message).toBe('O número do empenho deve seguir o padrão SIAFEM: 2026NE00000.')
     }
   })
+
+  it('should accept a valid commitment_issue_date and reject invalid dates when commitment_issued', () => {
+    const valid = demandItemStatusChangeFormSchema.safeParse({
+      status: 'commitment_issued',
+      commitment_number: '2026NE00247',
+      commitment_issue_date: '2026-03-15',
+    })
+    expect(valid.success).toBe(true)
+
+    const invalid = demandItemStatusChangeFormSchema.safeParse({
+      status: 'commitment_issued',
+      commitment_number: '2026NE00247',
+      commitment_issue_date: '15/03/2026',
+    })
+    expect(invalid.success).toBe(false)
+    if (!invalid.success) {
+      const issue = invalid.error.issues.find((i) => i.path.includes('commitment_issue_date'))
+      expect(issue?.message).toBe('Informe uma data de emissão válida para a Nota de Empenho.')
+    }
+  })
 })

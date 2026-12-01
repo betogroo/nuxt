@@ -5,6 +5,7 @@ import DemandItemExecutionStatusModal from '~/components/demands/DemandItemExecu
 import type { DemandProductRow } from '~/composables/useDemandProducts'
 
 const mockUpdateDemandItemExecutionStatus = vi.fn().mockResolvedValue(undefined)
+const mockFetchCommitmentIssueDates = vi.fn().mockResolvedValue({})
 const mockToast = {
   success: vi.fn(),
   error: vi.fn(),
@@ -13,6 +14,9 @@ const mockToast = {
 mockNuxtImport('useToast', () => () => mockToast)
 mockNuxtImport('useDemandProducts', () => () => ({
   updateDemandItemExecutionStatus: mockUpdateDemandItemExecutionStatus,
+}))
+mockNuxtImport('useCommitments', () => () => ({
+  fetchCommitmentIssueDates: mockFetchCommitmentIssueDates,
 }))
 
 describe('DemandItemExecutionStatusModal', () => {
@@ -134,6 +138,8 @@ describe('DemandItemExecutionStatusModal', () => {
           UiModal: {
             template: '<div class="ui-modal-stub"><slot /><slot name="actions" /></div>',
           },
+          UiRow: { template: '<div class="ui-row-stub"><slot /></div>' },
+          UiCol: { template: '<div class="ui-col-stub"><slot /></div>' },
           UiAlert: true,
           UiSelect: true,
           UiInput: {
@@ -151,5 +157,78 @@ describe('DemandItemExecutionStatusModal', () => {
     expect(vm.commitmentNumber).toBe('2026NE00247')
     expect(wrapper.text()).toContain('Fornecedor Vencedor Alpha')
     expect(wrapper.find('.ui-input-stub').exists()).toBe(true)
+  })
+
+  it('loads existing commitment issue_date and sends custom issue date on submit', async () => {
+    mockFetchCommitmentIssueDates.mockResolvedValueOnce({
+      '2026NE00247': '2026-03-10',
+    })
+
+    const item = {
+      id: 'dp-1',
+      demand_id: 'dem-1',
+      product_id: 'p-1',
+      product_name_snapshot: 'Papel A4',
+      quantity: 50,
+      execution_status: 'commitment_issued' as const,
+      commitment_number: '2026NE00247',
+      execution_error_details: null,
+      sort_order: 1,
+      unit_id: 'u-1',
+      created_at: '2026-10-20T10:00:00Z',
+      updated_at: '2026-10-20T10:00:00Z',
+      demand_product_bids: [
+        {
+          id: 'bid-1',
+          supplier_id: 'sup-1',
+          amount: 25,
+          status: 'classified',
+          suppliers: { id: 'sup-1', company_name: 'Fornecedor Vencedor Alpha' },
+        },
+      ],
+    }
+
+    const wrapper = mount(DemandItemExecutionStatusModal, {
+      props: {
+        modelValue: true,
+        item: item as unknown as DemandProductRow,
+      },
+      global: {
+        stubs: {
+          UiModal: {
+            template: '<div class="ui-modal-stub"><slot /><slot name="actions" /></div>',
+          },
+          UiRow: { template: '<div><slot /></div>' },
+          UiCol: { template: '<div><slot /></div>' },
+          UiAlert: true,
+          UiSelect: true,
+          UiInput: true,
+          UiTextarea: true,
+          UiButton: true,
+        },
+      },
+    })
+
+    await Promise.resolve()
+    await Promise.resolve()
+
+    const vm = wrapper.vm as unknown as {
+      commitmentIssueDate: string
+      onSubmit: () => Promise<void>
+    }
+    expect(vm.commitmentIssueDate).toBe('2026-03-10')
+
+    vm.commitmentIssueDate = '2026-03-22'
+    await vm.onSubmit()
+
+    expect(mockUpdateDemandItemExecutionStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        itemId: 'dp-1',
+        status: 'commitment_issued',
+        commitmentNumber: '2026NE00247',
+        commitmentIssueDate: '2026-03-22',
+        updateCommitmentIssueDate: true,
+      }),
+    )
   })
 })
