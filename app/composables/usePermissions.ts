@@ -1,6 +1,17 @@
 import { computed } from 'vue'
 import type { DemandRow } from '~/composables/useDemands'
 import { ROLES } from '~/constants/roles'
+import {
+  canAccessElectionsRole,
+  canAccessIirgdRole,
+  canAccessSchoolsRole,
+  canAccessUgeRole,
+  canDeleteElectionsRole,
+  canManageIirgdRole,
+  canManageSchoolsRole,
+  getRoleChipConfig,
+  isAdminRole,
+} from '~/utils/permissions'
 
 export interface DemandResponsibleEntry {
   user_id?: string | null
@@ -13,20 +24,22 @@ export interface DemandPermissionEntity {
 
 /**
  * Composable centralizado para regras de permissão de domínio.
+ * Compartilha a mesma fonte de verdade (`app/utils/permissions.ts` + `ROLE_GROUPS`) com os middlewares.
  */
 export function usePermissions() {
   const { profile } = useProfile()
   const { userId } = useCurrentUserId()
 
-  const isAdmin = computed(() => profile.value?.role === ROLES.ADMIN)
+  const isAdmin = computed(() => isAdminRole(profile.value?.role))
   const isIirgdUser = computed(() => profile.value?.role === ROLES.IIRGD_USER)
+  const canAccessUge = computed(() => canAccessUgeRole(profile.value?.role))
+  const canAccessIirgd = computed(() => canAccessIirgdRole(profile.value?.role))
+  const currentRoleConfig = computed(() => getRoleChipConfig(profile.value?.role))
 
   /**
    * Determina se o usuário logado tem perfil de gestão no módulo IIRGD (admin ou iirgd_manager).
    */
-  const canManageIirgd = computed(
-    () => profile.value?.role === ROLES.ADMIN || profile.value?.role === ROLES.IIRGD_MANAGER,
-  )
+  const canManageIirgd = computed(() => canManageIirgdRole(profile.value?.role))
 
   /**
    * Determina se o usuário logado pode editar status na listagem do IIRGD.
@@ -78,69 +91,43 @@ export function usePermissions() {
    * Determina se o usuário logado tem permissão para gerenciar (criar/editar) eleições.
    * Regra: admin, admin-election, manager-election ou user-election.
    */
-  const canManageElections = (): boolean => {
-    const role = profile.value?.role
-    return (
-      role === ROLES.ADMIN ||
-      role === ROLES.ADMIN_ELECTION ||
-      role === ROLES.MANAGER_ELECTION ||
-      role === ROLES.USER_ELECTION
-    )
-  }
+  const canManageElections = (): boolean => canAccessElectionsRole(profile.value?.role)
 
   /**
    * Determina se o usuário logado tem permissão para excluir eleições (safe delete).
    * Regra: admin ou admin-election.
    */
-  const canDeleteElections = (): boolean => {
-    const role = profile.value?.role
-    return role === ROLES.ADMIN || role === ROLES.ADMIN_ELECTION
-  }
+  const canDeleteElections = (): boolean => canDeleteElectionsRole(profile.value?.role)
 
   /**
    * Determina se o usuário logado tem permissão para acessar o módulo Escola.
    * Regra: admin, school-manager ou school-user.
    */
-  const canAccessSchools = (): boolean => {
-    const role = profile.value?.role
-    return role === ROLES.ADMIN || role === ROLES.SCHOOL_MANAGER || role === ROLES.SCHOOL_USER
-  }
+  const canAccessSchools = (): boolean => canAccessSchoolsRole(profile.value?.role)
 
   /**
    * Determina se o usuário logado tem permissão de gestão no módulo Escola.
    * Regra: admin ou school-manager.
    */
-  const canManageSchools = (): boolean => {
-    const role = profile.value?.role
-    return role === ROLES.ADMIN || role === ROLES.SCHOOL_MANAGER
-  }
+  const canManageSchools = (): boolean => canManageSchoolsRole(profile.value?.role)
 
   /**
    * Determina se o usuário logado tem permissão total (exclusão) no módulo Escola.
    * Regra: admin.
    */
-  const canDeleteSchools = (): boolean => {
-    const role = profile.value?.role
-    return role === ROLES.ADMIN
-  }
+  const canDeleteSchools = (): boolean => isAdminRole(profile.value?.role)
 
   /**
    * Determina se o usuário pode visualizar todas as ocorrências escolares (não apenas as suas).
    * Regra: admin ou school-manager.
    */
-  const canViewAllSchoolIncidents = (): boolean => {
-    const role = profile.value?.role
-    return role === ROLES.ADMIN || role === ROLES.SCHOOL_MANAGER
-  }
+  const canViewAllSchoolIncidents = (): boolean => canManageSchoolsRole(profile.value?.role)
 
   /**
    * Determina se o usuário pode registrar novas ocorrências escolares.
    * Regra: admin, school-manager ou school-user.
    */
-  const canCreateSchoolIncident = (): boolean => {
-    const role = profile.value?.role
-    return role === ROLES.ADMIN || role === ROLES.SCHOOL_MANAGER || role === ROLES.SCHOOL_USER
-  }
+  const canCreateSchoolIncident = (): boolean => canAccessSchoolsRole(profile.value?.role)
 
   /**
    * Determina se o usuário pode abrir/visualizar os detalhes de uma ocorrência específica.
@@ -149,7 +136,7 @@ export function usePermissions() {
   const canViewSchoolIncident = (incident: { created_by?: string } | null | undefined): boolean => {
     if (!incident) return false
     const role = profile.value?.role
-    if (role === ROLES.ADMIN || role === ROLES.SCHOOL_MANAGER) return true
+    if (canManageSchoolsRole(role)) return true
     if (role === ROLES.SCHOOL_USER && incident.created_by === userId.value) return true
     return false
   }
@@ -158,14 +145,14 @@ export function usePermissions() {
    * Determina se o usuário pode excluir uma ocorrência escolar.
    * Regra: admin.
    */
-  const canDeleteSchoolIncident = (): boolean => {
-    const role = profile.value?.role
-    return role === ROLES.ADMIN
-  }
+  const canDeleteSchoolIncident = (): boolean => isAdminRole(profile.value?.role)
 
   return {
     isAdmin,
     isIirgdUser,
+    canAccessUge,
+    canAccessIirgd,
+    currentRoleConfig,
     canManageIirgd,
     canEditIirgdStatus,
     canEditDemand,

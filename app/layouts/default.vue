@@ -1,10 +1,11 @@
 <script setup lang="ts">
-  import { ROLES, ROLE_LABELS } from '~/constants/roles'
+  import { ROLE_LABELS } from '~/constants/roles'
 
   const user = useSupabaseUser()
   const { userId } = useCurrentUserId()
   const { signOut } = useAuth()
   const { profile, fetchProfile } = useProfile()
+  const { isAdmin } = usePermissions()
   const drawer = ref<boolean | null>(null) // null = deixa Vuetify decidir por breakpoint
 
   const handleSignOut = async () => {
@@ -65,7 +66,7 @@
   watch(
     () => route.path,
     async (currentPath) => {
-      if (profile.value?.role === ROLES.ADMIN) {
+      if (isAdmin.value) {
         await refreshPendingTasks()
       }
 
@@ -238,10 +239,7 @@
       <ThemeToggle />
 
       <!-- Notificações (apenas Admin) -->
-      <UiMenu
-        v-if="profile?.role === ROLES.ADMIN && totalPending > 0"
-        :close-on-content-click="false"
-      >
+      <UiMenu v-if="isAdmin && totalPending > 0" :close-on-content-click="false">
         <template #activator="{ props }">
           <UiButton v-bind="props" class="mx-1" icon rounded="lg" size="md" variant="ghost">
             <UiBadge color="error" :content="totalPending">

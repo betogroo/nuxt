@@ -1,5 +1,6 @@
 import type { NavTarget, NavGroup, UserRole } from '~/types/route-meta'
 import { ROLES } from '~/constants/roles'
+import { hasAnyRole } from '~/utils/permissions'
 
 export interface NavLinkMeta {
   path: string
@@ -90,7 +91,7 @@ export const useNavLinks = () => {
 
   /** Filter links by the current user's role */
   const forRole = (links: NavLinkMeta[]) =>
-    links.filter((l) => l.roles.length === 0 || l.roles.includes(userRole.value))
+    links.filter((l) => l.roles.length === 0 || hasAnyRole(userRole.value, l.roles))
 
   /** Filter links by nav target */
   const forTarget = (target: NavTarget) =>

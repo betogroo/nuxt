@@ -26,6 +26,11 @@ const PRESENTATION_SYNTAX_SELECTORS = [
     message:
       'Proibido criar canais Realtime manualmente (.channel()) na camada de apresentação. Utilize useRealtimeChannel.',
   },
+  {
+    selector: 'MemberExpression[object.name="ROLES"]',
+    message:
+      'Proibido comparar perfis diretamente com ROLES.* na camada de apresentação. Utilize o composable centralizado usePermissions.',
+  },
 ]
 
 const WINDOW_CONFIRM_SELECTOR = {

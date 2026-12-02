@@ -169,23 +169,13 @@ describe('Architecture & Decoupling Guardrails', () => {
   })
 
   it('8. restricts direct role comparisons (profile.role === / ROLES.*) in presentation layer to usePermissions', () => {
-    // Phase 1 target: migrate these 2 presentation files to usePermissions
-    const PHASE_1_ROLE_CHECK_ALLOWLIST = [
-      'app/layouts/default.vue',
-      'app/pages/demands/[id]/index.vue',
-    ] as const
-
     const violations = allAppFiles.filter((file) => {
       if (!isPresentationFile(file)) return false
       const content = strippedContents.get(file) || ''
       return /profile(?:\.value)?\??\.role\s*(?:===|!==|==|!=)|\bROLES\.[A-Z_]+/.test(content)
     })
 
-    assertRatchetedAllowlist(
-      'Centralized Permissions (usePermissions)',
-      violations,
-      PHASE_1_ROLE_CHECK_ALLOWLIST,
-    )
+    assertRatchetedAllowlist('Centralized Permissions (usePermissions)', violations, [])
   })
 
   it('9. restricts direct browser APIs in presentation layer to dedicated composables/utils', () => {

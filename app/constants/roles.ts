@@ -13,6 +13,17 @@ export const ROLES = {
   SCHOOL_MANAGER: 'school-manager',
 } as const satisfies Record<string, UserRole>
 
+export const ROLE_GROUPS = {
+  admin: [ROLES.ADMIN],
+  uge: [ROLES.ADMIN, ROLES.UGE],
+  iirgd: [ROLES.ADMIN, ROLES.IIRGD_USER, ROLES.IIRGD_MANAGER],
+  iirgdManagement: [ROLES.ADMIN, ROLES.IIRGD_MANAGER],
+  elections: [ROLES.ADMIN, ROLES.USER_ELECTION, ROLES.MANAGER_ELECTION, ROLES.ADMIN_ELECTION],
+  electionsDeletion: [ROLES.ADMIN, ROLES.ADMIN_ELECTION],
+  schools: [ROLES.ADMIN, ROLES.SCHOOL_MANAGER, ROLES.SCHOOL_USER],
+  schoolsManagement: [ROLES.ADMIN, ROLES.SCHOOL_MANAGER],
+} as const satisfies Record<string, readonly UserRole[]>
+
 export const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Administrador',
   uge: 'UGE',

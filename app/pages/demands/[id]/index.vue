@@ -1,5 +1,4 @@
 <script setup lang="ts">
-  import { ROLES } from '~/constants/roles'
   import { useZodForm } from '~/composables/useZodForm'
   import { demandFormSchema, demandResponsibleSchema } from '~/schemas/forms/demand'
   import { demandItemFormSchema } from '~/schemas/forms/demand-item'
@@ -66,7 +65,7 @@
   const toast = useToast()
   const { logAction } = useLogger()
   const { profile, fetchAllProfiles } = useProfile()
-  const { canEditDemand } = usePermissions()
+  const { isAdmin, canEditDemand } = usePermissions()
   const { fetchCommitmentsByDemand } = useCommitments()
 
   const { addDemandItemWithDependencies, updateDemandItemWithDependencies } = useDemandProducts()
@@ -197,7 +196,7 @@
           work_program: values.work_program ? values.work_program.trim() : null,
           ptres: values.ptres ? values.ptres.trim() : null,
         }
-        if (profile.value?.role === ROLES.ADMIN && values.internal_process_number) {
+        if (isAdmin.value && values.internal_process_number) {
           payload.internal_process_number = values.internal_process_number.trim()
         }
         await updateDemand(payload)
@@ -1548,7 +1547,7 @@
               </UiMenu>
 
               <UiButton
-                v-if="profile?.role === ROLES.ADMIN && getPreviousStatus(demand.status)"
+                v-if="isAdmin && getPreviousStatus(demand.status)"
                 class="text-none font-weight-medium"
                 color="orange-darken-3"
                 prepend-icon="arrowLeftBold"
@@ -1559,11 +1558,7 @@
                 Retornar para {{ formatDemandStatus(getPreviousStatus(demand.status) || '') }}
               </UiButton>
               <UiButton
-                v-if="
-                  profile?.role !== ROLES.ADMIN &&
-                  canWorkOnDemand &&
-                  getPreviousStatus(demand.status)
-                "
+                v-if="!isAdmin && canWorkOnDemand && getPreviousStatus(demand.status)"
                 class="text-none font-weight-medium"
                 :color="demand.is_return_requested ? 'grey' : 'warning'"
                 :disabled="demand.is_return_requested || isReturnRequesting"
@@ -2061,7 +2056,7 @@
                   }}</UiListItemTitle>
                   <template #append>
                     <UiButton
-                      v-if="profile?.role === ROLES.ADMIN"
+                      v-if="isAdmin"
                       color="error"
                       icon="close"
                       size="xs"
@@ -3654,7 +3649,7 @@
       />
 
       <UiInput
-        v-if="profile?.role === ROLES.ADMIN"
+        v-if="isAdmin"
         v-model="epInternalProcess"
         v-bind="epInternalProcessProps"
         :error-messages="epErrors.internal_process_number"

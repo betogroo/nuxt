@@ -2,7 +2,7 @@
   import { ref, computed, onMounted } from 'vue'
   import { usePermissions } from '~/composables/usePermissions'
   import { useSchoolIncidents } from '~/composables/useSchoolIncidents'
-  import { USER_ROLE_CONFIG } from '~/constants/roles'
+  import { getRoleChipConfig } from '~/utils/permissions'
   import SchoolIncidentFormModal from '~/components/schools/SchoolIncidentFormModal.vue'
 
   definePageMeta({
@@ -27,14 +27,7 @@
   const { incidents, fetchIncidents } = useSchoolIncidents()
 
   const currentRole = computed(() => profile.value?.role || 'school-user')
-  const roleConfig = computed(
-    () =>
-      USER_ROLE_CONFIG[currentRole.value] || {
-        label: currentRole.value,
-        color: 'primary',
-        variant: 'flat',
-      },
-  )
+  const roleConfig = computed(() => getRoleChipConfig(currentRole.value))
 
   const roleDescription = computed(() => {
     if (isAdmin.value) {
