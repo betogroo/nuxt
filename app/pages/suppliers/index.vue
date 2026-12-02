@@ -201,7 +201,7 @@
               <div class="d-flex flex-column py-1">
                 <NuxtLink
                   class="text-primary font-weight-medium text-decoration-none"
-                  :to="`/suppliers/${item.id}`"
+                  :to="APP_ROUTES.suppliers.detail(item.id)"
                 >
                   {{ item.company_name }}
                 </NuxtLink>
@@ -262,7 +262,7 @@
                 <UiActionButton
                   action="view"
                   icon="recordsList"
-                  :to="`/suppliers/${item.id}`"
+                  :to="APP_ROUTES.suppliers.detail(item.id)"
                   tooltip="Ver Detalhes"
                 />
                 <UiActionButton
@@ -337,7 +337,7 @@
               <div class="d-flex flex-column py-1">
                 <NuxtLink
                   class="text-primary font-weight-medium text-decoration-none"
-                  :to="`/suppliers/${item.id}`"
+                  :to="APP_ROUTES.suppliers.detail(item.id)"
                 >
                   {{ item.company_name }}
                 </NuxtLink>
@@ -398,7 +398,7 @@
                 <UiActionButton
                   action="view"
                   icon="recordsList"
-                  :to="`/suppliers/${item.id}`"
+                  :to="APP_ROUTES.suppliers.detail(item.id)"
                   tooltip="Ver Detalhes"
                 />
                 <UiActionButton

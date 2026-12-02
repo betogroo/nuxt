@@ -355,7 +355,7 @@
             <div v-if="item.product" class="d-flex flex-column ga-1">
               <NuxtLink
                 class="font-weight-medium text-primary text-decoration-none"
-                :to="`/products/${item.product.id}`"
+                :to="APP_ROUTES.products.detail(item.product.id)"
               >
                 {{ item.product.name }}
               </NuxtLink>
@@ -417,7 +417,7 @@
                 append-icon="arrowRight"
                 color="primary"
                 size="xs"
-                :to="`/products/${item.product.id}`"
+                :to="APP_ROUTES.products.detail(item.product.id)"
                 variant="soft"
               >
                 Ver Produto
@@ -448,7 +448,7 @@
                   color="primary"
                   prepend-icon="product"
                   size="sm"
-                  to="/products"
+                  :to="APP_ROUTES.products.index"
                   variant="soft"
                 >
                   Ir para Catálogo de Produtos

@@ -192,7 +192,7 @@
               rounded="md"
               :subtitle="user.email"
               :title="profile?.name || 'Usuário'"
-              to="/profile"
+              :to="APP_ROUTES.profile"
             >
               <template #prepend>
                 <UiAvatar color="primary" size="28">
@@ -254,43 +254,43 @@
           <UiList nav size="sm">
             <UiListItem
               v-if="pendingUnitsCount > 0"
-              :prepend-icon="getIcon('/admin/units')"
+              :prepend-icon="getIcon(APP_ROUTES.admin.units)"
               rounded="lg"
               :subtitle="`${pendingUnitsCount} unidade(s) aguardando aprovação`"
               title="Unidades de Medida"
-              to="/admin/units"
+              :to="APP_ROUTES.admin.units"
             />
             <UiListItem
               v-if="pendingExpenseNaturesCount > 0"
-              :prepend-icon="getIcon('/admin/expense-natures')"
+              :prepend-icon="getIcon(APP_ROUTES.admin.expenseNatures)"
               rounded="lg"
               :subtitle="`${pendingExpenseNaturesCount} natureza(s) aguardando aprovação`"
               title="Naturezas de Despesa"
-              to="/admin/expense-natures"
+              :to="APP_ROUTES.admin.expenseNatures"
             />
             <UiListItem
               v-if="pendingProductClassesCount > 0"
-              :prepend-icon="getIcon('/admin/product-classes')"
+              :prepend-icon="getIcon(APP_ROUTES.admin.productClasses)"
               rounded="lg"
               :subtitle="`${pendingProductClassesCount} classe(s) aguardando aprovação`"
               title="Classes de Produtos"
-              to="/admin/product-classes"
+              :to="APP_ROUTES.admin.productClasses"
             />
             <UiListItem
               v-if="pendingCharacteristicKeysCount > 0"
-              :prepend-icon="getIcon('/admin/product-characteristics')"
+              :prepend-icon="getIcon(APP_ROUTES.admin.productCharacteristics)"
               rounded="lg"
               :subtitle="`${pendingCharacteristicKeysCount} característica(s) aguardando aprovação`"
               title="Características de Produtos"
-              to="/admin/product-characteristics"
+              :to="APP_ROUTES.admin.productCharacteristics"
             />
             <UiListItem
               v-if="pendingReturnsCount > 0"
-              :prepend-icon="getIcon('/demands')"
+              :prepend-icon="getIcon(APP_ROUTES.demands.index)"
               rounded="lg"
               :subtitle="`${pendingReturnsCount} pedido(s) de retorno em demandas`"
               title="Retornos de Status"
-              to="/demands"
+              :to="APP_ROUTES.demands.index"
             />
           </UiList>
         </UiCard>
@@ -343,10 +343,10 @@
           <UiDivider />
           <UiList nav size="sm">
             <UiListItem
-              :prepend-icon="getIcon('/profile')"
+              :prepend-icon="getIcon(APP_ROUTES.profile)"
               rounded="lg"
               title="Meu Perfil"
-              to="/profile"
+              :to="APP_ROUTES.profile"
             />
             <UiListItem
               color="error"
@@ -359,7 +359,14 @@
         </UiCard>
       </UiMenu>
 
-      <UiButton v-if="!user" class="mr-3" color="primary" rounded="lg" to="/login" variant="soft">
+      <UiButton
+        v-if="!user"
+        class="mr-3"
+        color="primary"
+        rounded="lg"
+        :to="APP_ROUTES.login"
+        variant="soft"
+      >
         Entrar
       </UiButton>
     </UiAppBar>

@@ -190,7 +190,6 @@ describe('Architecture & Decoupling Guardrails', () => {
       'app/pages/elections/[id]/index.vue',
       'app/pages/products/[id].vue',
       'app/pages/profile.vue',
-      'app/pages/schools/incidents/[id].vue',
     ] as const
 
     const browserApiRegex =
@@ -232,5 +231,33 @@ describe('Architecture & Decoupling Guardrails', () => {
       violations,
       PHASE_5_PURE_HELPER_FROM_COMPOSABLE_ALLOWLIST,
     )
+  })
+
+  it('11. forbids hardcoded internal route paths in presentation layer (use APP_ROUTES)', () => {
+    // definePageMeta is hoisted by the Nuxt compiler and cannot reference imports,
+    // so its body is excluded from the check.
+    const stripPageMeta = (source: string): string => {
+      const start = source.indexOf('definePageMeta(')
+      if (start === -1) return source
+      let depth = 0
+      for (let i = start + 'definePageMeta'.length; i < source.length; i++) {
+        if (source[i] === '(') depth++
+        else if (source[i] === ')') {
+          depth--
+          if (depth === 0) return source.slice(0, start) + source.slice(i + 1)
+        }
+      }
+      return source
+    }
+
+    const hardcodedRouteRegex =
+      /\b(?:back-)?to="\/|:(?:back-)?to="`\/|(?:router\.(?:push|replace)|navigateTo)\(\s*['"`]\//
+
+    const violations = allAppFiles.filter((file) => {
+      if (!isPresentationFile(file) || !file.endsWith('.vue')) return false
+      return hardcodedRouteRegex.test(stripPageMeta(strippedContents.get(file) || ''))
+    })
+
+    assertRatchetedAllowlist('Centralized Navigation (APP_ROUTES)', violations, [])
   })
 })

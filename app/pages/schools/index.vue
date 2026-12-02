@@ -127,7 +127,12 @@
               Total: {{ incidents.length }} ocorrência(s)
             </span>
             <div class="d-flex align-center gap-2">
-              <UiButton color="primary" size="sm" to="/schools/incidents" variant="outline">
+              <UiButton
+                color="primary"
+                size="sm"
+                :to="APP_ROUTES.schools.incidents"
+                variant="outline"
+              >
                 Ver Ocorrências
               </UiButton>
               <UiButton

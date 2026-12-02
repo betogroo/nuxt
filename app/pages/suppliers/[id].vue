@@ -92,7 +92,7 @@
   }
 
   const goBack = () => {
-    router.push('/suppliers')
+    router.push(APP_ROUTES.suppliers.index)
   }
 
   // Filter mode for demands table ('won' | 'all' | 'no_win')
@@ -400,7 +400,7 @@
                   <div class="d-flex align-center flex-wrap ga-2">
                     <NuxtLink
                       class="text-body-1 font-weight-bold text-primary text-decoration-none"
-                      :to="`/suppliers/${rel.id}`"
+                      :to="APP_ROUTES.suppliers.detail(rel.id)"
                     >
                       {{ rel.company_name }}
                     </NuxtLink>
@@ -423,7 +423,7 @@
                     color="primary"
                     prepend-icon="externalLink"
                     size="xs"
-                    :to="`/suppliers/${rel.id}`"
+                    :to="APP_ROUTES.suppliers.detail(rel.id)"
                     variant="soft"
                   >
                     Ver Cadastro
@@ -585,7 +585,7 @@
                 <div class="d-flex flex-column py-1">
                   <NuxtLink
                     class="text-primary font-weight-medium text-decoration-none"
-                    :to="`/demands/${item.demand_id}`"
+                    :to="APP_ROUTES.demands.detail(item.demand_id)"
                   >
                     {{ item.demand_name }}
                   </NuxtLink>
@@ -658,14 +658,14 @@
                   action="view"
                   icon="recordsList"
                   tooltip="Ver itens arrematados"
-                  @click="router.push(`/demands/${item.demand_id}/suppliers/${supplierId}`)"
+                  @click="router.push(APP_ROUTES.demands.supplier(item.demand_id, supplierId))"
                 />
                 <UiActionButton
                   v-else
                   action="view"
                   icon="externalLink"
                   tooltip="Ver detalhes da demanda"
-                  @click="router.push(`/demands/${item.demand_id}`)"
+                  @click="router.push(APP_ROUTES.demands.detail(item.demand_id))"
                 />
               </template>
 

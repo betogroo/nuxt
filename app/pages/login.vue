@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { useZodForm } from '~/composables/useZodForm'
   import { loginPasswordSchema, loginMagicLinkSchema, loginOtpSchema } from '~/schemas/forms/auth'
+  import { APP_ROUTES } from '~/utils/routes'
   definePageMeta({ layout: 'auth' })
   const {
     user,
@@ -242,7 +243,10 @@
 
     <p class="text-center text-body-2 text-medium-emphasis mt-5 mb-0">
       Não tem uma conta?
-      <NuxtLink class="text-primary font-weight-medium text-decoration-none" to="/register">
+      <NuxtLink
+        class="text-primary font-weight-medium text-decoration-none"
+        :to="APP_ROUTES.register"
+      >
         Registre-se
       </NuxtLink>
     </p>

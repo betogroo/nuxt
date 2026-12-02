@@ -40,7 +40,7 @@
     get: () => group.value,
     set: (val) => {
       if (val && val !== group.value) {
-        navigateTo(`/iirgd/status/${val}`)
+        navigateTo(APP_ROUTES.iirgd.statusGroup(val))
       }
     },
   })
@@ -324,7 +324,7 @@
         color="default"
         prepend-icon="arrowLeft"
         variant="ghost"
-        @click="navigateTo('/iirgd')"
+        @click="navigateTo(APP_ROUTES.iirgd.index)"
       >
         Voltar ao Dashboard
       </UiButton>
@@ -496,7 +496,7 @@
             <div class="d-flex align-center gap-2">
               <NuxtLink
                 class="text-decoration-none text-primary font-weight-bold"
-                :to="`/iirgd/${item.id}`"
+                :to="APP_ROUTES.iirgd.detail(item.id)"
               >
                 {{ formatCitizenName(item.iirgd_citizens?.name) || 'Cidadão não identificado' }}
               </NuxtLink>

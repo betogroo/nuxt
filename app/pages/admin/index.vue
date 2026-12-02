@@ -117,7 +117,7 @@
           prepend-icon="backup"
           rounded="lg"
           size="sm"
-          to="/admin/backup"
+          :to="APP_ROUTES.admin.backup"
           variant="soft"
         >
           Backup & Restauração
@@ -200,7 +200,7 @@
                       </div>
                     </div>
                   </div>
-                  <UiButton color="warning" size="xs" to="/admin/units" variant="soft">
+                  <UiButton color="warning" size="xs" :to="APP_ROUTES.admin.units" variant="soft">
                     Revisar
                   </UiButton>
                 </div>
@@ -221,7 +221,12 @@
                       </div>
                     </div>
                   </div>
-                  <UiButton color="orange" size="xs" to="/admin/expense-natures" variant="soft">
+                  <UiButton
+                    color="orange"
+                    size="xs"
+                    :to="APP_ROUTES.admin.expenseNatures"
+                    variant="soft"
+                  >
                     Revisar
                   </UiButton>
                 </div>
@@ -242,7 +247,12 @@
                       </div>
                     </div>
                   </div>
-                  <UiButton color="teal" size="xs" to="/admin/product-classes" variant="soft">
+                  <UiButton
+                    color="teal"
+                    size="xs"
+                    :to="APP_ROUTES.admin.productClasses"
+                    variant="soft"
+                  >
                     Revisar
                   </UiButton>
                 </div>
@@ -266,7 +276,7 @@
                   <UiButton
                     color="deep-purple"
                     size="xs"
-                    to="/admin/iirgd-document-types"
+                    :to="APP_ROUTES.admin.iirgdDocumentTypes"
                     variant="soft"
                   >
                     Revisar
@@ -303,7 +313,7 @@
                       <UiButton
                         color="primary"
                         size="xs"
-                        :to="`/demands/${demand.id}`"
+                        :to="APP_ROUTES.demands.detail(demand.id)"
                         variant="soft"
                       >
                         Acessar
@@ -485,7 +495,13 @@
                     </div>
                   </div>
                 </div>
-                <UiButton color="primary" prepend-icon="next" size="sm" to="/logs" variant="ghost">
+                <UiButton
+                  color="primary"
+                  prepend-icon="next"
+                  size="sm"
+                  :to="APP_ROUTES.logs"
+                  variant="ghost"
+                >
                   Ver Histórico Completo
                 </UiButton>
               </div>

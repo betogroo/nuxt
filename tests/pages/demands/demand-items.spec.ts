@@ -830,7 +830,7 @@ describe('Demand Items Page', () => {
     const filePath = path.resolve(process.cwd(), 'app/pages/demands/[id]/index.vue')
     const pageContent = fs.readFileSync(filePath, 'utf-8')
     expect(pageContent).not.toContain('router.back()')
-    expect(pageContent).toMatch(/router\.push\(['"]\/demands['"]\)/)
+    expect(pageContent).toMatch(/router\.push\(APP_ROUTES\.demands\.index\)/)
   })
 
   describe('Intelligent Tab Selection & Query Sync', () => {
@@ -899,7 +899,7 @@ describe('Demand Items Page', () => {
     const filePath = path.resolve(process.cwd(), 'app/pages/demands/[id]/index.vue')
     const pageContent = fs.readFileSync(filePath, 'utf-8')
 
-    expect(pageContent).toContain(':to="`/suppliers/${supplier.id}`"')
+    expect(pageContent).toContain(':to="APP_ROUTES.suppliers.detail(supplier.id)"')
     expect(pageContent).toContain('tooltip="Cadastro do Fornecedor"')
     expect(pageContent).toContain('icon="externalLink"')
   })

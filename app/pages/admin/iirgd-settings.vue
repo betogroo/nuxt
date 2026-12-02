@@ -61,7 +61,7 @@
 <template>
   <div>
     <UiPageHeader
-      back-to="/admin"
+      :back-to="APP_ROUTES.admin.index"
       subtitle="Definição de dias para prioridade e atraso das demandas"
       title="SLA IIRGD"
     />

@@ -374,7 +374,7 @@
           <template v-if="item.demands">
             <NuxtLink
               class="text-decoration-none font-weight-medium text-high-emphasis"
-              :to="`/demands/${item.demand_id}`"
+              :to="APP_ROUTES.demands.detail(item.demand_id)"
             >
               {{ item.demands.name }}
             </NuxtLink>

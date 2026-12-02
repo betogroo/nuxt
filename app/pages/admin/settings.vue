@@ -299,7 +299,7 @@
 <template>
   <div>
     <UiPageHeader
-      back-to="/admin"
+      :back-to="APP_ROUTES.admin.index"
       subtitle="Parâmetros globais e URLs de integração do sistema"
       title="Configurações do Sistema"
     />
@@ -322,7 +322,7 @@
               color="primary"
               prepend-icon="chart"
               size="sm"
-              to="/demands/class-spending"
+              :to="APP_ROUTES.demands.classSpending"
               variant="soft"
             >
               Ver Relatório de Gastos

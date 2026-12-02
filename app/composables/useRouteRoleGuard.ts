@@ -2,6 +2,7 @@ import type { RouteLocationNormalized } from 'vue-router'
 import { useAuthSession } from '~/composables/useAuthSession'
 import type { UserRole } from '~/types/route-meta'
 import { hasAnyRole } from '~/utils/permissions'
+import { APP_ROUTES } from '~/utils/routes'
 
 /**
  * Shared route guard helper for role-restricted middlewares.
@@ -24,7 +25,7 @@ export async function enforceRouteRoleGuard(
       // Ignore outside Nuxt/Supabase cookie context (e.g. unit tests)
     }
     return navigateTo({
-      path: '/login',
+      path: APP_ROUTES.login,
       query: { redirect: to.fullPath },
     })
   }
@@ -36,6 +37,6 @@ export async function enforceRouteRoleGuard(
   }
 
   if (!hasAnyRole(profile.value?.role, allowedRoles)) {
-    return navigateTo('/')
+    return navigateTo(APP_ROUTES.home)
   }
 }

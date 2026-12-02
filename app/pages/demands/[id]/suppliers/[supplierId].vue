@@ -63,7 +63,7 @@
   })
 
   const goBack = () => {
-    router.push({ path: `/demands/${demandId}`, query: { tab: 'suppliers' } })
+    router.push({ path: APP_ROUTES.demands.detail(demandId), query: { tab: 'suppliers' } })
   }
 </script>
 
@@ -162,7 +162,7 @@
             <template #item-product="{ item }">
               <NuxtLink
                 class="text-decoration-none text-primary font-weight-bold"
-                :to="`/demands/${demandId}/items/${item.id}`"
+                :to="APP_ROUTES.demands.item(demandId, item.id)"
               >
                 {{ item.product_name_snapshot || item.product?.name || 'Produto desconhecido' }}
               </NuxtLink>

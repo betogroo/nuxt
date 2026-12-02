@@ -283,7 +283,7 @@
           <div class="py-1">
             <NuxtLink
               class="font-weight-medium text-body-2 text-decoration-none text-primary hover-underline"
-              :to="`/schools/incidents/${item.id}`"
+              :to="APP_ROUTES.schools.incidentDetail(item.id)"
             >
               {{ item.title }}
             </NuxtLink>
@@ -401,7 +401,7 @@
             color="primary"
             prepend-icon="eye"
             size="xs"
-            :to="`/schools/incidents/${item.id}`"
+            :to="APP_ROUTES.schools.incidentDetail(item.id)"
             variant="ghost"
           >
             Abrir

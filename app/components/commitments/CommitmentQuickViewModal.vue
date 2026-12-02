@@ -223,7 +223,7 @@
             <div v-if="commitment.demands" class="text-body-2 font-weight-medium">
               <NuxtLink
                 class="text-decoration-none text-primary"
-                :to="`/demands/${commitment.demand_id}`"
+                :to="APP_ROUTES.demands.detail(commitment.demand_id)"
                 @click="closeModal"
               >
                 {{ commitment.demands.name }}

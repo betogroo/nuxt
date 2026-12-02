@@ -544,7 +544,7 @@
   }
 
   const handleOpenBallotBoxTerminal = (box: BallotBoxRow) => {
-    const terminalUrl = `/elections/${electionId.value}/ballot-box/${box.id}`
+    const terminalUrl = APP_ROUTES.elections.ballotBox(electionId.value, box.id)
     if (typeof window !== 'undefined') {
       const win = window.open(
         terminalUrl,
@@ -710,7 +710,7 @@
       await deleteElection(election.value.id)
       toast.success('Eleição excluída com sucesso.')
       isDeleteModalOpen.value = false
-      router.push('/elections')
+      router.push(APP_ROUTES.elections.index)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Falha ao excluir eleição.'
       toast.error(msg)
@@ -720,7 +720,7 @@
   }
 
   const goBack = () => {
-    router.push('/elections')
+    router.push(APP_ROUTES.elections.index)
   }
 </script>
 

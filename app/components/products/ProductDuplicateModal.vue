@@ -6,6 +6,7 @@
   import { useExpenseNatures } from '~/composables/useExpenseNatures'
   import { useProductClasses } from '~/composables/useProductClasses'
   import { useToast } from '~/composables/useToast'
+  import { APP_ROUTES } from '~/utils/routes'
 
   interface EditableUnit {
     id: string
@@ -238,7 +239,7 @@
       toast.success(`Produto "${newProduct.name}" duplicado com sucesso!`)
       isOpen.value = false
       emit('saved', newProduct.id)
-      await router.push(`/products/${newProduct.id}`)
+      await router.push(APP_ROUTES.products.detail(newProduct.id))
     } catch (err: unknown) {
       errorMessage.value = err instanceof Error ? err.message : String(err)
     } finally {

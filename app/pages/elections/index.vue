@@ -414,7 +414,7 @@
           <div class="d-flex flex-column py-1">
             <NuxtLink
               class="font-weight-medium text-body-2 text-primary text-decoration-none cursor-pointer"
-              :to="`/elections/${item.id}`"
+              :to="APP_ROUTES.elections.detail(item.id)"
             >
               {{ item.name }}
             </NuxtLink>
@@ -496,7 +496,7 @@
               action="view"
               tooltip="Ver detalhes da eleição"
               variant="ghost"
-              @click="navigateTo(`/elections/${item.id}`)"
+              @click="navigateTo(APP_ROUTES.elections.detail(item.id))"
             />
             <UiActionButton
               v-if="canManageElections()"

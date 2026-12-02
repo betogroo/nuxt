@@ -175,7 +175,7 @@
         <template #item-name="{ item }">
           <NuxtLink
             class="text-decoration-none text-primary font-weight-bold"
-            :to="`/iirgd/citizens/${item.id}`"
+            :to="APP_ROUTES.iirgd.citizenDetail(item.id)"
           >
             {{ formatCitizenName(item.name) }}
           </NuxtLink>

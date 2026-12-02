@@ -121,7 +121,7 @@
         color="default"
         prepend-icon="arrowLeft"
         variant="ghost"
-        @click="router.push('/iirgd/citizens')"
+        @click="router.push(APP_ROUTES.iirgd.citizens)"
       >
         Voltar para Cidadãos
       </UiButton>
@@ -254,7 +254,7 @@
                 <UiActionButton
                   action="view"
                   icon="externalLink"
-                  :to="`/iirgd/${item.id}`"
+                  :to="APP_ROUTES.iirgd.detail(item.id)"
                   tooltip="Acessar Demanda"
                 />
               </template>

@@ -323,7 +323,7 @@
 <template>
   <div>
     <UiPageHeader
-      back-to="/admin"
+      :back-to="APP_ROUTES.admin.index"
       subtitle="Exporte cópias de segurança e restaure demandas, usuários e históricos"
       title="Backup & Restauração"
     />

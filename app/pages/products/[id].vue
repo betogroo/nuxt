@@ -699,7 +699,7 @@
     if (typeof window !== 'undefined' && window.history.length > 1) {
       router.back()
     } else {
-      router.push('/products')
+      router.push(APP_ROUTES.products.index)
     }
   }
 
@@ -1138,7 +1138,7 @@
                   v-if="item.brand_id"
                   class="text-decoration-none"
                   :title="`Ver produtos da marca ${item.brand}`"
-                  :to="`/brands/${item.brand_id}`"
+                  :to="APP_ROUTES.brands.detail(item.brand_id)"
                 >
                   <UiChip color="primary" label size="sm" variant="soft">
                     <UiIcon class="mr-1" name="tag" size="12" />
@@ -1311,7 +1311,7 @@
               <template #item-name="{ item }">
                 <NuxtLink
                   class="text-primary font-weight-medium text-decoration-none"
-                  :to="`/demands/${item.id}`"
+                  :to="APP_ROUTES.demands.detail(item.id)"
                 >
                   {{ item.name }}
                 </NuxtLink>

@@ -346,7 +346,7 @@
 <template>
   <div class="demands-reports-page">
     <UiPageHeader
-      back-to="/demands"
+      :back-to="APP_ROUTES.demands.index"
       subtitle="Painel consolidado de apurações fiscais, retenções de IR, notas de liquidação e execução orçamentária"
       title="Central de Relatórios de Demandas"
     >
@@ -356,7 +356,7 @@
             color="primary"
             prepend-icon="finances"
             size="sm"
-            to="/commitments"
+            :to="APP_ROUTES.commitments.index"
             variant="outline"
           >
             Ver Notas de Empenho
@@ -365,7 +365,7 @@
             color="teal"
             prepend-icon="chart"
             size="sm"
-            to="/demands/class-spending"
+            :to="APP_ROUTES.demands.classSpending"
             variant="outline"
           >
             Gastos por Classe
@@ -926,7 +926,7 @@
                 color="teal"
                 prepend-icon="link"
                 size="sm"
-                to="/demands/class-spending"
+                :to="APP_ROUTES.demands.classSpending"
                 variant="solid"
               >
                 Acessar Gastos por Classe
@@ -955,7 +955,7 @@
                 color="primary"
                 prepend-icon="link"
                 size="sm"
-                to="/commitments"
+                :to="APP_ROUTES.commitments.index"
                 variant="solid"
               >
                 Acessar Notas de Empenho
@@ -984,7 +984,7 @@
                 color="indigo"
                 prepend-icon="link"
                 size="sm"
-                to="/demands"
+                :to="APP_ROUTES.demands.index"
                 variant="solid"
               >
                 Ver Lista de Demandas

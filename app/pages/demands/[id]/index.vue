@@ -1404,9 +1404,9 @@
       class="mb-4"
       prepend-icon="arrowLeft"
       size="sm"
-      to="/demands"
+      :to="APP_ROUTES.demands.index"
       variant="ghost"
-      @click="router.push('/demands')"
+      @click="router.push(APP_ROUTES.demands.index)"
     >
       Voltar para Demandas
     </UiButton>
@@ -2302,7 +2302,7 @@
                 <div class="d-flex align-center ga-2 py-1">
                   <NuxtLink
                     class="text-decoration-none text-primary font-weight-bold"
-                    :to="`/demands/${demandId}/items/${item.id}`"
+                    :to="APP_ROUTES.demands.item(demandId, item.id)"
                   >
                     {{ item.product_name_snapshot || item.product?.name || 'Produto desconhecido' }}
                   </NuxtLink>
@@ -2310,7 +2310,7 @@
                     color="grey"
                     icon="externalLink"
                     size="xs"
-                    :to="`/products/${item.product_id}`"
+                    :to="APP_ROUTES.products.detail(item.product_id)"
                     tooltip="Cadastro do Produto"
                   />
                   <UiChip
@@ -2419,7 +2419,12 @@
                         class="text-decoration-none text-primary font-weight-bold text-truncate"
                         style="max-width: 140px"
                         :title="getItemDisputeResult(item).winnerSupplierName"
-                        :to="`/demands/${demandId}/suppliers/${getItemDisputeResult(item).winningBid.supplier_id}`"
+                        :to="
+                          APP_ROUTES.demands.supplier(
+                            demandId,
+                            getItemDisputeResult(item).winningBid?.supplier_id || '',
+                          )
+                        "
                       >
                         {{ getItemDisputeResult(item).winnerSupplierName }}
                       </NuxtLink>
@@ -2703,7 +2708,7 @@
               <div class="d-flex align-center ga-2">
                 <NuxtLink
                   class="text-decoration-none text-primary font-weight-bold"
-                  :to="`/demands/${demandId}/suppliers/${supplier.id}`"
+                  :to="APP_ROUTES.demands.supplier(demandId, supplier.id)"
                 >
                   {{ supplier.company_name }}
                 </NuxtLink>
@@ -2719,7 +2724,7 @@
                   color="grey"
                   icon="externalLink"
                   size="xs"
-                  :to="`/suppliers/${supplier.id}`"
+                  :to="APP_ROUTES.suppliers.detail(supplier.id)"
                   tooltip="Cadastro do Fornecedor"
                 />
               </div>

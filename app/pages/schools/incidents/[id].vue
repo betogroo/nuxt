@@ -149,7 +149,7 @@
 
   const handleDelete = async () => {
     if (!incident.value) return
-    const confirmed = window.confirm(
+    const confirmed = await toast.confirm(
       'Deseja realmente excluir esta ocorrência escolar? Esta ação não pode ser desfeita.',
     )
     if (!confirmed) return
@@ -157,7 +157,7 @@
     try {
       await deleteIncident(incident.value.id)
       toast.success('Ocorrência excluída com sucesso!')
-      router.push('/schools/incidents')
+      router.push(APP_ROUTES.schools.incidents)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Falha ao excluir a ocorrência.'
       toast.error(msg)
@@ -190,7 +190,7 @@
             color="primary"
             prepend-icon="arrowLeft"
             size="md"
-            to="/schools/incidents"
+            :to="APP_ROUTES.schools.incidents"
             variant="solid"
           >
             Voltar para Ocorrências
@@ -208,7 +208,12 @@
       >
         <template #actions>
           <div class="d-flex flex-wrap align-center gap-2">
-            <UiButton prepend-icon="arrowLeft" size="sm" to="/schools/incidents" variant="outline">
+            <UiButton
+              prepend-icon="arrowLeft"
+              size="sm"
+              :to="APP_ROUTES.schools.incidents"
+              variant="outline"
+            >
               Voltar
             </UiButton>
 

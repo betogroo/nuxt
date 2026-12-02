@@ -261,7 +261,7 @@
           color="error"
           prepend-icon="alertCircle"
           size="sm"
-          to="/iirgd/status/errors"
+          :to="APP_ROUTES.iirgd.statusGroup('errors')"
           variant="soft"
         >
           Relatório de Inconsistências / Erros

@@ -180,7 +180,7 @@
 <template>
   <div>
     <UiPageHeader
-      back-to="/demands"
+      :back-to="APP_ROUTES.demands.index"
       subtitle="Apuração anual do acumulado gasto e saldo disponível por classe de produtos (apenas itens com empenho emitido pelo valor do resultado da disputa)"
       title="Gastos por Classe de Produtos"
     >
@@ -191,7 +191,7 @@
             color="primary"
             prepend-icon="settings"
             size="sm"
-            to="/admin/settings"
+            :to="APP_ROUTES.admin.settings"
             variant="outline"
           >
             Configurar Teto Anual
@@ -250,7 +250,7 @@
           color="warning"
           prepend-icon="settings"
           size="xs"
-          to="/admin/settings"
+          :to="APP_ROUTES.admin.settings"
           variant="solid"
         >
           Cadastrar Teto de {{ selectedYear }}
@@ -543,7 +543,7 @@
             <div class="d-flex flex-column py-1">
               <NuxtLink
                 class="text-primary font-weight-bold text-decoration-none"
-                :to="`/demands/${item.demandId}`"
+                :to="APP_ROUTES.demands.detail(item.demandId)"
               >
                 {{ item.demandName }}
               </NuxtLink>

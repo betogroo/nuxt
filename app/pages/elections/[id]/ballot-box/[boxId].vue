@@ -102,7 +102,7 @@
     if (window.opener) {
       window.close()
     } else {
-      router.push(`/elections/${electionId.value}`)
+      router.push(APP_ROUTES.elections.detail(electionId.value))
     }
   }
 

@@ -174,7 +174,7 @@
           <template #item-name="{ item }">
             <NuxtLink
               class="font-weight-medium text-body-1 text-primary text-decoration-none"
-              :to="`/brands/${item.id}`"
+              :to="APP_ROUTES.brands.detail(item.id)"
             >
               {{ item.name }}
             </NuxtLink>
@@ -195,7 +195,7 @@
             <div class="d-flex justify-end gap-1">
               <UiActionButton
                 action="view"
-                :to="`/brands/${item.id}`"
+                :to="APP_ROUTES.brands.detail(item.id)"
                 tooltip="Ver produtos desta marca"
               />
               <UiActionButton action="edit" tooltip="Editar marca" @click="openEditModal(item)" />
@@ -247,7 +247,7 @@
           <template #item-name="{ item }">
             <NuxtLink
               class="font-weight-medium text-body-1 text-primary text-decoration-none"
-              :to="`/brands/${item.id}`"
+              :to="APP_ROUTES.brands.detail(item.id)"
             >
               {{ item.name }}
             </NuxtLink>

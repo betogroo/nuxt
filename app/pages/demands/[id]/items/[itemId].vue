@@ -85,7 +85,7 @@
 
   const goToItem = (targetItemId?: string) => {
     if (!targetItemId) return
-    router.push(`/demands/${demandId}/items/${targetItemId}`)
+    router.push(APP_ROUTES.demands.item(demandId, targetItemId))
   }
 
   // Fetch Demand Product (Item) Details
@@ -715,7 +715,7 @@
   }
 
   const goBackToDemand = () => {
-    router.push({ path: `/demands/${demandId}`, query: { tab: 'items' } })
+    router.push({ path: APP_ROUTES.demands.detail(demandId), query: { tab: 'items' } })
   }
 
   watch(itemId, () => {
@@ -782,7 +782,7 @@
               <UiActionButton
                 action="view"
                 icon="externalLink"
-                :to="`/products/${item.product?.id}`"
+                :to="APP_ROUTES.products.detail(item.product?.id || '')"
                 tooltip="Ver Cadastro Original do Produto"
               />
               <UiChip

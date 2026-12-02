@@ -99,7 +99,7 @@
             color="primary"
             prepend-icon="settings"
             size="sm"
-            to="/admin/settings"
+            :to="APP_ROUTES.admin.settings"
             variant="outline"
           >
             Configurar Teto Anual
@@ -108,7 +108,7 @@
             color="teal"
             prepend-icon="chart"
             size="sm"
-            to="/demands/class-spending"
+            :to="APP_ROUTES.demands.classSpending"
             variant="soft"
           >
             Gastos por Classe

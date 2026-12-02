@@ -39,6 +39,10 @@ export const APP_ROUTES = {
     detail: (id: string) => `/products/${id}`,
   },
 
+  brands: {
+    detail: (id: string) => `/brands/${id}`,
+  },
+
   admin: {
     index: '/admin',
     units: '/admin/units',
@@ -54,6 +58,7 @@ export const APP_ROUTES = {
 
   iirgd: {
     index: '/iirgd',
+    demands: '/iirgd/demands',
     detail: (id: string) => `/iirgd/${id}`,
     reports: '/iirgd/reports',
     citizens: '/iirgd/citizens',
@@ -61,7 +66,17 @@ export const APP_ROUTES = {
     statusGroup: (group: string) => `/iirgd/status/${group}`,
   },
 
+  elections: {
+    index: '/elections',
+    voters: '/elections/voters',
+    detail: (id: string) => `/elections/${id}`,
+    ballotBox: (electionId: string, boxId: string) =>
+      `/elections/${electionId}/ballot-box/${boxId}`,
+  },
+
   schools: {
     index: '/schools',
+    incidents: '/schools/incidents',
+    incidentDetail: (id: string) => `/schools/incidents/${id}`,
   },
 } as const

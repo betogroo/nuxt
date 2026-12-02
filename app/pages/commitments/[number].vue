@@ -665,7 +665,7 @@
           color="primary"
           prepend-icon="folder"
           size="sm"
-          :to="`/demands/${commitment.demand_id}`"
+          :to="APP_ROUTES.demands.detail(commitment.demand_id)"
           variant="ghost"
         >
           Abrir Demanda
@@ -774,7 +774,7 @@
                 <strong>Demanda:</strong>
                 <NuxtLink
                   class="text-decoration-none text-primary font-weight-medium ml-1"
-                  :to="`/demands/${commitment.demand_id}`"
+                  :to="APP_ROUTES.demands.detail(commitment.demand_id)"
                 >
                   {{ commitment.demands.name }}
                 </NuxtLink>
@@ -1475,7 +1475,7 @@
               color="primary"
               prepend-icon="eye"
               size="xs"
-              :to="`/demands/${item.demand_id}/items/${item.id}`"
+              :to="APP_ROUTES.demands.item(item.demand_id, item.id)"
               variant="ghost"
             >
               Ver Item

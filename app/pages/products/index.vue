@@ -316,7 +316,7 @@
           <div class="d-flex flex-column ga-1">
             <NuxtLink
               class="font-weight-medium text-primary text-decoration-none"
-              :to="`/products/${item.id}`"
+              :to="APP_ROUTES.products.detail(item.id)"
             >
               {{ item.name }}
             </NuxtLink>
@@ -398,7 +398,7 @@
           <div class="d-flex justify-end gap-2">
             <UiActionButton
               action="view"
-              :to="`/products/${item.id}`"
+              :to="APP_ROUTES.products.detail(item.id)"
               tooltip="Ver detalhes do produto"
             />
             <UiActionButton

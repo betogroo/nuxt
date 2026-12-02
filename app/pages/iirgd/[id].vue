@@ -184,7 +184,7 @@
         color="default"
         prepend-icon="arrowLeft"
         variant="ghost"
-        @click="router.push('/iirgd')"
+        @click="router.push(APP_ROUTES.iirgd.index)"
       >
         Voltar para Demandas IIRGD
       </UiButton>
@@ -275,7 +275,7 @@
                     <div class="text-overline text-medium-emphasis">Nome completo</div>
                     <NuxtLink
                       class="text-body-1 font-weight-medium text-decoration-none text-primary"
-                      :to="`/iirgd/citizens/${demand.citizen_id}`"
+                      :to="APP_ROUTES.iirgd.citizenDetail(demand.citizen_id)"
                     >
                       {{ formatCitizenName(demand.iirgd_citizens?.name) }}
                     </NuxtLink>
@@ -487,7 +487,7 @@
                   v-if="item.id !== demandId"
                   action="view"
                   icon="externalLink"
-                  :to="`/iirgd/${item.id}`"
+                  :to="APP_ROUTES.iirgd.detail(item.id)"
                   tooltip="Acessar"
                 />
                 <UiChip v-else color="primary" size="sm" variant="solid">Atual</UiChip>

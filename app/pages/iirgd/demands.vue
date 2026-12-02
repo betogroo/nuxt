@@ -145,7 +145,7 @@
           color="default"
           prepend-icon="arrowLeft"
           variant="ghost"
-          @click="navigateTo('/iirgd')"
+          @click="navigateTo(APP_ROUTES.iirgd.index)"
         >
           Dashboard
         </UiButton>
@@ -266,7 +266,7 @@
             <div class="d-flex align-center ga-2">
               <NuxtLink
                 class="text-decoration-none text-primary font-weight-bold"
-                :to="`/iirgd/${item.id}`"
+                :to="APP_ROUTES.iirgd.detail(item.id)"
               >
                 {{ formatCitizenName(item.iirgd_citizens?.name) || 'Cidadão não identificado' }}
               </NuxtLink>
@@ -347,7 +347,7 @@
               size="xs"
               title="Ver Detalhes"
               variant="ghost"
-              @click="navigateTo(`/iirgd/${item.id}`)"
+              @click="navigateTo(APP_ROUTES.iirgd.detail(item.id))"
             />
           </template>
 

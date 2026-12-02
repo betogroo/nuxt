@@ -491,7 +491,7 @@
             color="default"
             prepend-icon="product"
             size="sm"
-            to="/products"
+            :to="APP_ROUTES.products.index"
             variant="outline"
           >
             Produtos
@@ -500,7 +500,7 @@
             color="default"
             prepend-icon="company"
             size="sm"
-            to="/suppliers"
+            :to="APP_ROUTES.suppliers.index"
             variant="outline"
           >
             Fornecedores
@@ -509,7 +509,7 @@
             color="teal"
             prepend-icon="chart"
             size="sm"
-            to="/demands/class-spending"
+            :to="APP_ROUTES.demands.classSpending"
             variant="soft"
           >
             Gastos por Classe
@@ -846,7 +846,7 @@
             <div class="d-flex align-center ga-1 flex-wrap">
               <NuxtLink
                 class="text-decoration-none text-primary font-weight-bold"
-                :to="`/demands/${item.id}`"
+                :to="APP_ROUTES.demands.detail(item.id)"
               >
                 {{ item.name }}
               </NuxtLink>
@@ -935,7 +935,7 @@
           <div class="d-flex justify-end ga-2">
             <UiActionButton
               action="view"
-              :to="`/demands/${item.id}`"
+              :to="APP_ROUTES.demands.detail(item.id)"
               tooltip="Abrir painel da demanda"
             />
             <UiActionButton

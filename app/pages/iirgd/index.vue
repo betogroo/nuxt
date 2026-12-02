@@ -188,7 +188,7 @@
           color="secondary"
           prepend-icon="search"
           variant="outlined"
-          @click="navigateTo('/iirgd/demands')"
+          @click="navigateTo(APP_ROUTES.iirgd.demands)"
         >
           Todas as Demandas
         </UiButton>
@@ -212,7 +212,7 @@
           <UiCard
             class="cursor-pointer transition-swing"
             hover
-            @click="navigateTo(`/iirgd/status/${card.group}`)"
+            @click="navigateTo(APP_ROUTES.iirgd.statusGroup(card.group))"
           >
             <div class="d-flex align-center justify-space-between pa-4">
               <div>
@@ -231,7 +231,7 @@
           <UiCard
             class="cursor-pointer transition-swing"
             hover
-            @click="navigateTo('/iirgd/demands')"
+            @click="navigateTo(APP_ROUTES.iirgd.demands)"
           >
             <div class="d-flex align-center justify-space-between pa-4">
               <div>
@@ -250,7 +250,7 @@
           <UiCard
             class="cursor-pointer transition-swing"
             hover
-            @click="navigateTo('/iirgd/reports')"
+            @click="navigateTo(APP_ROUTES.iirgd.reports)"
           >
             <div class="d-flex align-center justify-space-between pa-4">
               <div>
