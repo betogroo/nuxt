@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { ref, computed, watch, onUnmounted } from 'vue'
+  import { ref, computed, watch } from 'vue'
   import { useZodForm } from '~/composables/useZodForm'
   import { profileFormSchema, type ProfileFormInput } from '~/schemas/forms/profile'
   import UiFileInput from '~/components/ui/UiFileInput.vue'
@@ -26,8 +26,12 @@
   const saveError = ref('')
 
   // Avatar local file state
-  const selectedFile = ref<File | null>(null)
-  const previewUrl = ref('')
+  const {
+    file: selectedFile,
+    previewUrl,
+    select: selectPreviewFile,
+    clear: clearPreviewFile,
+  } = useFilePreview()
   const fileError = ref('')
   const isPhotoRemoved = ref(false)
 
@@ -47,21 +51,11 @@
           values: { name: newProfile.name || '', avatar_url: newProfile.avatar_url || '' },
         })
         isPhotoRemoved.value = false
-        selectedFile.value = null
-        if (previewUrl.value) {
-          URL.revokeObjectURL(previewUrl.value)
-          previewUrl.value = ''
-        }
+        clearPreviewFile()
       }
     },
     { immediate: true },
   )
-
-  onUnmounted(() => {
-    if (previewUrl.value) {
-      URL.revokeObjectURL(previewUrl.value)
-    }
-  })
 
   const effectiveAvatarUrl = computed(() => {
     if (isPhotoRemoved.value) return ''
@@ -86,28 +80,15 @@
         return
       }
 
-      if (previewUrl.value) {
-        URL.revokeObjectURL(previewUrl.value)
-      }
-
-      selectedFile.value = file
-      previewUrl.value = URL.createObjectURL(file)
+      selectPreviewFile(file)
       isPhotoRemoved.value = false
     } else {
-      selectedFile.value = null
-      if (previewUrl.value) {
-        URL.revokeObjectURL(previewUrl.value)
-        previewUrl.value = ''
-      }
+      clearPreviewFile()
     }
   }
 
   const handleClearPhoto = () => {
-    if (previewUrl.value) {
-      URL.revokeObjectURL(previewUrl.value)
-      previewUrl.value = ''
-    }
-    selectedFile.value = null
+    clearPreviewFile()
     isPhotoRemoved.value = true
     avatarUrl.value = ''
   }
@@ -133,11 +114,7 @@
         avatar_url: finalAvatarUrl,
       })
 
-      selectedFile.value = null
-      if (previewUrl.value) {
-        URL.revokeObjectURL(previewUrl.value)
-        previewUrl.value = ''
-      }
+      clearPreviewFile()
       isPhotoRemoved.value = false
 
       saveMessage.value = 'Perfil atualizado com sucesso!'

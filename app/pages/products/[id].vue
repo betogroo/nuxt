@@ -695,8 +695,10 @@
     { text: 'Quantidade', value: 'quantity', align: 'right' as const },
   ]
 
+  const { canGoBack } = useWindowActions()
+
   const goBack = () => {
-    if (typeof window !== 'undefined' && window.history.length > 1) {
+    if (canGoBack()) {
       router.back()
     } else {
       router.push(APP_ROUTES.products.index)

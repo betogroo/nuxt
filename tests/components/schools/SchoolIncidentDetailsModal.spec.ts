@@ -7,6 +7,7 @@ import type { SchoolIncident } from '~/types/school'
 
 const toastSuccessMock = vi.fn()
 const toastErrorMock = vi.fn()
+const toastConfirmMock = vi.fn().mockResolvedValue(true)
 const updateIncidentStatusMock = vi.fn()
 const deleteIncidentMock = vi.fn()
 
@@ -16,6 +17,7 @@ const canManageSchoolsMock = vi.fn().mockReturnValue(true)
 mockNuxtImport('useToast', () => () => ({
   success: toastSuccessMock,
   error: toastErrorMock,
+  confirm: toastConfirmMock,
 }))
 
 mockNuxtImport('usePermissions', () => () => ({
@@ -119,7 +121,7 @@ describe('SchoolIncidentDetailsModal Component', () => {
   })
 
   it('allows admin to delete incident with confirmation', async () => {
-    window.confirm = vi.fn().mockReturnValue(true)
+    toastConfirmMock.mockResolvedValue(true)
 
     const wrapper = shallowMount(SchoolIncidentDetailsModal, {
       props: {

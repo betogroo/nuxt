@@ -66,7 +66,7 @@
 
   const handleDelete = async () => {
     if (!props.incident) return
-    const confirmed = window.confirm('Deseja realmente excluir esta ocorrência escolar?')
+    const confirmed = await toast.confirm('Deseja realmente excluir esta ocorrência escolar?')
     if (!confirmed) return
 
     try {

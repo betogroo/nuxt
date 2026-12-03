@@ -53,17 +53,18 @@
     },
   )
 
+  const stationPreference = useStoredPreference(STORAGE_STATION_KEY)
+  const docTypePreference = useStoredPreference(STORAGE_DOC_TYPE_KEY)
+
   const getLastStationCode = (): (typeof IIRGD_STATION_CODES)[number] | undefined => {
-    if (!import.meta.client) return undefined
-    const val = localStorage.getItem(STORAGE_STATION_KEY)
+    const val = stationPreference.read()
     return IIRGD_STATION_CODES.includes(val as (typeof IIRGD_STATION_CODES)[number])
       ? (val as (typeof IIRGD_STATION_CODES)[number])
       : undefined
   }
 
   const getLastDocumentTypeId = (): string => {
-    if (!import.meta.client) return ''
-    return localStorage.getItem(STORAGE_DOC_TYPE_KEY) || ''
+    return docTypePreference.read() || ''
   }
 
   const initialDemandForm = (): Partial<IirgdDemandFormInput> => {
@@ -260,13 +261,11 @@
         cpf: formValues.cpf ? formatCpf(formValues.cpf) : null,
       })
 
-      if (import.meta.client) {
-        if (formValues.station_code) {
-          localStorage.setItem(STORAGE_STATION_KEY, formValues.station_code)
-        }
-        if (finalDocTypeId) {
-          localStorage.setItem(STORAGE_DOC_TYPE_KEY, finalDocTypeId)
-        }
+      if (formValues.station_code) {
+        stationPreference.write(formValues.station_code)
+      }
+      if (finalDocTypeId) {
+        docTypePreference.write(finalDocTypeId)
       }
 
       toast.success('Demanda criada com sucesso!')

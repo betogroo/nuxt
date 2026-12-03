@@ -15,9 +15,11 @@ mockNuxtImport('useRouter', () => () => ({ push: pushMock }))
 
 const toastSuccessMock = vi.fn()
 const toastErrorMock = vi.fn()
+const toastConfirmMock = vi.fn().mockResolvedValue(true)
 mockNuxtImport('useToast', () => () => ({
   success: toastSuccessMock,
   error: toastErrorMock,
+  confirm: toastConfirmMock,
 }))
 
 const isAdminRef = ref(false)
@@ -173,7 +175,7 @@ describe('IncidentDetailPage ([id].vue)', () => {
 
   it('allows admin to delete incident with confirmation', async () => {
     isAdminRef.value = true
-    window.confirm = vi.fn().mockReturnValue(true)
+    toastConfirmMock.mockResolvedValue(true)
 
     const wrapper = shallowMount(IncidentDetailPage, {
       global: {

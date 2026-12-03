@@ -35,8 +35,12 @@
   const name = ref('')
   const candidateNumber = ref('')
   const photoUrl = ref('')
-  const selectedFile = ref<File | null>(null)
-  const previewUrl = ref('')
+  const {
+    file: selectedFile,
+    previewUrl,
+    select: selectPreviewFile,
+    clear: clearPreviewFile,
+  } = useFilePreview()
 
   // Field validation errors
   const errors = ref<{
@@ -64,38 +68,27 @@
         return
       }
 
-      selectedFile.value = file
-      previewUrl.value = URL.createObjectURL(file)
+      selectPreviewFile(file)
       errors.value.photo_url = undefined
     } else {
-      selectedFile.value = null
-      previewUrl.value = ''
+      clearPreviewFile()
     }
   }
 
   const randomizePhoto = () => {
-    if (previewUrl.value && selectedFile.value) {
-      URL.revokeObjectURL(previewUrl.value)
-    }
-    selectedFile.value = null
-    previewUrl.value = ''
+    clearPreviewFile()
     photoUrl.value = generateRandomPhotoUrl(candidateNumber.value || undefined)
   }
 
   const clearPhoto = () => {
-    if (previewUrl.value && selectedFile.value) {
-      URL.revokeObjectURL(previewUrl.value)
-    }
-    selectedFile.value = null
-    previewUrl.value = ''
+    clearPreviewFile()
     photoUrl.value = ''
   }
 
   const open = (candidate?: CandidateRow) => {
     formError.value = null
     errors.value = {}
-    selectedFile.value = null
-    previewUrl.value = ''
+    clearPreviewFile()
 
     if (candidate) {
       isEditing.value = true
@@ -115,9 +108,7 @@
   }
 
   const close = () => {
-    if (previewUrl.value && selectedFile.value) {
-      URL.revokeObjectURL(previewUrl.value)
-    }
+    clearPreviewFile()
     isOpen.value = false
   }
 

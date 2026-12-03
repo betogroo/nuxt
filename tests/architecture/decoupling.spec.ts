@@ -179,21 +179,8 @@ describe('Architecture & Decoupling Guardrails', () => {
   })
 
   it('9. restricts direct browser APIs in presentation layer to dedicated composables/utils', () => {
-    // Phase 3 target: encapsulate direct browser API calls behind composables
-    const PHASE_3_BROWSER_API_ALLOWLIST = [
-      'app/components/demands/DemandConvocationEmailModal.vue',
-      'app/components/elections/CandidateFormModal.vue',
-      'app/components/elections/VirtualBallotBox.vue',
-      'app/components/iirgd/NewDemandModal.vue',
-      'app/components/schools/SchoolIncidentDetailsModal.vue',
-      'app/pages/elections/[id]/ballot-box/[boxId].vue',
-      'app/pages/elections/[id]/index.vue',
-      'app/pages/products/[id].vue',
-      'app/pages/profile.vue',
-    ] as const
-
     const browserApiRegex =
-      /\b(localStorage|sessionStorage|window\.confirm|URL\.createObjectURL|URL\.revokeObjectURL|document\.fullscreenElement|requestFullscreen|exitFullscreen|window\.open|window\.opener|window\.location|window\.history|window\.addEventListener|document\.addEventListener)\b/
+      /\b(localStorage|sessionStorage|window\.confirm|window\.close|URL\.createObjectURL|URL\.revokeObjectURL|document\.fullscreenElement|requestFullscreen|exitFullscreen|window\.open|window\.opener|window\.location|window\.history|window\.addEventListener|window\.removeEventListener|document\.addEventListener|document\.removeEventListener)\b/
 
     const violations = allAppFiles.filter((file) => {
       if (!isPresentationFile(file)) return false
@@ -201,7 +188,7 @@ describe('Architecture & Decoupling Guardrails', () => {
       return browserApiRegex.test(content)
     })
 
-    assertRatchetedAllowlist('Browser API Encapsulation', violations, PHASE_3_BROWSER_API_ALLOWLIST)
+    assertRatchetedAllowlist('Browser API Encapsulation', violations, [])
   })
 
   it('10. prevents presentation layer from importing pure formatters/helpers from stateful composables', () => {

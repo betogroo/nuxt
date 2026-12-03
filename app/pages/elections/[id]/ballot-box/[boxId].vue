@@ -35,7 +35,6 @@
   const loading = ref(true)
   const errorMessage = ref<string | null>(null)
 
-  const isFullscreen = ref(false)
   const isExitModalOpen = ref(false)
   const isPostVoteCooldown = ref(false)
   let cooldownTimer: ReturnType<typeof setTimeout> | null = null
@@ -79,18 +78,11 @@
     }
   }
 
+  const { isFullscreen, toggle: toggleFullscreenMode } = useFullscreen()
+  const { closeIfOpenedByScript } = useWindowActions()
+
   const toggleFullscreen = async () => {
-    try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen()
-        isFullscreen.value = true
-      } else {
-        await document.exitFullscreen()
-        isFullscreen.value = false
-      }
-    } catch (err) {
-      console.warn('Erro ao alternar modo tela cheia:', err)
-    }
+    await toggleFullscreenMode()
   }
 
   const handleExitTerminal = () => {
@@ -99,9 +91,7 @@
 
   const confirmExit = () => {
     isExitModalOpen.value = false
-    if (window.opener) {
-      window.close()
-    } else {
+    if (!closeIfOpenedByScript()) {
       router.push(APP_ROUTES.elections.detail(electionId.value))
     }
   }
@@ -213,11 +203,6 @@
         },
       },
     ])
-
-    // Listener para tecla Esc e saída de fullscreen
-    document.addEventListener('fullscreenchange', () => {
-      isFullscreen.value = !!document.fullscreenElement
-    })
   })
 
   onUnmounted(() => {

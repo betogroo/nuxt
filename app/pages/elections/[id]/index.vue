@@ -543,17 +543,17 @@
     }
   }
 
+  const { openPopup } = useWindowActions()
+
   const handleOpenBallotBoxTerminal = (box: BallotBoxRow) => {
     const terminalUrl = APP_ROUTES.elections.ballotBox(electionId.value, box.id)
-    if (typeof window !== 'undefined') {
-      const win = window.open(
-        terminalUrl,
-        `BallotBoxKiosk_${box.id}`,
-        'popup=yes,fullscreen=yes,menubar=no,toolbar=no',
-      )
-      if (!win || win.closed || typeof win.closed === 'undefined') {
-        router.push(terminalUrl)
-      }
+    const opened = openPopup(
+      terminalUrl,
+      `BallotBoxKiosk_${box.id}`,
+      'popup=yes,fullscreen=yes,menubar=no,toolbar=no',
+    )
+    if (!opened) {
+      router.push(terminalUrl)
     }
   }
 

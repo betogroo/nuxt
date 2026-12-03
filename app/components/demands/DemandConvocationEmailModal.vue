@@ -68,6 +68,8 @@
     }
   }
 
+  const { openMailto } = useWindowActions()
+
   const openEmailClient = () => {
     const recipient = emailData.value.recipientEmail
       ? encodeURIComponent(emailData.value.recipientEmail)
@@ -76,9 +78,7 @@
     const body = encodeURIComponent(editableBody.value)
     const mailto = `mailto:${recipient}?subject=${subject}&body=${body}`
 
-    if (typeof window !== 'undefined') {
-      window.location.href = mailto
-    }
+    openMailto(mailto)
   }
 </script>
 

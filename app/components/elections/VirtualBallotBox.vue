@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { onMounted, onUnmounted } from 'vue'
+  import { onUnmounted } from 'vue'
   import type { ElectionRow } from '~/types/election'
   import type { CandidateRow } from '~/types/candidate'
   import { useVirtualBallot, type VoteConfirmedPayload } from '~/composables/useVirtualBallot'
@@ -43,12 +43,9 @@
     onVoteCycleCompleted: () => emit('vote-cycle-completed'),
   })
 
-  onMounted(() => {
-    window.addEventListener('keydown', handleKeyDown)
-  })
+  useWindowKeydown(handleKeyDown)
 
   onUnmounted(() => {
-    window.removeEventListener('keydown', handleKeyDown)
     cleanup()
   })
 
