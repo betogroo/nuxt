@@ -102,7 +102,7 @@
   const canManageFinancialDocs = computed(() => {
     if (!commitment.value) return false
     if (commitment.value.status === 'cancelled') return false
-    return commitment.value.status === 'delivered' || commitment.value.status === 'completed'
+    return ['delivered', 'commitment_published', 'completed'].includes(commitment.value.status)
   })
 
   const ordinaryLiquidations = computed(() => liquidations.value.filter(isOrdinaryLiquidationNote))
@@ -185,19 +185,12 @@
   const statusErrorDetails = ref('')
 
   const logisticsStatusOptions = computed(() =>
-    DEMAND_ITEM_EXECUTION_STATUS_OPTIONS.filter(
-      (opt) => opt.value !== 'completed' && opt.value !== 'cancelled',
-    ),
+    DEMAND_ITEM_EXECUTION_STATUS_OPTIONS.filter((opt) => opt.value !== 'cancelled'),
   )
 
   const openLogisticsStatusModal = (initialStatus?: DemandItemExecutionStatus) => {
     if (!commitment.value) return
-    if (initialStatus) {
-      selectedNewStatus.value = initialStatus
-    } else {
-      selectedNewStatus.value =
-        commitment.value.status === 'completed' ? 'delivered' : commitment.value.status
-    }
+    selectedNewStatus.value = initialStatus || commitment.value.status
     statusNotes.value = commitment.value.observation || ''
     statusErrorDetails.value = commitment.value.error_details || ''
     statusModal.openAdd()
@@ -205,30 +198,21 @@
 
   const isStepClickable = (stepKey: DemandItemExecutionStatus) => {
     if (!commitment.value) return false
-    if (commitment.value.status === 'completed' || commitment.value.status === 'cancelled') {
+    if (commitment.value.status === 'cancelled') {
       return false
     }
-    return stepKey !== 'completed'
+    return Boolean(stepKey)
   }
 
   const handleStepClick = (stepKey: DemandItemExecutionStatus) => {
     if (!commitment.value) return
-    if (stepKey === 'completed') {
-      toast.info(
-        'A etapa "Concluído" é aplicada automaticamente ao registrar a Ordem Bancária (OB).',
-      )
-      return
-    }
     if (!isStepClickable(stepKey)) return
     openLogisticsStatusModal(stepKey)
   }
 
   const getStepTooltip = (stepKey: DemandItemExecutionStatus) => {
     if (!commitment.value) return undefined
-    if (stepKey === 'completed') {
-      return 'Conclusão automática mediante emissão da Ordem Bancária (OB)'
-    }
-    if (commitment.value.status === 'completed' || commitment.value.status === 'cancelled') {
+    if (commitment.value.status === 'cancelled') {
       return undefined
     }
     if (commitment.value.status === stepKey) {
@@ -516,11 +500,7 @@
   const handleRemoveOb = async () => {
     if (!commitment.value) return
     const obNum = commitment.value.bank_order_number || 'OB'
-    if (
-      !(await toast.confirm(
-        `Deseja realmente excluir a Ordem Bancária ${obNum}? A Nota de Empenho e seus itens retornarão ao status "Entregue".`,
-      ))
-    ) {
+    if (!(await toast.confirm(`Deseja realmente excluir a Ordem Bancária ${obNum}?`))) {
       return
     }
     isDeletingOb.value = true
@@ -530,7 +510,7 @@
         commitmentNumber: commitment.value.commitment_number,
       })
       await refresh()
-      toast.success(`Ordem Bancária ${obNum} excluída. Status retornado para Entregue!`)
+      toast.success(`Ordem Bancária ${obNum} excluída!`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Erro ao excluir OB.')
     } finally {
@@ -916,11 +896,9 @@
             </div>
           </div>
 
-          <div
-            v-if="commitment.status !== 'completed' && commitment.status !== 'cancelled'"
-            class="d-flex align-center ga-2"
-          >
+          <div v-if="commitment.status !== 'cancelled'" class="d-flex align-center ga-2">
             <UiButton
+              v-if="commitment.status !== 'completed'"
               color="error"
               prepend-icon="closeCircle"
               size="sm"
@@ -947,7 +925,6 @@
             <UiChip
               :class="{
                 'cursor-pointer': isStepClickable(stepKey),
-                'opacity-75': !isStepClickable(stepKey) && stepKey === 'completed',
               }"
               :color="
                 commitment.status === stepKey
@@ -1051,7 +1028,8 @@
         >
           Para cadastrar as <strong>Notas de Liquidação (NL)</strong>, o
           <strong>Programa de Desembolso (PD)</strong> e a <strong>Ordem Bancária (OB)</strong>,
-          avance a etapa logística acima até <strong>Entregue</strong>.
+          avance a etapa logística acima até <strong>Entregue</strong> ou
+          <strong>Empenho Publicado</strong>.
         </UiAlert>
 
         <UiRow>
@@ -1732,10 +1710,10 @@
       title="Pagamento da PD e Ordem Bancária (OB)"
       transparent-header
     >
-      <UiAlert class="mb-3" icon="checkCircle" type="success" variant="soft">
-        Ao registrar a <strong>Data de Pagamento da PD</strong> e a
-        <strong>Ordem Bancária (OB)</strong>, esta Nota de Empenho e todos os seus itens vinculados
-        serão marcados automaticamente como <strong>Concluídos</strong>.
+      <UiAlert class="mb-3" icon="info" type="info" variant="soft">
+        Informe a <strong>Data de Pagamento da PD</strong> e o número da
+        <strong>Ordem Bancária (OB)</strong>. A conclusão da Nota de Empenho no fluxo logístico deve
+        ser feita manualmente na etapa <strong>8. Concluído</strong>.
       </UiAlert>
 
       <UiAlert v-if="obModal.error.value" class="mb-3" type="error" variant="soft">

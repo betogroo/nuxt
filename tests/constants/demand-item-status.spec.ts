@@ -10,7 +10,7 @@ import {
 } from '~/constants/demand-item-status'
 
 describe('demand-item-status constants', () => {
-  it('should maintain the exact 7-step sequential progression', () => {
+  it('should maintain the exact 8-step sequential progression', () => {
     expect(DEMAND_ITEM_EXECUTION_FLOW).toEqual([
       'homologated',
       'commitment_issued',
@@ -18,6 +18,7 @@ describe('demand-item-status constants', () => {
       'commitment_confirmed',
       'shipped',
       'delivered',
+      'commitment_published',
       'completed',
     ])
   })
@@ -25,7 +26,7 @@ describe('demand-item-status constants', () => {
   it('should include error and cancelled in ALL_DEMAND_ITEM_EXECUTION_STATUSES', () => {
     expect(ALL_DEMAND_ITEM_EXECUTION_STATUSES).toContain('error')
     expect(ALL_DEMAND_ITEM_EXECUTION_STATUSES).toContain('cancelled')
-    expect(ALL_DEMAND_ITEM_EXECUTION_STATUSES.length).toBe(9)
+    expect(ALL_DEMAND_ITEM_EXECUTION_STATUSES.length).toBe(10)
   })
 
   it('should define human-readable labels for all statuses in Portuguese', () => {
@@ -35,6 +36,7 @@ describe('demand-item-status constants', () => {
     expect(DEMAND_ITEM_EXECUTION_STATUS_LABELS.commitment_confirmed).toBe('Empenho Confirmado')
     expect(DEMAND_ITEM_EXECUTION_STATUS_LABELS.shipped).toBe('Enviado')
     expect(DEMAND_ITEM_EXECUTION_STATUS_LABELS.delivered).toBe('Entregue')
+    expect(DEMAND_ITEM_EXECUTION_STATUS_LABELS.commitment_published).toBe('Empenho Publicado')
     expect(DEMAND_ITEM_EXECUTION_STATUS_LABELS.completed).toBe('Concluído')
     expect(DEMAND_ITEM_EXECUTION_STATUS_LABELS.error).toBe('Erro')
     expect(DEMAND_ITEM_EXECUTION_STATUS_LABELS.cancelled).toBe('Empenho Cancelado')
@@ -68,8 +70,9 @@ describe('demand-item-status constants', () => {
       expect(getNextExecutionStatus('commitment_issued')).toBe('commitment_sent')
     })
 
-    it('returns completed when current is delivered', () => {
-      expect(getNextExecutionStatus('delivered')).toBe('completed')
+    it('returns commitment_published when current is delivered and completed when current is commitment_published', () => {
+      expect(getNextExecutionStatus('delivered')).toBe('commitment_published')
+      expect(getNextExecutionStatus('commitment_published')).toBe('completed')
     })
 
     it('returns null when current is completed or error', () => {
@@ -88,7 +91,8 @@ describe('demand-item-status constants', () => {
     it('returns previous status along the flow', () => {
       expect(getPreviousExecutionStatus('commitment_issued')).toBe('homologated')
       expect(getPreviousExecutionStatus('commitment_sent')).toBe('commitment_issued')
-      expect(getPreviousExecutionStatus('completed')).toBe('delivered')
+      expect(getPreviousExecutionStatus('commitment_published')).toBe('delivered')
+      expect(getPreviousExecutionStatus('completed')).toBe('commitment_published')
     })
   })
 })

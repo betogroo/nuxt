@@ -182,7 +182,9 @@
         'shipped',
       ].includes(c.status),
     ).length
-    const awaitingFinancial = list.filter((c) => c.status === 'delivered').length
+    const awaitingFinancial = list.filter((c) =>
+      ['delivered', 'commitment_published'].includes(c.status),
+    ).length
     const completed = list.filter((c) => c.status === 'completed').length
     const cancelled = list.filter((c) => c.status === 'cancelled').length
     const totalAmount = list

@@ -29,12 +29,10 @@
   const isSaving = ref(false)
   const serverError = ref('')
 
-  const statusOptions = ALL_DEMAND_ITEM_EXECUTION_STATUSES.filter((s) => s !== 'completed').map(
-    (status) => ({
-      title: DEMAND_ITEM_EXECUTION_STATUS_LABELS[status],
-      value: status,
-    }),
-  )
+  const statusOptions = ALL_DEMAND_ITEM_EXECUTION_STATUSES.map((status) => ({
+    title: DEMAND_ITEM_EXECUTION_STATUS_LABELS[status],
+    value: status,
+  }))
 
   const { errors, defineField, resetForm, handleSubmit } = useZodForm(
     demandItemStatusChangeFormSchema,

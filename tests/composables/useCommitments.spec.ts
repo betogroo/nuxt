@@ -180,13 +180,11 @@ describe('useCommitments Composable', () => {
     )
   })
 
-  it('automatically closes commitment and all linked items as completed when Ordem Bancária (OB) is saved', async () => {
+  it('saves Ordem Bancária (OB) without automatically setting status to completed', async () => {
     const updateCommitmentEqMock = vi.fn().mockResolvedValue({ error: null })
     const updateCommitmentSpy = vi.fn().mockReturnValue({
       eq: updateCommitmentEqMock,
     })
-    const updateItemsInMock = vi.fn().mockResolvedValue({ error: null })
-    const insertHistoryMock = vi.fn().mockResolvedValue({ error: null })
 
     fromMock.mockImplementation((table: string) => {
       if (table === 'demand_commitments') {
@@ -206,48 +204,6 @@ describe('useCommitments Composable', () => {
             }),
           }),
           update: updateCommitmentSpy,
-        }
-      }
-
-      if (table === 'demand_products') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockResolvedValue({
-              data: [
-                {
-                  id: 'item-1',
-                  demand_product_bids: [{ id: 'b1', amount: 10, status: 'classified' }],
-                },
-                {
-                  id: 'item-2',
-                  demand_product_bids: [{ id: 'b2', amount: 20, status: 'classified' }],
-                },
-              ],
-              error: null,
-            }),
-          }),
-          update: vi.fn().mockReturnValue({
-            in: updateItemsInMock,
-          }),
-        }
-      }
-
-      if (table === 'demand_item_status_history') {
-        return {
-          insert: insertHistoryMock,
-        }
-      }
-
-      if (table === 'demand_item_status_history') {
-        return {
-          select: vi.fn().mockReturnValue({
-            in: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({
-                data: [],
-                error: null,
-              }),
-            }),
-          }),
         }
       }
 
@@ -273,22 +229,9 @@ describe('useCommitments Composable', () => {
         bank_order_observation: 'Pago',
       }),
     )
+    const updatePayload = updateCommitmentSpy.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(updatePayload).not.toHaveProperty('status')
     expect(updateCommitmentEqMock).toHaveBeenCalledWith('id', 'comm-1')
-    expect(updateItemsInMock).toHaveBeenCalledWith('id', ['item-1', 'item-2'])
-    expect(insertHistoryMock).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        expect.objectContaining({
-          demand_product_id: 'item-1',
-          status: 'completed',
-          commitment_number: '2026NE00313',
-        }),
-        expect.objectContaining({
-          demand_product_id: 'item-2',
-          status: 'completed',
-          commitment_number: '2026NE00313',
-        }),
-      ]),
-    )
     expect(logActionMock).toHaveBeenCalledWith(
       'COMPLETE_COMMITMENT_BANK_ORDER',
       expect.stringContaining('2026OBC2148'),
@@ -1105,23 +1048,12 @@ describe('useCommitments Composable', () => {
         bank_order_number: null,
         bank_order_issued_at: null,
         bank_order_paid_at: null,
-        status: 'delivered',
       }),
     )
-    expect(updateItems).toHaveBeenCalledWith(
-      expect.objectContaining({
-        execution_status: 'delivered',
-      }),
-    )
-    expect(updateItemsIn).toHaveBeenCalledWith('id', ['item-1'])
-    expect(insertHistory).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        expect.objectContaining({
-          demand_product_id: 'item-1',
-          status: 'delivered',
-        }),
-      ]),
-    )
+    const updatePayload = updateCommitment.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(updatePayload).not.toHaveProperty('status')
+    expect(updateItems).not.toHaveBeenCalled()
+    expect(insertHistory).not.toHaveBeenCalled()
     expect(logActionMock).toHaveBeenCalledWith(
       'REMOVE_COMMITMENT_BANK_ORDER',
       expect.stringContaining('2026OB00001 removida'),
@@ -1334,13 +1266,11 @@ describe('useCommitments Composable', () => {
     expect(deleteEqMock).toHaveBeenCalledWith('id', 'nl-ir')
   })
 
-  it('completes commitment and items when saveDisbursementProgram receives paidAt and bankOrderNumber', async () => {
+  it('saves PD and OB without automatically setting status to completed when saveDisbursementProgram receives paidAt and bankOrderNumber', async () => {
     const updateCommitmentEqMock = vi.fn().mockResolvedValue({ error: null })
     const updateCommitmentSpy = vi.fn().mockReturnValue({
       eq: updateCommitmentEqMock,
     })
-    const updateItemsInMock = vi.fn().mockResolvedValue({ error: null })
-    const insertHistoryMock = vi.fn().mockResolvedValue({ error: null })
 
     fromMock.mockImplementation((table: string) => {
       if (table === 'demand_commitments') {
@@ -1350,7 +1280,7 @@ describe('useCommitments Composable', () => {
               single: vi.fn().mockResolvedValue({
                 data: {
                   id: 'comm-1',
-                  status: 'delivered',
+                  status: 'commitment_published',
                   bank_order_number: null,
                   demand_commitment_liquidations: [
                     { id: 'nl-1', is_cancellation: false, is_ir_retention: false },
@@ -1362,29 +1292,6 @@ describe('useCommitments Composable', () => {
             }),
           }),
           update: updateCommitmentSpy,
-        }
-      }
-      if (table === 'demand_products') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockResolvedValue({
-              data: [
-                {
-                  id: 'item-1',
-                  demand_product_bids: [{ id: 'b1', amount: 10, status: 'classified' }],
-                },
-              ],
-              error: null,
-            }),
-          }),
-          update: vi.fn().mockReturnValue({
-            in: updateItemsInMock,
-          }),
-        }
-      }
-      if (table === 'demand_item_status_history') {
-        return {
-          insert: insertHistoryMock,
         }
       }
       return {}
@@ -1410,10 +1317,10 @@ describe('useCommitments Composable', () => {
         bank_order_number: '2026OB00777',
         bank_order_issued_at: '2026-04-24',
         bank_order_paid_at: '2026-04-24',
-        status: 'completed',
       }),
     )
-    expect(updateItemsInMock).toHaveBeenCalledWith('id', ['item-1'])
+    const updatePayload = updateCommitmentSpy.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(updatePayload).not.toHaveProperty('status')
   })
 
   describe('addMultipleLiquidationNotes', () => {

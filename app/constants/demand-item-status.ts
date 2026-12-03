@@ -10,6 +10,7 @@ export const DEMAND_ITEM_EXECUTION_FLOW: DemandItemExecutionStatus[] = [
   'commitment_confirmed',
   'shipped',
   'delivered',
+  'commitment_published',
   'completed',
 ]
 
@@ -20,6 +21,7 @@ export const DEMAND_ITEM_EXECUTION_STATUS_LABELS: Record<DemandItemExecutionStat
   commitment_confirmed: 'Empenho Confirmado',
   shipped: 'Enviado',
   delivered: 'Entregue',
+  commitment_published: 'Empenho Publicado',
   completed: 'Concluído',
   error: 'Erro',
   cancelled: 'Empenho Cancelado',
@@ -32,6 +34,7 @@ export const DEMAND_ITEM_EXECUTION_STATUS_COLORS: Record<DemandItemExecutionStat
   commitment_confirmed: 'teal',
   shipped: 'blue',
   delivered: 'cyan',
+  commitment_published: 'deep-purple',
   completed: 'success',
   error: 'error',
   cancelled: 'error',
@@ -44,6 +47,7 @@ export const DEMAND_ITEM_EXECUTION_STATUS_ICONS: Record<DemandItemExecutionStatu
   commitment_confirmed: 'recordsList',
   shipped: 'delivery',
   delivered: 'packageSolid',
+  commitment_published: 'document',
   completed: 'success',
   error: 'alert',
   cancelled: 'closeCircle',

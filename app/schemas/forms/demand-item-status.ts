@@ -8,6 +8,7 @@ export const demandItemExecutionStatuses = [
   'commitment_confirmed',
   'shipped',
   'delivered',
+  'commitment_published',
   'completed',
   'error',
 ] as const

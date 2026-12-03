@@ -40,7 +40,7 @@
 
   const statusOptions = computed(() =>
     ALL_DEMAND_ITEM_EXECUTION_STATUSES.filter(
-      (s) => s !== 'completed' && (!props.item?.commitment_number || s !== 'cancelled'),
+      (s) => !props.item?.commitment_number || s !== 'cancelled',
     ).map((status) => ({
       title: DEMAND_ITEM_EXECUTION_STATUS_LABELS[status],
       value: status,
@@ -73,7 +73,7 @@
         loadedCommitmentIssueDate.value = null
         resetForm({
           values: {
-            status: current === 'completed' ? 'delivered' : current,
+            status: current === 'cancelled' ? 'homologated' : current,
             commitment_number: props.item.commitment_number || '',
             commitment_issue_date: today,
             observation: '',

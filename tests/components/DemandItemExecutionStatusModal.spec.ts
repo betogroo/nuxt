@@ -231,4 +231,42 @@ describe('DemandItemExecutionStatusModal', () => {
       }),
     )
   })
+
+  it('includes commitment_published and completed in statusOptions', () => {
+    const wrapper = mount(DemandItemExecutionStatusModal, {
+      props: {
+        modelValue: true,
+        item: {
+          id: 'dp-1',
+          demand_id: 'dem-1',
+          product_id: 'p-1',
+          product_name_snapshot: 'Papel A4',
+          quantity: 50,
+          execution_status: 'delivered' as const,
+          sort_order: 1,
+          unit_id: 'u-1',
+          created_at: '2026-10-20T10:00:00Z',
+          updated_at: '2026-10-20T10:00:00Z',
+        } as unknown as DemandProductRow,
+      },
+      global: {
+        stubs: {
+          UiModal: {
+            template: '<div class="ui-modal-stub"><slot /><slot name="actions" /></div>',
+          },
+          UiAlert: true,
+          UiSelect: true,
+          UiTextarea: true,
+          UiButton: true,
+        },
+      },
+    })
+
+    const vm = wrapper.vm as unknown as {
+      statusOptions: Array<{ title: string; value: string }>
+    }
+    const values = vm.statusOptions.map((o) => o.value)
+    expect(values).toContain('commitment_published')
+    expect(values).toContain('completed')
+  })
 })

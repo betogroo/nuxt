@@ -456,7 +456,7 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
     expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('excluído com sucesso!'))
   })
 
-  it('allows removing OB with confirmation dialog and warning that status reverts to Entregue', async () => {
+  it('allows removing OB with confirmation dialog without reverting status', async () => {
     mockDetailData.value.commitment.bank_order_number = '2026OB00050'
     mockDetailData.value.commitment.bank_order_issued_at = '2026-04-15'
     mockDetailData.value.commitment.status = 'completed'
@@ -476,18 +476,14 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
     await deleteObBtn!.trigger('click')
 
     expect(mockToast.confirm).toHaveBeenCalledWith(
-      expect.stringContaining(
-        'Deseja realmente excluir a Ordem Bancária 2026OB00050? A Nota de Empenho e seus itens retornarão ao status "Entregue".',
-      ),
+      expect.stringContaining('Deseja realmente excluir a Ordem Bancária 2026OB00050?'),
     )
     expect(mockRemoveBankOrder).toHaveBeenCalledWith({
       commitmentId: 'comm-1',
       commitmentNumber: '2026NE00313',
     })
     expect(mockToast.success).toHaveBeenCalledWith(
-      expect.stringContaining(
-        'Ordem Bancária 2026OB00050 excluída. Status retornado para Entregue!',
-      ),
+      expect.stringContaining('Ordem Bancária 2026OB00050 excluída!'),
     )
   })
 
@@ -691,7 +687,7 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
     )
   })
 
-  it('shows info toast and does not open modal when clicking completed step chip', async () => {
+  it('renders 8 renumbered logistics steps including 7. Empenho Publicado and 8. Concluído and opens modal when clicking completed', async () => {
     const wrapper = mount(CommitmentDetailPage, {
       global: {
         stubs,
@@ -701,15 +697,15 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
     const vm = wrapper.vm as any
 
     const chips = wrapper.findAll('.ui-chip')
-    const completedChip = chips.find((c) => c.text().includes('Concluído'))
+    const publishedChip = chips.find((c) => c.text().includes('7. Empenho Publicado'))
+    const completedChip = chips.find((c) => c.text().includes('8. Concluído'))
+    expect(publishedChip).toBeDefined()
     expect(completedChip).toBeDefined()
 
     await completedChip!.trigger('click')
 
-    expect(vm.statusModal.isOpen.value).toBe(false)
-    expect(mockToast.info).toHaveBeenCalledWith(
-      'A etapa "Concluído" é aplicada automaticamente ao registrar a Ordem Bancária (OB).',
-    )
+    expect(vm.statusModal.isOpen.value).toBe(true)
+    expect(vm.selectedNewStatus).toBe('completed')
   })
 
   it('blocks clicking steps when commitment is cancelled', async () => {

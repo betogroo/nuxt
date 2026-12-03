@@ -81,62 +81,6 @@ export const useCommitments = () => {
   const user = useSupabaseUser()
   const { logAction } = useLogger()
 
-  const completeCommitmentItems = async (params: {
-    normalizedNE: string
-    normalizedOB: string
-    pdNumber: string
-    observation: string | null
-    now: string
-  }): Promise<number> => {
-    const { data: linkedItems, error: fetchItemsErr } = await supabase
-      .from('demand_products')
-      .select(
-        'id, execution_status, quantity, demand_product_bids(id, supplier_id, amount, status, created_at)',
-      )
-      .eq('commitment_number', params.normalizedNE)
-
-    if (fetchItemsErr) throw fetchItemsErr
-
-    const validItemIds = ((linkedItems || []) as unknown as DemandProductRow[])
-      .filter((i) => getItemDisputeResult(i).outcome === 'winner')
-      .map((i) => i.id)
-
-    if (validItemIds.length > 0) {
-      const { error: updateItemsErr } = await supabase
-        .from('demand_products')
-        .update({
-          execution_status: 'completed',
-          execution_error_details: null,
-          execution_status_updated_at: params.now,
-        })
-        .in('id', validItemIds)
-
-      if (updateItemsErr) throw updateItemsErr
-
-      const historyObservation = `Encerrado via Ordem Bancária ${params.normalizedOB} (PD: ${params.pdNumber})${params.observation ? ` — ${params.observation}` : ''}`
-
-      const historyPayload: Database['public']['Tables']['demand_item_status_history']['Insert'][] =
-        validItemIds.map((itemId) => ({
-          demand_product_id: itemId,
-          status: 'completed',
-          commitment_number: params.normalizedNE,
-          observation: historyObservation,
-          error_details: null,
-          created_by: user.value?.id || null,
-        }))
-
-      const { error: historyErr } = await supabase
-        .from('demand_item_status_history')
-        .insert(historyPayload)
-
-      if (historyErr) {
-        console.error('Erro ao registrar histórico de conclusão por OB:', historyErr)
-      }
-    }
-
-    return validItemIds.length
-  }
-
   const fetchCommitments = async (): Promise<CommitmentListItem[]> => {
     const [{ data: commitmentsData, error: commitmentsErr }, { data: itemsData, error: itemsErr }] =
       await Promise.all([
@@ -374,12 +318,6 @@ export const useCommitments = () => {
     errorDetails?: string | null
   }) => {
     const normalized = normalizeSiafemNumber(params.commitmentNumber)
-    if (params.status === 'completed') {
-      throw new Error(
-        'O encerramento do item ("Concluído") ocorre automaticamente mediante o cadastro da Ordem Bancária (OB).',
-      )
-    }
-
     if (params.status === 'cancelled') {
       throw new Error(
         'Para cancelar a Nota de Empenho, utilize o procedimento específico de cancelamento.',
@@ -954,9 +892,9 @@ export const useCommitments = () => {
       )
     }
 
-    if (commitment.status !== 'delivered' && commitment.status !== 'completed') {
+    if (!['delivered', 'commitment_published', 'completed'].includes(commitment.status)) {
       throw new Error(
-        'O Programa de Desembolso só pode ser registrado após a entrega da mercadoria (status "Entregue").',
+        'O Programa de Desembolso só pode ser registrado após a entrega da mercadoria (status "Entregue" ou "Empenho Publicado").',
       )
     }
 
@@ -983,8 +921,6 @@ export const useCommitments = () => {
           bank_order_issued_at: cleanPaidAt,
           bank_order_paid_at: cleanPaidAt,
           bank_order_observation: cleanObservation,
-          status: 'completed',
-          error_details: null,
           updated_at: now,
         })
         .eq('id', params.commitmentId)
@@ -998,17 +934,9 @@ export const useCommitments = () => {
         throw updateErr
       }
 
-      const completedCount = await completeCommitmentItems({
-        normalizedNE,
-        normalizedOB,
-        pdNumber: normalizedPD,
-        observation: cleanObservation,
-        now,
-      })
-
       await logAction(
         'COMPLETE_COMMITMENT_BANK_ORDER',
-        `Pagamento do PD ${normalizedPD} (em ${cleanPaidAt}) e Ordem Bancária ${normalizedOB} registrados na Nota de Empenho ${normalizedNE}, encerrando ${completedCount} item(ns) como Concluído`,
+        `Pagamento do PD ${normalizedPD} (em ${cleanPaidAt}) e Ordem Bancária ${normalizedOB} registrados na Nota de Empenho ${normalizedNE}`,
         user.value?.id,
       )
       return
@@ -1164,8 +1092,6 @@ export const useCommitments = () => {
         bank_order_issued_at: params.issuedAt,
         bank_order_paid_at: cleanPaidAt,
         bank_order_observation: cleanObservation,
-        status: 'completed',
-        error_details: null,
         updated_at: now,
       })
       .eq('id', params.commitmentId)
@@ -1179,17 +1105,9 @@ export const useCommitments = () => {
       throw updateCommitmentErr
     }
 
-    const completedCount = await completeCommitmentItems({
-      normalizedNE,
-      normalizedOB,
-      pdNumber: commitment.disbursement_program_number,
-      observation: cleanObservation,
-      now,
-    })
-
     await logAction(
       'COMPLETE_COMMITMENT_BANK_ORDER',
-      `Ordem Bancária ${normalizedOB} registrada na Nota de Empenho ${normalizedNE}, encerrando ${completedCount} item(ns) como Concluído`,
+      `Ordem Bancária ${normalizedOB} registrada na Nota de Empenho ${normalizedNE}`,
       user.value?.id,
     )
   }
@@ -1222,59 +1140,15 @@ export const useCommitments = () => {
         bank_order_issued_at: null,
         bank_order_paid_at: null,
         bank_order_observation: null,
-        status: 'delivered',
         updated_at: now,
       })
       .eq('id', params.commitmentId)
 
     if (updateCommitmentErr) throw updateCommitmentErr
 
-    const { data: linkedItems, error: fetchItemsErr } = await supabase
-      .from('demand_products')
-      .select(
-        'id, execution_status, quantity, demand_product_bids(id, supplier_id, amount, status, created_at)',
-      )
-      .eq('commitment_number', normalizedNE)
-
-    if (fetchItemsErr) throw fetchItemsErr
-
-    const validItemIds = ((linkedItems || []) as unknown as DemandProductRow[])
-      .filter((i) => getItemDisputeResult(i).outcome === 'winner')
-      .map((i) => i.id)
-
-    if (validItemIds.length > 0) {
-      const { error: updateItemsErr } = await supabase
-        .from('demand_products')
-        .update({
-          execution_status: 'delivered',
-          execution_status_updated_at: now,
-        })
-        .in('id', validItemIds)
-
-      if (updateItemsErr) throw updateItemsErr
-
-      const historyPayload: Database['public']['Tables']['demand_item_status_history']['Insert'][] =
-        validItemIds.map((itemId) => ({
-          demand_product_id: itemId,
-          status: 'delivered',
-          commitment_number: normalizedNE,
-          observation: `Ordem Bancária ${obNumber} excluída. Status retornado para Entregue.`,
-          error_details: null,
-          created_by: user.value?.id || null,
-        }))
-
-      const { error: historyErr } = await supabase
-        .from('demand_item_status_history')
-        .insert(historyPayload)
-
-      if (historyErr) {
-        console.error('Erro ao registrar histórico de reversão de OB:', historyErr)
-      }
-    }
-
     await logAction(
       'REMOVE_COMMITMENT_BANK_ORDER',
-      `Ordem Bancária ${obNumber} removida da Nota de Empenho ${normalizedNE}. Status retornado para Entregue.`,
+      `Ordem Bancária ${obNumber} removida da Nota de Empenho ${normalizedNE}.`,
       user.value?.id,
     )
   }
