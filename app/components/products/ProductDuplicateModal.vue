@@ -46,8 +46,7 @@
   const { fetchAllActiveProductClasses } = useProductClasses()
 
   const isLoading = ref(false)
-  const isSaving = ref(false)
-  const errorMessage = ref('')
+  const { isSaving, error: errorMessage, run: runSave } = useSaveState()
   const sourceProductName = ref('')
 
   // Form Fields
@@ -200,51 +199,49 @@
       }
     }
 
-    isSaving.value = true
-    errorMessage.value = ''
+    await runSave(
+      async () => {
+        const selectedUnitIds = units.value.filter((u) => u.selected).map((u) => u.id)
 
-    try {
-      const selectedUnitIds = units.value.filter((u) => u.selected).map((u) => u.id)
+        const charsToSave = characteristics.value
+          .map((c) => ({
+            key: typeof c.key === 'string' ? c.key.trim() : '',
+            value: typeof c.value === 'string' ? c.value.trim() : '',
+          }))
+          .filter((c) => c.key && c.value)
 
-      const charsToSave = characteristics.value
-        .map((c) => ({
-          key: typeof c.key === 'string' ? c.key.trim() : '',
-          value: typeof c.value === 'string' ? c.value.trim() : '',
-        }))
-        .filter((c) => c.key && c.value)
+        const realProductsToSave = realProducts.value
+          .filter((rp) => rp.selected)
+          .map((rp) => ({
+            brand: rp.brand,
+            brand_id: rp.brand_id,
+            name: rp.name,
+            link: rp.link,
+          }))
 
-      const realProductsToSave = realProducts.value
-        .filter((rp) => rp.selected)
-        .map((rp) => ({
-          brand: rp.brand,
-          brand_id: rp.brand_id,
-          name: rp.name,
-          link: rp.link,
-        }))
+        const newProduct = await duplicateProduct({
+          sourceProductId: props.productId || '',
+          name: trimmedName,
+          expense_nature_id: trimmedNature,
+          product_class_id: productClassId.value,
+          cat_mat: parsedCatMat,
+          cat_bec: parsedCatBec,
+          is_active: isActive.value,
+          unitIds: selectedUnitIds,
+          characteristics: charsToSave,
+          realProducts: realProductsToSave,
+          keywords: keywords.value,
+        })
 
-      const newProduct = await duplicateProduct({
-        sourceProductId: props.productId || '',
-        name: trimmedName,
-        expense_nature_id: trimmedNature,
-        product_class_id: productClassId.value,
-        cat_mat: parsedCatMat,
-        cat_bec: parsedCatBec,
-        is_active: isActive.value,
-        unitIds: selectedUnitIds,
-        characteristics: charsToSave,
-        realProducts: realProductsToSave,
-        keywords: keywords.value,
-      })
-
-      toast.success(`Produto "${newProduct.name}" duplicado com sucesso!`)
-      isOpen.value = false
-      emit('saved', newProduct.id)
-      await router.push(APP_ROUTES.products.detail(newProduct.id))
-    } catch (err: unknown) {
-      errorMessage.value = err instanceof Error ? err.message : String(err)
-    } finally {
-      isSaving.value = false
-    }
+        toast.success(`Produto "${newProduct.name}" duplicado com sucesso!`)
+        isOpen.value = false
+        emit('saved', newProduct.id)
+        await router.push(APP_ROUTES.products.detail(newProduct.id))
+      },
+      {
+        formatError: (err) => (err instanceof Error ? err.message : String(err)),
+      },
+    )
   }
 
   const closeModal = () => {

@@ -21,8 +21,7 @@
   const toast = useToast()
   const { createSupplier, updateSupplier, fetchSuppliersByCnpjRoot } = useSuppliers()
 
-  const isSaving = ref(false)
-  const saveError = ref('')
+  const { isSaving, error: saveError, run: runSave } = useSaveState()
   const sameRootSuppliers = ref<SupplierRow[]>([])
   const isCheckingSameRoot = ref(false)
 
@@ -166,62 +165,58 @@
   }
 
   const saveSupplier = handleSubmit(async (values: SupplierFormInput) => {
-    isSaving.value = true
-    saveError.value = ''
-
-    try {
-      let verifiedAt = values.simples_optant_verified_at
-      if (isEditing.value && props.supplier) {
-        if (props.supplier.is_simples_optant !== values.is_simples_optant) {
+    await runSave(
+      async () => {
+        let verifiedAt = values.simples_optant_verified_at
+        if (isEditing.value && props.supplier) {
+          if (props.supplier.is_simples_optant !== values.is_simples_optant) {
+            verifiedAt = new Date().toISOString()
+          }
+        } else if (values.is_simples_optant) {
           verifiedAt = new Date().toISOString()
         }
-      } else if (values.is_simples_optant) {
-        verifiedAt = new Date().toISOString()
-      }
 
-      const resolvedFormerNames = buildUniqueFormerNames(
-        values.company_name,
-        values.former_company_names,
-        isEditing.value &&
-          props.supplier?.company_name &&
-          hasSupplierNameChanged(props.supplier.company_name, values.company_name)
-          ? props.supplier.company_name
-          : null,
-      )
+        const resolvedFormerNames = buildUniqueFormerNames(
+          values.company_name,
+          values.former_company_names,
+          isEditing.value &&
+            props.supplier?.company_name &&
+            hasSupplierNameChanged(props.supplier.company_name, values.company_name)
+            ? props.supplier.company_name
+            : null,
+        )
 
-      const payload = {
-        cnpj: values.cnpj,
-        company_name: values.company_name,
-        former_company_names: resolvedFormerNames,
-        responsible_name: values.responsible_name || null,
-        email: values.email?.trim() || null,
-        cell_phone: values.cell_phone || null,
-        landline: values.landline || null,
-        address: values.address || null,
-        has_bb_account: values.has_bb_account || null,
-        is_simples_optant: values.is_simples_optant,
-        simples_optant_verified_at: verifiedAt,
-        is_active: values.is_active,
-      }
+        const payload = {
+          cnpj: values.cnpj,
+          company_name: values.company_name,
+          former_company_names: resolvedFormerNames,
+          responsible_name: values.responsible_name || null,
+          email: values.email?.trim() || null,
+          cell_phone: values.cell_phone || null,
+          landline: values.landline || null,
+          address: values.address || null,
+          has_bb_account: values.has_bb_account || null,
+          is_simples_optant: values.is_simples_optant,
+          simples_optant_verified_at: verifiedAt,
+          is_active: values.is_active,
+        }
 
-      if (isEditing.value && values.id) {
-        await updateSupplier(values.id, payload)
-        toast.success('Fornecedor atualizado com sucesso!')
-      } else {
-        await createSupplier(payload)
-        toast.success('Fornecedor cadastrado com sucesso!')
-      }
+        if (isEditing.value && values.id) {
+          await updateSupplier(values.id, payload)
+          toast.success('Fornecedor atualizado com sucesso!')
+        } else {
+          await createSupplier(payload)
+          toast.success('Fornecedor cadastrado com sucesso!')
+        }
 
-      emit('saved', values.id || undefined)
-      closeModal()
-    } catch (err: unknown) {
-      console.error(err)
-      saveError.value =
-        (err as Error)?.message ||
-        'Erro ao salvar fornecedor. Verifique os dados e tente novamente.'
-    } finally {
-      isSaving.value = false
-    }
+        emit('saved', values.id || undefined)
+        closeModal()
+      },
+      {
+        fallbackMessage: 'Erro ao salvar fornecedor. Verifique os dados e tente novamente.',
+        onError: (err) => console.error(err),
+      },
+    )
   })
 </script>
 

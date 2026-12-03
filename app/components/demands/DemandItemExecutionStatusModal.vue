@@ -29,8 +29,7 @@
   const toast = useToast()
   const { updateDemandItemExecutionStatus } = useDemandProducts()
   const { fetchCommitmentIssueDates } = useCommitments()
-  const isSaving = ref(false)
-  const serverError = ref('')
+  const { isSaving, error: serverError, run: runSave } = useSaveState()
   const loadedCommitmentIssueDate = ref<string | null>(null)
 
   const winningBid = computed(() => {
@@ -105,43 +104,40 @@
 
   const onSubmit = handleSubmit(async (values: DemandItemStatusChangeFormValues) => {
     if (!props.item) return
-    isSaving.value = true
-    serverError.value = ''
+    await runSave(
+      async () => {
+        const effectiveIssueDate =
+          values.status === 'commitment_issued'
+            ? values.commitment_issue_date?.trim() || getTodayDateString()
+            : null
 
-    try {
-      const effectiveIssueDate =
-        values.status === 'commitment_issued'
-          ? values.commitment_issue_date?.trim() || getTodayDateString()
-          : null
+        const shouldUpdateExistingDate = Boolean(
+          values.status === 'commitment_issued' &&
+          loadedCommitmentIssueDate.value &&
+          effectiveIssueDate &&
+          effectiveIssueDate !== loadedCommitmentIssueDate.value,
+        )
 
-      const shouldUpdateExistingDate = Boolean(
-        values.status === 'commitment_issued' &&
-        loadedCommitmentIssueDate.value &&
-        effectiveIssueDate &&
-        effectiveIssueDate !== loadedCommitmentIssueDate.value,
-      )
+        await updateDemandItemExecutionStatus({
+          itemId: props.item.id,
+          status: values.status,
+          commitmentNumber: values.commitment_number || null,
+          commitmentIssueDate: effectiveIssueDate,
+          updateCommitmentIssueDate: shouldUpdateExistingDate,
+          observation: values.observation || null,
+          errorDetails: values.status === 'error' ? values.error_details || null : null,
+          supplierId: winningBid.value?.supplier_id || null,
+        })
 
-      await updateDemandItemExecutionStatus({
-        itemId: props.item.id,
-        status: values.status,
-        commitmentNumber: values.commitment_number || null,
-        commitmentIssueDate: effectiveIssueDate,
-        updateCommitmentIssueDate: shouldUpdateExistingDate,
-        observation: values.observation || null,
-        errorDetails: values.status === 'error' ? values.error_details || null : null,
-        supplierId: winningBid.value?.supplier_id || null,
-      })
-
-      toast.success('Status de execução do item atualizado com sucesso!')
-      emit('saved', { itemId: props.item.id, status: values.status })
-      closeModal()
-    } catch (err: unknown) {
-      serverError.value =
-        err instanceof Error ? err.message : 'Erro ao atualizar status de execução.'
-      toast.error(serverError.value)
-    } finally {
-      isSaving.value = false
-    }
+        toast.success('Status de execução do item atualizado com sucesso!')
+        emit('saved', { itemId: props.item.id, status: values.status })
+        closeModal()
+      },
+      {
+        fallbackMessage: 'Erro ao atualizar status de execução.',
+        onError: (_err, message) => toast.error(message),
+      },
+    )
   })
 </script>
 

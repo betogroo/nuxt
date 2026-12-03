@@ -50,8 +50,7 @@
   const { batchUpdateCommitmentsByNature } = useDemandProducts()
   const { fetchCommitmentIssueDates } = useCommitments()
 
-  const isSaving = ref(false)
-  const serverError = ref('')
+  const { isSaving, error: serverError, run: runSave } = useSaveState()
   const commitmentInputs = ref<Record<string, string>>({})
   const commitmentIssueDateInputs = ref<Record<string, string>>({})
 
@@ -198,38 +197,36 @@
     if (!props.supplier) return
     if (!validateInputs()) return
 
-    isSaving.value = true
-    serverError.value = ''
+    await runSave(
+      async () => {
+        const updates = natureGroups.value.map((g) => {
+          const commitmentNumber =
+            normalizeSiafemNumber(commitmentInputs.value[g.natureId] || '') || null
+          const issueDate = commitmentNumber
+            ? (commitmentIssueDateInputs.value[g.natureId] || '').trim() || getTodayDateString()
+            : null
+          return {
+            expenseNatureId: g.natureId,
+            commitmentNumber,
+            issueDate,
+          }
+        })
 
-    try {
-      const updates = natureGroups.value.map((g) => {
-        const commitmentNumber =
-          normalizeSiafemNumber(commitmentInputs.value[g.natureId] || '') || null
-        const issueDate = commitmentNumber
-          ? (commitmentIssueDateInputs.value[g.natureId] || '').trim() || getTodayDateString()
-          : null
-        return {
-          expenseNatureId: g.natureId,
-          commitmentNumber,
-          issueDate,
-        }
-      })
+        await batchUpdateCommitmentsByNature({
+          demandId: props.demandId,
+          supplierId: props.supplier.id,
+          updates,
+        })
 
-      await batchUpdateCommitmentsByNature({
-        demandId: props.demandId,
-        supplierId: props.supplier.id,
-        updates,
-      })
-
-      toast.success('Notas de empenho atualizadas com sucesso!')
-      emit('saved')
-      closeModal()
-    } catch (err: unknown) {
-      serverError.value = err instanceof Error ? err.message : 'Erro ao atualizar notas de empenho.'
-      toast.error(serverError.value)
-    } finally {
-      isSaving.value = false
-    }
+        toast.success('Notas de empenho atualizadas com sucesso!')
+        emit('saved')
+        closeModal()
+      },
+      {
+        fallbackMessage: 'Erro ao atualizar notas de empenho.',
+        onError: (_err, message) => toast.error(message),
+      },
+    )
   }
 </script>
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { ref, watch } from 'vue'
+  import { watch } from 'vue'
   import { useZodForm } from '~/composables/useZodForm'
   import {
     cancelCommitmentFormSchema,
@@ -23,8 +23,7 @@
   const toast = useToast()
   const { cancelCommitment } = useCommitments()
 
-  const isSaving = ref(false)
-  const serverError = ref('')
+  const { isSaving, error: serverError, run: runSave } = useSaveState()
 
   const { errors, defineField, resetForm, handleSubmit } = useZodForm(cancelCommitmentFormSchema, {
     reason: '',
@@ -66,31 +65,28 @@
 
   const onSubmit = handleSubmit(async (values: CancelCommitmentFormValues) => {
     if (!props.commitment) return
-    isSaving.value = true
-    serverError.value = ''
+    await runSave(
+      async () => {
+        await cancelCommitment({
+          commitmentId: props.commitment.id,
+          commitmentNumber: props.commitment.commitment_number,
+          reason: values.reason,
+          cancellationCommitmentNumber: values.cancellation_commitment_number,
+          cancellationIssueDate: values.cancellation_issue_date,
+          cancellationObservation: values.cancellation_observation || null,
+        })
 
-    try {
-      await cancelCommitment({
-        commitmentId: props.commitment.id,
-        commitmentNumber: props.commitment.commitment_number,
-        reason: values.reason,
-        cancellationCommitmentNumber: values.cancellation_commitment_number,
-        cancellationIssueDate: values.cancellation_issue_date,
-        cancellationObservation: values.cancellation_observation || null,
-      })
-
-      toast.success(
-        `Nota de Empenho ${props.commitment.commitment_number} cancelada pela NE ${values.cancellation_commitment_number}!`,
-      )
-      emit('cancelled')
-      closeModal()
-    } catch (err: unknown) {
-      serverError.value =
-        err instanceof Error ? err.message : 'Erro ao processar cancelamento do empenho.'
-      toast.error(serverError.value)
-    } finally {
-      isSaving.value = false
-    }
+        toast.success(
+          `Nota de Empenho ${props.commitment.commitment_number} cancelada pela NE ${values.cancellation_commitment_number}!`,
+        )
+        emit('cancelled')
+        closeModal()
+      },
+      {
+        fallbackMessage: 'Erro ao processar cancelamento do empenho.',
+        onError: (_err, message) => toast.error(message),
+      },
+    )
   })
 
   defineExpose({

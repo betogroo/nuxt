@@ -53,8 +53,7 @@
   // State
   const rawText = ref('')
   const isProcessing = ref(false)
-  const isSaving = ref(false)
-  const saveError = ref('')
+  const { isSaving, error: saveError, run: runSave } = useSaveState()
   const hasParsed = ref(false)
 
   const parsedItems = ref<PreviewBatchBidItem[]>([])
@@ -222,119 +221,118 @@
       return
     }
 
-    isSaving.value = true
-    saveError.value = ''
+    await runSave(
+      async () => {
+        // 1. Cadastrar novos fornecedores em lote caso necessário
+        const newSuppliersMap = new Map<string, string>()
+        const uniqueNewSuppliers = new Map<string, string>()
 
-    try {
-      // 1. Cadastrar novos fornecedores em lote caso necessário
-      const newSuppliersMap = new Map<string, string>()
-      const uniqueNewSuppliers = new Map<string, string>()
-
-      for (const item of readyItems.value) {
-        if (item.isNewSupplier && !uniqueNewSuppliers.has(item.cleanCnpj)) {
-          uniqueNewSuppliers.set(
-            item.cleanCnpj,
-            item.supplierName.trim() || `Fornecedor ${item.formattedCnpj}`,
-          )
-        }
-      }
-
-      if (uniqueNewSuppliers.size > 0) {
-        const suppliersToCreate = Array.from(uniqueNewSuppliers.entries()).map(([cnpj, name]) => ({
-          cnpj,
-          company_name: name,
-        }))
-
-        const createdSuppliers = await createSuppliersBatch(suppliersToCreate)
-        for (const created of createdSuppliers) {
-          const clean = (created.cnpj || '').replace(/\D/g, '')
-          newSuppliersMap.set(clean, created.id)
-        }
-      }
-
-      // 1b. Tratar fornecedores já cadastrados que vieram com Razão Social diferente na ata
-      const globalNameUpdates: Array<{
-        id: string
-        company_name: string
-        previous_company_name?: string | null
-        former_company_names?: string[] | null
-      }> = []
-      const historicalFormerNamesToArchive: Array<{
-        id: string
-        current_company_name: string
-        former_name_to_add: string
-        existing_former_names?: string[] | null
-      }> = []
-
-      for (const item of readyItems.value) {
-        if (
-          !item.isNewSupplier &&
-          item.supplierId &&
-          item.existingSupplierName &&
-          hasSupplierNameChanged(item.existingSupplierName, item.supplierName)
-        ) {
-          if (item.shouldUpdateGlobalSupplierName) {
-            globalNameUpdates.push({
-              id: item.supplierId,
-              company_name: item.supplierName.trim(),
-              previous_company_name: item.existingSupplierName,
-              former_company_names: item.existingFormerNames || [],
-            })
-          } else {
-            historicalFormerNamesToArchive.push({
-              id: item.supplierId,
-              current_company_name: item.existingSupplierName,
-              former_name_to_add: item.supplierName.trim(),
-              existing_former_names: item.existingFormerNames || [],
-            })
+        for (const item of readyItems.value) {
+          if (item.isNewSupplier && !uniqueNewSuppliers.has(item.cleanCnpj)) {
+            uniqueNewSuppliers.set(
+              item.cleanCnpj,
+              item.supplierName.trim() || `Fornecedor ${item.formattedCnpj}`,
+            )
           }
         }
-      }
 
-      if (globalNameUpdates.length > 0) {
-        await updateSuppliersCompanyNameBatch(globalNameUpdates)
-      }
-      if (historicalFormerNamesToArchive.length > 0) {
-        await archiveSupplierFormerNamesBatch(historicalFormerNamesToArchive)
-      }
-
-      // 2. Montar lista de lances com os respectivos IDs de fornecedor e snapshot da Razão Social da ata
-      const bidsToInsert = readyItems.value.map((item) => {
-        let finalSupplierId = item.supplierId
-        if (item.isNewSupplier && !finalSupplierId) {
-          finalSupplierId = newSuppliersMap.get(item.cleanCnpj) || null
-        }
-        if (!finalSupplierId) {
-          throw new Error(
-            `Não foi possível associar o fornecedor para o CNPJ ${item.formattedCnpj}`,
+        if (uniqueNewSuppliers.size > 0) {
+          const suppliersToCreate = Array.from(uniqueNewSuppliers.entries()).map(
+            ([cnpj, name]) => ({
+              cnpj,
+              company_name: name,
+            }),
           )
-        }
-        return {
-          supplier_id: finalSupplierId,
-          supplier_name_snapshot: item.supplierName?.trim() || item.existingSupplierName || null,
-          amount: item.amount!,
-          status: item.isHistoricalDisqualified ? ('disqualified' as const) : undefined,
-          disqualification_reason: item.isHistoricalDisqualified
-            ? 'Desclassificada na ata de origem (Compras.gov)'
-            : undefined,
-        }
-      })
 
-      // 3. Salvar lances em lote
-      const insertedCount = await addBidsBatch(props.demandProductId, bidsToInsert, {
-        referencePrice: props.referencePrice,
-      })
+          const createdSuppliers = await createSuppliersBatch(suppliersToCreate)
+          for (const created of createdSuppliers) {
+            const clean = (created.cnpj || '').replace(/\D/g, '')
+            newSuppliersMap.set(clean, created.id)
+          }
+        }
 
-      toast.success(`${insertedCount} lance(s) registrado(s) com sucesso!`)
-      emit('saved', insertedCount)
-      isOpen.value = false
-    } catch (err: unknown) {
-      console.error('Erro ao salvar lances em lote:', err)
-      saveError.value =
-        err instanceof Error ? err.message : 'Erro inesperado ao salvar os lances em lote.'
-    } finally {
-      isSaving.value = false
-    }
+        // 1b. Tratar fornecedores já cadastrados que vieram com Razão Social diferente na ata
+        const globalNameUpdates: Array<{
+          id: string
+          company_name: string
+          previous_company_name?: string | null
+          former_company_names?: string[] | null
+        }> = []
+        const historicalFormerNamesToArchive: Array<{
+          id: string
+          current_company_name: string
+          former_name_to_add: string
+          existing_former_names?: string[] | null
+        }> = []
+
+        for (const item of readyItems.value) {
+          if (
+            !item.isNewSupplier &&
+            item.supplierId &&
+            item.existingSupplierName &&
+            hasSupplierNameChanged(item.existingSupplierName, item.supplierName)
+          ) {
+            if (item.shouldUpdateGlobalSupplierName) {
+              globalNameUpdates.push({
+                id: item.supplierId,
+                company_name: item.supplierName.trim(),
+                previous_company_name: item.existingSupplierName,
+                former_company_names: item.existingFormerNames || [],
+              })
+            } else {
+              historicalFormerNamesToArchive.push({
+                id: item.supplierId,
+                current_company_name: item.existingSupplierName,
+                former_name_to_add: item.supplierName.trim(),
+                existing_former_names: item.existingFormerNames || [],
+              })
+            }
+          }
+        }
+
+        if (globalNameUpdates.length > 0) {
+          await updateSuppliersCompanyNameBatch(globalNameUpdates)
+        }
+        if (historicalFormerNamesToArchive.length > 0) {
+          await archiveSupplierFormerNamesBatch(historicalFormerNamesToArchive)
+        }
+
+        // 2. Montar lista de lances com os respectivos IDs de fornecedor e snapshot da Razão Social da ata
+        const bidsToInsert = readyItems.value.map((item) => {
+          let finalSupplierId = item.supplierId
+          if (item.isNewSupplier && !finalSupplierId) {
+            finalSupplierId = newSuppliersMap.get(item.cleanCnpj) || null
+          }
+          if (!finalSupplierId) {
+            throw new Error(
+              `Não foi possível associar o fornecedor para o CNPJ ${item.formattedCnpj}`,
+            )
+          }
+          return {
+            supplier_id: finalSupplierId,
+            supplier_name_snapshot: item.supplierName?.trim() || item.existingSupplierName || null,
+            amount: item.amount!,
+            status: item.isHistoricalDisqualified ? ('disqualified' as const) : undefined,
+            disqualification_reason: item.isHistoricalDisqualified
+              ? 'Desclassificada na ata de origem (Compras.gov)'
+              : undefined,
+          }
+        })
+
+        // 3. Salvar lances em lote
+        const insertedCount = await addBidsBatch(props.demandProductId, bidsToInsert, {
+          referencePrice: props.referencePrice,
+        })
+
+        toast.success(`${insertedCount} lance(s) registrado(s) com sucesso!`)
+        emit('saved', insertedCount)
+        isOpen.value = false
+      },
+      {
+        fallbackMessage: 'Erro inesperado ao salvar os lances em lote.',
+        onError: (err) => console.error('Erro ao salvar lances em lote:', err),
+      },
+    )
   }
 </script>
 

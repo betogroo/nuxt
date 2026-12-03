@@ -31,8 +31,7 @@
   // State
   const rawText = ref('')
   const isProcessing = ref(false)
-  const isSaving = ref(false)
-  const saveError = ref('')
+  const { isSaving, error: saveError, run: runSave } = useSaveState()
   const hasParsed = ref(false)
   const isCompleted = ref(false)
 
@@ -176,50 +175,45 @@
       return
     }
 
-    isSaving.value = true
-    saveError.value = ''
+    await runSave(
+      async () => {
+        const pendingTypesCache = new Map<string, string>()
 
-    try {
-      const pendingTypesCache = new Map<string, string>()
-
-      for (const item of toSave) {
-        if (!item.document_type_id && item.document_type_name) {
-          const normKey = normalizeIirgdCatalogText(item.document_type_name)
-          let resolvedId = pendingTypesCache.get(normKey)
-          if (!resolvedId) {
-            const createdPending = await createPendingDocumentType(item.document_type_name)
-            resolvedId = createdPending.id
-            pendingTypesCache.set(normKey, resolvedId)
+        for (const item of toSave) {
+          if (!item.document_type_id && item.document_type_name) {
+            const normKey = normalizeIirgdCatalogText(item.document_type_name)
+            let resolvedId = pendingTypesCache.get(normKey)
+            if (!resolvedId) {
+              const createdPending = await createPendingDocumentType(item.document_type_name)
+              resolvedId = createdPending.id
+              pendingTypesCache.set(normKey, resolvedId)
+            }
+            item.document_type_id = resolvedId
           }
-          item.document_type_id = resolvedId
         }
-      }
 
-      const payloads: BatchCreateIirgdDemandInput[] = toSave.map((item) => ({
-        station_code: item.station_code,
-        name: item.name,
-        rg: item.rg,
-        cpf: item.cpf,
-        document_type_id: item.document_type_id as string,
-        existingCitizenId: item.existingCitizenId,
-      }))
+        const payloads: BatchCreateIirgdDemandInput[] = toSave.map((item) => ({
+          station_code: item.station_code,
+          name: item.name,
+          rg: item.rg,
+          cpf: item.cpf,
+          document_type_id: item.document_type_id as string,
+          existingCitizenId: item.existingCitizenId,
+        }))
 
-      const created = await createDemandsBatch(payloads)
-      successfullySavedDemands.value = created
-      isCompleted.value = true
-      toast.success(
-        `${created.length} ${created.length === 1 ? 'demanda criada' : 'demandas criadas'} com sucesso!`,
-      )
-      emit('created', created.length)
-    } catch (err: unknown) {
-      console.error('Erro ao salvar lote de demandas IIRGD:', err)
-      saveError.value =
-        err instanceof Error
-          ? err.message
-          : 'Falha ao cadastrar as demandas em lote. Tente novamente.'
-    } finally {
-      isSaving.value = false
-    }
+        const created = await createDemandsBatch(payloads)
+        successfullySavedDemands.value = created
+        isCompleted.value = true
+        toast.success(
+          `${created.length} ${created.length === 1 ? 'demanda criada' : 'demandas criadas'} com sucesso!`,
+        )
+        emit('created', created.length)
+      },
+      {
+        fallbackMessage: 'Falha ao cadastrar as demandas em lote. Tente novamente.',
+        onError: (err) => console.error('Erro ao salvar lote de demandas IIRGD:', err),
+      },
+    )
   }
 
   const closeModal = () => {

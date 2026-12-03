@@ -38,8 +38,7 @@
   const issueDateInput = ref(getTodayDateString())
   const rawTextInput = ref('')
   const observationInput = ref('')
-  const isSaving = ref(false)
-  const saveError = ref('')
+  const { isSaving, error: saveError, run: runSave } = useSaveState()
 
   // Sequence Assistant state
   const isAssistantExpanded = ref(false)
@@ -216,30 +215,28 @@
     saveError.value = ''
     if (!canSave.value) return
 
-    isSaving.value = true
-    try {
-      const itemsPayload: BatchLiquidationItemInput[] = parsedItems.value.map((item) => ({
-        liquidationNumber: item.liquidationNumber,
-        isIrRetention: item.isIrRetention,
-        irRetentionAmount: item.isIrRetention ? item.irRetentionAmount : null,
-      }))
+    await runSave(
+      async () => {
+        const itemsPayload: BatchLiquidationItemInput[] = parsedItems.value.map((item) => ({
+          liquidationNumber: item.liquidationNumber,
+          isIrRetention: item.isIrRetention,
+          irRetentionAmount: item.isIrRetention ? item.irRetentionAmount : null,
+        }))
 
-      await addMultipleLiquidationNotes({
-        commitmentId: props.commitmentId,
-        commitmentNumber: props.commitmentNumber,
-        issueDate: issueDateInput.value,
-        observation: observationInput.value || null,
-        items: itemsPayload,
-      })
+        await addMultipleLiquidationNotes({
+          commitmentId: props.commitmentId,
+          commitmentNumber: props.commitmentNumber,
+          issueDate: issueDateInput.value,
+          observation: observationInput.value || null,
+          items: itemsPayload,
+        })
 
-      toast.success(`${itemsPayload.length} Notas de Liquidação cadastradas com sucesso!`)
-      emit('saved', itemsPayload.length)
-      isOpen.value = false
-    } catch (err: unknown) {
-      saveError.value = err instanceof Error ? err.message : 'Erro ao cadastrar NLs em lote.'
-    } finally {
-      isSaving.value = false
-    }
+        toast.success(`${itemsPayload.length} Notas de Liquidação cadastradas com sucesso!`)
+        emit('saved', itemsPayload.length)
+        isOpen.value = false
+      },
+      { fallbackMessage: 'Erro ao cadastrar NLs em lote.' },
+    )
   }
 </script>
 

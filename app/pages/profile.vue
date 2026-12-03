@@ -21,9 +21,8 @@
   const { profile, updateProfile, uploadAvatar, removeAvatar } = useProfile()
   const { logAction } = useLogger()
 
-  const isSaving = ref(false)
+  const { isSaving, error: saveError, run: runSave } = useSaveState()
   const saveMessage = ref('')
-  const saveError = ref('')
 
   // Avatar local file state
   const {
@@ -95,36 +94,38 @@
 
   const saveProfile = handleSubmit(async (values: ProfileFormInput) => {
     if (!profile.value) return
-    isSaving.value = true
     saveMessage.value = ''
-    saveError.value = ''
+    await runSave(
+      async () => {
+        let finalAvatarUrl: string | null = values.avatar_url || null
 
-    try {
-      let finalAvatarUrl: string | null = values.avatar_url || null
+        if (selectedFile.value) {
+          finalAvatarUrl = await uploadAvatar(selectedFile.value)
+        } else if (isPhotoRemoved.value) {
+          await removeAvatar()
+          finalAvatarUrl = null
+        }
 
-      if (selectedFile.value) {
-        finalAvatarUrl = await uploadAvatar(selectedFile.value)
-      } else if (isPhotoRemoved.value) {
-        await removeAvatar()
-        finalAvatarUrl = null
-      }
+        await updateProfile({
+          name: values.name,
+          avatar_url: finalAvatarUrl,
+        })
 
-      await updateProfile({
-        name: values.name,
-        avatar_url: finalAvatarUrl,
-      })
+        clearPreviewFile()
+        isPhotoRemoved.value = false
 
-      clearPreviewFile()
-      isPhotoRemoved.value = false
-
-      saveMessage.value = 'Perfil atualizado com sucesso!'
-      await logAction('UPDATE_PROFILE', 'O usuário atualizou seus dados de perfil.', user.value?.id)
-    } catch (error: unknown) {
-      saveError.value =
-        'Erro ao salvar o perfil: ' + (error instanceof Error ? error.message : String(error))
-    } finally {
-      isSaving.value = false
-    }
+        saveMessage.value = 'Perfil atualizado com sucesso!'
+        await logAction(
+          'UPDATE_PROFILE',
+          'O usuário atualizou seus dados de perfil.',
+          user.value?.id,
+        )
+      },
+      {
+        formatError: (error) =>
+          'Erro ao salvar o perfil: ' + (error instanceof Error ? error.message : String(error)),
+      },
+    )
   })
 
   const roleLabel: Record<string, string> = {

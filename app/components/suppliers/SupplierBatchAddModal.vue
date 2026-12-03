@@ -20,8 +20,7 @@
   // State
   const rawText = ref('')
   const isProcessing = ref(false)
-  const isSaving = ref(false)
-  const saveError = ref('')
+  const { isSaving, error: saveError, run: runSave } = useSaveState()
   const hasParsed = ref(false)
   const isCompleted = ref(false)
 
@@ -145,47 +144,44 @@
       return
     }
 
-    isSaving.value = true
-    saveError.value = ''
-
-    try {
-      const newPayloads = toSave
-        .filter((item) => item.status === 'ready')
-        .map((item) => ({
-          cnpj: item.cnpj,
-          company_name: item.company_name,
-        }))
-
-      const updatePayloads = toSave
-        .filter((item) => item.status === 'name_update' && item.existingSupplierId)
-        .map((item) => {
-          const existing = existingSuppliersMap.value.get(item.cleanCnpj)
-          return {
-            id: item.existingSupplierId!,
+    await runSave(
+      async () => {
+        const newPayloads = toSave
+          .filter((item) => item.status === 'ready')
+          .map((item) => ({
+            cnpj: item.cnpj,
             company_name: item.company_name,
-            previous_company_name: existing?.company_name || item.existingCompanyName || null,
-            former_company_names: existing?.former_company_names || [],
-          }
-        })
+          }))
 
-      const [created, updated] = await Promise.all([
-        newPayloads.length > 0 ? createSuppliersBatch(newPayloads) : Promise.resolve([]),
-        updatePayloads.length > 0
-          ? updateSuppliersCompanyNameBatch(updatePayloads)
-          : Promise.resolve([]),
-      ])
+        const updatePayloads = toSave
+          .filter((item) => item.status === 'name_update' && item.existingSupplierId)
+          .map((item) => {
+            const existing = existingSuppliersMap.value.get(item.cleanCnpj)
+            return {
+              id: item.existingSupplierId!,
+              company_name: item.company_name,
+              previous_company_name: existing?.company_name || item.existingCompanyName || null,
+              former_company_names: existing?.former_company_names || [],
+            }
+          })
 
-      const allSaved = [...created, ...updated]
-      successfullySavedSuppliers.value = allSaved
-      isCompleted.value = true
-      emit('saved', allSaved.length)
-    } catch (err: unknown) {
-      console.error('Erro ao salvar lote de fornecedores:', err)
-      saveError.value =
-        err instanceof Error ? err.message : 'Falha ao cadastrar os fornecedores. Tente novamente.'
-    } finally {
-      isSaving.value = false
-    }
+        const [created, updated] = await Promise.all([
+          newPayloads.length > 0 ? createSuppliersBatch(newPayloads) : Promise.resolve([]),
+          updatePayloads.length > 0
+            ? updateSuppliersCompanyNameBatch(updatePayloads)
+            : Promise.resolve([]),
+        ])
+
+        const allSaved = [...created, ...updated]
+        successfullySavedSuppliers.value = allSaved
+        isCompleted.value = true
+        emit('saved', allSaved.length)
+      },
+      {
+        fallbackMessage: 'Falha ao cadastrar os fornecedores. Tente novamente.',
+        onError: (err) => console.error('Erro ao salvar lote de fornecedores:', err),
+      },
+    )
   }
 
   const closeModal = () => {

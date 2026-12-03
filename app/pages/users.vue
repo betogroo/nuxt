@@ -60,8 +60,7 @@
   const [editName, editNameProps] = defineEditField('name')
   const [editRole, editRoleProps] = defineEditField('role')
   const [editIsActive, editIsActiveProps] = defineEditField('is_active')
-  const isSaving = ref(false)
-  const saveError = ref('')
+  const { isSaving, error: saveError, run: runSave } = useSaveState()
 
   const isSelf = computed(() => editingUser.value?.id === loggedProfile.value?.id)
 
@@ -82,28 +81,26 @@
 
   const saveUser = handleEditSubmit(async (values: AdminUserEditInput) => {
     if (!editingUser.value) return
-    isSaving.value = true
-    saveError.value = ''
+    await runSave(
+      async () => {
+        await updateUser(values.id, {
+          name: values.name,
+          role: values.role,
+          is_active: values.is_active,
+        })
 
-    try {
-      await updateUser(values.id, {
-        name: values.name,
-        role: values.role,
-        is_active: values.is_active,
-      })
-
-      await logAction(
-        'ADMIN_UPDATE_USER',
-        `Administrador atualizou o usuário: ${values.id}`,
-        loggedProfile.value?.id,
-      )
-      await refresh()
-      closeEditModal()
-    } catch (e: unknown) {
-      saveError.value = e instanceof Error ? e.message : String(e)
-    } finally {
-      isSaving.value = false
-    }
+        await logAction(
+          'ADMIN_UPDATE_USER',
+          `Administrador atualizou o usuário: ${values.id}`,
+          loggedProfile.value?.id,
+        )
+        await refresh()
+        closeEditModal()
+      },
+      {
+        formatError: (e) => (e instanceof Error ? e.message : String(e)),
+      },
+    )
   })
 
   const toggleUserStatus = async (user: ProfileRow) => {

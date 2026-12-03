@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { watch, ref, computed } from 'vue'
+  import { watch, computed } from 'vue'
   import { useZodForm } from '~/composables/useZodForm'
   import {
     demandItemStatusChangeFormSchema,
@@ -26,8 +26,7 @@
 
   const toast = useToast()
   const { batchUpdateDemandItemsExecutionStatus } = useDemandProducts()
-  const isSaving = ref(false)
-  const serverError = ref('')
+  const { isSaving, error: serverError, run: runSave } = useSaveState()
 
   const statusOptions = ALL_DEMAND_ITEM_EXECUTION_STATUSES.map((status) => ({
     title: DEMAND_ITEM_EXECUTION_STATUS_LABELS[status],
@@ -107,33 +106,30 @@
       return
     }
 
-    isSaving.value = true
-    serverError.value = ''
+    await runSave(
+      async () => {
+        const itemIds = props.items.map((it) => it.id)
+        await batchUpdateDemandItemsExecutionStatus({
+          itemIds,
+          status: values.status,
+          commitmentNumber: values.commitment_number || null,
+          commitmentIssueDate:
+            values.status === 'commitment_issued'
+              ? values.commitment_issue_date?.trim() || getTodayDateString()
+              : null,
+          observation: values.observation || null,
+          errorDetails: values.status === 'error' ? values.error_details || null : null,
+        })
 
-    try {
-      const itemIds = props.items.map((it) => it.id)
-      await batchUpdateDemandItemsExecutionStatus({
-        itemIds,
-        status: values.status,
-        commitmentNumber: values.commitment_number || null,
-        commitmentIssueDate:
-          values.status === 'commitment_issued'
-            ? values.commitment_issue_date?.trim() || getTodayDateString()
-            : null,
-        observation: values.observation || null,
-        errorDetails: values.status === 'error' ? values.error_details || null : null,
-      })
-
-      toast.success(`Status de execução atualizado para ${itemIds.length} item(ns) com sucesso!`)
-      emit('saved', { count: itemIds.length, status: values.status })
-      closeModal()
-    } catch (err: unknown) {
-      serverError.value =
-        err instanceof Error ? err.message : 'Erro ao atualizar status de execução em lote.'
-      toast.error(serverError.value)
-    } finally {
-      isSaving.value = false
-    }
+        toast.success(`Status de execução atualizado para ${itemIds.length} item(ns) com sucesso!`)
+        emit('saved', { count: itemIds.length, status: values.status })
+        closeModal()
+      },
+      {
+        fallbackMessage: 'Erro ao atualizar status de execução em lote.',
+        onError: (_err, message) => toast.error(message),
+      },
+    )
   })
 </script>
 

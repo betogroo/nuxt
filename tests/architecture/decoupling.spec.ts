@@ -247,4 +247,30 @@ describe('Architecture & Decoupling Guardrails', () => {
 
     assertRatchetedAllowlist('Centralized Navigation (APP_ROUTES)', violations, [])
   })
+
+  it('12. forbids manual isSaving refs in presentation layer (use useSaveState / useFormModal)', () => {
+    // Phase 4 carry-over: multi-flag modals and giant pages migrate in Phase 7
+    const PHASE_7_MANUAL_SAVING_ALLOWLIST = [
+      'app/components/iirgd/NewDemandModal.vue',
+      'app/pages/admin/settings.vue',
+      'app/pages/brands/[id].vue',
+      'app/pages/demands/[id]/index.vue',
+      'app/pages/demands/[id]/items/[itemId].vue',
+      'app/pages/elections/[id]/index.vue',
+      'app/pages/iirgd/[id].vue',
+      'app/pages/iirgd/citizens/[id].vue',
+      'app/pages/products/[id].vue',
+    ] as const
+
+    const violations = allAppFiles.filter((file) => {
+      if (!isPresentationFile(file) || !file.endsWith('.vue')) return false
+      return /\bis(?:Saving|Submitting)\w*\s*=\s*ref\(/.test(strippedContents.get(file) || '')
+    })
+
+    assertRatchetedAllowlist(
+      'Centralized Save State (useSaveState)',
+      violations,
+      PHASE_7_MANUAL_SAVING_ALLOWLIST,
+    )
+  })
 })

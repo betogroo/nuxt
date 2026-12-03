@@ -20,8 +20,7 @@
   const { fetchAllActiveProductClasses } = useProductClasses()
 
   const isLoadingCatalogs = ref(false)
-  const isSaving = ref(false)
-  const saveError = ref('')
+  const { isSaving, error: saveError, run: runSave } = useSaveState()
 
   // Defaults
   const defaultExpenseNatureId = ref<string | null>(null)
@@ -149,27 +148,25 @@
       return
     }
 
-    isSaving.value = true
-    saveError.value = ''
+    await runSave(
+      async () => {
+        const payloads = validItems.map((item) => ({
+          name: item.name.trim(),
+          expense_nature_id: item.expense_nature_id!,
+          product_class_id: item.product_class_id || null,
+          cat_mat: item.cat_mat ?? null,
+          cat_bec: item.cat_bec ?? null,
+          is_active: item.is_active,
+        }))
 
-    try {
-      const payloads = validItems.map((item) => ({
-        name: item.name.trim(),
-        expense_nature_id: item.expense_nature_id!,
-        product_class_id: item.product_class_id || null,
-        cat_mat: item.cat_mat ?? null,
-        cat_bec: item.cat_bec ?? null,
-        is_active: item.is_active,
-      }))
-
-      await createProductsBatch(payloads)
-      emit('saved', payloads.length)
-      isOpen.value = false
-    } catch (err: unknown) {
-      saveError.value = err instanceof Error ? err.message : String(err)
-    } finally {
-      isSaving.value = false
-    }
+        await createProductsBatch(payloads)
+        emit('saved', payloads.length)
+        isOpen.value = false
+      },
+      {
+        formatError: (err) => (err instanceof Error ? err.message : String(err)),
+      },
+    )
   }
 
   const tableHeaders = [

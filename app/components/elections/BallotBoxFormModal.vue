@@ -19,8 +19,7 @@
   const isOpen = ref(false)
   const isEditing = ref(false)
   const ballotBoxId = ref<string | null>(null)
-  const isSaving = ref(false)
-  const formError = ref<string | null>(null)
+  const { isSaving, error: formError, run: runSave } = useSaveState()
 
   // Form fields
   const name = ref('')
@@ -36,7 +35,7 @@
     name.value = ''
     deviceInfo.value = ''
     errors.value = {}
-    formError.value = null
+    formError.value = ''
     ballotBoxId.value = null
     isEditing.value = false
   }
@@ -59,7 +58,7 @@
 
   const validate = (): boolean => {
     errors.value = {}
-    formError.value = null
+    formError.value = ''
 
     const result = ballotBoxSchema.safeParse({
       name: name.value,
@@ -81,36 +80,32 @@
   const handleSubmit = async () => {
     if (!validate()) return
 
-    isSaving.value = true
-    formError.value = null
-
-    try {
-      if (isEditing.value && ballotBoxId.value) {
-        await updateBallotBox(ballotBoxId.value, {
-          name: name.value.trim(),
-          device_info: deviceInfo.value.trim() || null,
-        })
-        toast.success('Urna virtual atualizada com sucesso.')
-      } else {
-        const payload: BallotBoxInput = {
-          election_id: props.electionId,
-          name: name.value.trim(),
-          device_info: deviceInfo.value.trim() || null,
+    await runSave(
+      async () => {
+        if (isEditing.value && ballotBoxId.value) {
+          await updateBallotBox(ballotBoxId.value, {
+            name: name.value.trim(),
+            device_info: deviceInfo.value.trim() || null,
+          })
+          toast.success('Urna virtual atualizada com sucesso.')
+        } else {
+          const payload: BallotBoxInput = {
+            election_id: props.electionId,
+            name: name.value.trim(),
+            device_info: deviceInfo.value.trim() || null,
+          }
+          await createBallotBox(payload)
+          toast.success('Urna virtual cadastrada com sucesso.')
         }
-        await createBallotBox(payload)
-        toast.success('Urna virtual cadastrada com sucesso.')
-      }
 
-      emit('saved')
-      close()
-    } catch (e: unknown) {
-      const message =
-        e instanceof Error ? e.message : 'Falha ao salvar urna virtual. Tente novamente.'
-      formError.value = message
-      toast.error(message)
-    } finally {
-      isSaving.value = false
-    }
+        emit('saved')
+        close()
+      },
+      {
+        fallbackMessage: 'Falha ao salvar urna virtual. Tente novamente.',
+        onError: (_err, message) => toast.error(message),
+      },
+    )
   }
 
   const modalTitle = computed(() =>
