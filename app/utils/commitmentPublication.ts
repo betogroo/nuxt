@@ -4,13 +4,14 @@ import {
   type CommitmentExtractDemandInfo,
   type CommitmentExtractSupplierInfo,
 } from './commitmentExtract'
-import { formatCnpj, formatCurrency, formatUnitPrice } from './formatters'
+import { formatCnpj, formatCurrency, formatDate, formatUnitPrice } from './formatters'
 import type { CommitmentItemWithTotals, CommitmentRow } from '~/composables/useCommitments'
 
 export interface CommitmentPublicationItem {
   id: string
   itemNumber: number
   name: string
+  catMat: string
   quantity: number
   unitPriceFormatted: string
   totalFormatted: string
@@ -18,6 +19,7 @@ export interface CommitmentPublicationItem {
 
 export interface CommitmentPublicationData {
   commitmentNumber: string
+  issueDateFormatted: string
   formattedCnpj: string
   companyName: string
   demandName: string
@@ -95,7 +97,10 @@ export function formatExternalProcessNumber(rawProcess?: string | null): string 
  * Builds structured publication data for a Commitment Note.
  */
 export function buildCommitmentPublicationData(
-  commitment: Pick<CommitmentRow, 'commitment_number' | 'demands' | 'suppliers'> | null,
+  commitment: Pick<
+    CommitmentRow,
+    'commitment_number' | 'issue_date' | 'demands' | 'suppliers'
+  > | null,
   items: CommitmentItemWithTotals[] = [],
   totalAmount = 0,
 ): CommitmentPublicationData {
@@ -109,6 +114,7 @@ export function buildCommitmentPublicationData(
     id: item.id,
     itemNumber: item.demand_item_number ?? index + 1,
     name: item.product?.name?.trim() || 'Produto',
+    catMat: item.product?.cat_mat != null ? String(item.product.cat_mat) : '-',
     quantity: Number(item.quantity || 0),
     unitPriceFormatted: formatUnitPrice(item.winning_unit_price || 0).replace(/\u00A0/g, ' '),
     totalFormatted: formatCurrency(item.total_item_value || 0).replace(/\u00A0/g, ' '),
@@ -116,6 +122,7 @@ export function buildCommitmentPublicationData(
 
   return {
     commitmentNumber: commitment?.commitment_number?.trim().toUpperCase() || '-',
+    issueDateFormatted: commitment?.issue_date ? formatDate(commitment.issue_date) : '-',
     formattedCnpj,
     companyName: supplier?.company_name?.trim() || '-',
     demandName: demand?.name?.trim() || '-',
@@ -135,7 +142,7 @@ export function generateCommitmentPublicationItemsText(items: CommitmentPublicat
   return items
     .map(
       (item) =>
-        `Item ${item.itemNumber} - ${item.name} | Qtd: ${item.quantity} | Valor Unit. Homologado: ${item.unitPriceFormatted} | Total: ${item.totalFormatted}`,
+        `Item ${item.itemNumber} - ${item.name} | CATMAT: ${item.catMat} | Qtd: ${item.quantity} | Valor Unit. Homologado: ${item.unitPriceFormatted} | Total: ${item.totalFormatted}`,
     )
     .join('\n')
 }
@@ -145,6 +152,7 @@ export function generateCommitmentPublicationItemsText(items: CommitmentPublicat
  */
 export function generateCommitmentPublicationText(data: CommitmentPublicationData): string {
   return [
+    `Data de Emissão: ${data.issueDateFormatted}`,
     `CNPJ: ${data.formattedCnpj}`,
     `Empresa: ${data.companyName}`,
     `Demanda: ${data.demandName}`,

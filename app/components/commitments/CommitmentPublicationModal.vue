@@ -91,11 +91,18 @@
       value: publicationData.value.externalProcessNumber,
       successMessage: 'Número do processo externo copiado!',
     },
+    {
+      key: 'issue_date',
+      label: 'Data de Emissão da Nota de Empenho',
+      value: publicationData.value.issueDateFormatted,
+      successMessage: 'Data de emissão copiada!',
+    },
   ])
 
   const itemHeaders = [
     { text: 'Nº Item', value: 'itemNumber', width: 90 },
     { text: 'Nome do Item', value: 'name' },
+    { text: 'CATMAT', value: 'catMat', width: 130 },
     { text: 'Qtd.', value: 'quantity', align: 'right' as const, width: 90 },
     {
       text: 'Valor Unit. Homologado',
@@ -232,6 +239,19 @@
               success-message="Nome do item copiado!"
               tooltip="Copiar nome do item"
               :value="item.name"
+            />
+          </div>
+        </template>
+
+        <template #item-catMat="{ item }">
+          <div class="d-inline-flex align-center ga-1">
+            <span>{{ item.catMat }}</span>
+            <UiCopyButton
+              :disabled="item.catMat === '-'"
+              size="xs"
+              success-message="CATMAT copiado!"
+              tooltip="Copiar CATMAT"
+              :value="item.catMat"
             />
           </div>
         </template>

@@ -1,6 +1,7 @@
 # Git Commits
 
 Always write git commit messages in English. Use the conventional commits format (e.g., `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`).
+Before creating a new branch for a new task, ALWAYS commit and push any pending changes on the current branch first.
 
 # Logging
 

@@ -71,6 +71,7 @@ describe('commitmentPublication utils', () => {
   describe('buildCommitmentPublicationData & text generators', () => {
     const mockCommitment = {
       commitment_number: '2026ne00386',
+      issue_date: '2026-11-13',
       suppliers: {
         id: 'sup-1',
         company_name: 'FAROL SOLUÇÕES LTDA',
@@ -94,14 +95,14 @@ describe('commitmentPublication utils', () => {
         quantity: 10,
         winning_unit_price: 12.345,
         total_item_value: 123.45,
-        product: { name: 'Caneta Azul' },
+        product: { name: 'Caneta Azul', cat_mat: 456789 },
       },
       {
         id: 'item-2',
         quantity: 2,
         winning_unit_price: 50,
         total_item_value: 100,
-        product: { name: 'Resma Papel A4' },
+        product: { name: 'Resma Papel A4', cat_mat: null },
       },
     ] as unknown as CommitmentItemWithTotals[]
 
@@ -109,6 +110,7 @@ describe('commitmentPublication utils', () => {
       const data = buildCommitmentPublicationData(mockCommitment, mockItems, 223.45)
 
       expect(data.commitmentNumber).toBe('2026NE00386')
+      expect(data.issueDateFormatted).toBe('13/11/2026')
       expect(data.formattedCnpj).toBe('22.466.779/0001-78')
       expect(data.companyName).toBe('FAROL SOLUÇÕES LTDA')
       expect(data.demandName).toBe('Material de Escritório')
@@ -121,6 +123,7 @@ describe('commitmentPublication utils', () => {
           id: 'item-1',
           itemNumber: 4,
           name: 'Caneta Azul',
+          catMat: '456789',
           quantity: 10,
           unitPriceFormatted: 'R$ 12,3450',
           totalFormatted: 'R$ 123,45',
@@ -129,6 +132,7 @@ describe('commitmentPublication utils', () => {
           id: 'item-2',
           itemNumber: 2,
           name: 'Resma Papel A4',
+          catMat: '-',
           quantity: 2,
           unitPriceFormatted: 'R$ 50,0000',
           totalFormatted: 'R$ 100,00',
@@ -142,8 +146,9 @@ describe('commitmentPublication utils', () => {
       const fullText = generateCommitmentPublicationText(data)
 
       expect(itemsText).toContain(
-        'Item 4 - Caneta Azul | Qtd: 10 | Valor Unit. Homologado: R$ 12,3450 | Total: R$ 123,45',
+        'Item 4 - Caneta Azul | CATMAT: 456789 | Qtd: 10 | Valor Unit. Homologado: R$ 12,3450 | Total: R$ 123,45',
       )
+      expect(fullText).toContain('Data de Emissão: 13/11/2026')
       expect(fullText).toContain('CNPJ: 22.466.779/0001-78')
       expect(fullText).toContain('Empresa: FAROL SOLUÇÕES LTDA')
       expect(fullText).toContain('Demanda: Material de Escritório')

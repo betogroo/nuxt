@@ -51,6 +51,7 @@ describe('CommitmentPublicationModal', () => {
           <div v-for="(item, idx) in items" :key="item.id || idx" class="ui-table-row">
             <slot name="item-itemNumber" :item="item" />
             <slot name="item-name" :item="item" />
+            <slot name="item-catMat" :item="item" />
             <slot name="item-quantity" :item="item" />
             <slot name="item-unitPriceFormatted" :item="item" />
             <slot name="item-totalFormatted" :item="item" />
@@ -91,7 +92,7 @@ describe('CommitmentPublicationModal', () => {
       quantity: 5,
       winning_unit_price: 20,
       total_item_value: 100,
-      product: { name: 'Papel Sulfite A4' },
+      product: { name: 'Papel Sulfite A4', cat_mat: 334455 },
     },
   ] as unknown as CommitmentItemWithTotals[]
 
@@ -117,19 +118,23 @@ describe('CommitmentPublicationModal', () => {
     expect(wrapper.get('[data-testid="pub-external_process_number"]').text()).toBe(
       '058.00125162/2026-03',
     )
+    expect(wrapper.get('[data-testid="pub-issue_date"]').text()).toBe('13/11/2026')
     expect(wrapper.get('[data-testid="pub-total-amount"]').text()).toContain('R$ 100,00')
 
-    // Ensure CNPJ copy button receives the formatted CNPJ (not stripped digits)
+    // Ensure CNPJ and issue date copy buttons receive formatted values
     const cnpjCopyBtn = wrapper.find('.ui-copy-button[data-value="22.466.779/0001-78"]')
     expect(cnpjCopyBtn.exists()).toBe(true)
+    expect(wrapper.find('.ui-copy-button[data-value="13/11/2026"]').exists()).toBe(true)
 
     // Ensure item details are rendered
     const rowText = wrapper.find('.ui-table-row').text()
     expect(rowText).toContain('#3')
     expect(rowText).toContain('Papel Sulfite A4')
+    expect(rowText).toContain('334455')
     expect(rowText).toContain('5')
     expect(rowText).toContain('R$ 20,0000')
     expect(rowText).toContain('R$ 100,00')
+    expect(wrapper.find('.ui-copy-button[data-value="334455"]').exists()).toBe(true)
   })
 
   it('copies items list and full publication when clicking action buttons', async () => {
