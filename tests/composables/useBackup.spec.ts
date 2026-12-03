@@ -387,4 +387,63 @@ describe('useBackup Composable', () => {
     expect(rpcMock).toHaveBeenCalledWith('restore_system_backup', { p_payload: payload })
     expect(result.success).toBe(true)
   })
+
+  it('restoreBackup should pass demands records with bidding document columns', async () => {
+    const mockResult = {
+      success: true,
+      restored_at: new Date().toISOString(),
+      counts: {
+        demands: 1,
+      },
+    }
+
+    rpcMock.mockResolvedValueOnce({ data: mockResult, error: null })
+
+    const { restoreBackup } = useBackup()
+    const payload: BackupFileStructure = {
+      system: 'Test',
+      version: '2.0',
+      timestamp: '2026-12-03T16:00:00Z',
+      generated_by: { id: 'admin-id', name: 'Admin' },
+      summary: {
+        profiles: 0,
+        suppliers: 0,
+        expense_natures: 0,
+        product_classes: 0,
+        measurement_units: 0,
+        measurement_unit_aliases: 0,
+        products: 0,
+        product_units: 0,
+        demands: 1,
+        demand_products: 0,
+        demand_product_bids: 0,
+        demand_responsibles: 0,
+        iirgd_document_types: 0,
+        iirgd_citizens: 0,
+        iirgd_demands: 0,
+        iirgd_demand_status_history: 0,
+        iirgd_settings: 0,
+        logs: 0,
+      },
+      data: {
+        demands: [
+          {
+            id: '550e8400-e29b-41d4-a716-446655440001',
+            name: 'Pregão Eletrônico 01/2026',
+            type: 'consumption',
+            modality: 'bidding',
+            dfd_number: '00012/2026',
+            reserve_note_number: '2026NR00045',
+            etp_number: '00008/2026',
+            tr_number: '00015/2026',
+            risk_matrix_number: '00003/2026',
+          },
+        ],
+      },
+    }
+
+    const result = await restoreBackup(payload)
+    expect(rpcMock).toHaveBeenCalledWith('restore_system_backup', { p_payload: payload })
+    expect(result.success).toBe(true)
+  })
 })

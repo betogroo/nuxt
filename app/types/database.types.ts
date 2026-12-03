@@ -559,6 +559,11 @@ export type Database = {
           modality: Database['public']['Enums']['demand_modality']
           work_program: string | null
           ptres: string | null
+          dfd_number: string | null
+          reserve_note_number: string | null
+          etp_number: string | null
+          tr_number: string | null
+          risk_matrix_number: string | null
           updated_at: string
           user_id: string
         }
@@ -583,6 +588,11 @@ export type Database = {
           modality?: Database['public']['Enums']['demand_modality']
           work_program?: string | null
           ptres?: string | null
+          dfd_number?: string | null
+          reserve_note_number?: string | null
+          etp_number?: string | null
+          tr_number?: string | null
+          risk_matrix_number?: string | null
           updated_at?: string
           user_id: string
         }
@@ -607,6 +617,11 @@ export type Database = {
           modality?: Database['public']['Enums']['demand_modality']
           work_program?: string | null
           ptres?: string | null
+          dfd_number?: string | null
+          reserve_note_number?: string | null
+          etp_number?: string | null
+          tr_number?: string | null
+          risk_matrix_number?: string | null
           updated_at?: string
           user_id?: string
         }

@@ -1,4 +1,4 @@
-import { shallowMount } from '@vue/test-utils'
+import { flushPromises, shallowMount } from '@vue/test-utils'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { ref } from 'vue'
@@ -23,6 +23,7 @@ mockNuxtImport('useToast', () => () => ({
   warning: vi.fn(),
 }))
 
+const createDemandMock = vi.fn().mockResolvedValue({ id: 'new-dem-1' })
 const deleteDemandMock = vi.fn().mockResolvedValue({})
 const fetchDemandsMock = vi.fn().mockResolvedValue({
   data: [
@@ -41,7 +42,7 @@ const fetchDemandsMock = vi.fn().mockResolvedValue({
 
 mockNuxtImport('useDemands', () => () => ({
   fetchDemands: fetchDemandsMock,
-  createDemand: vi.fn().mockResolvedValue({}),
+  createDemand: createDemandMock,
   updateDemand: vi.fn().mockResolvedValue({}),
   deleteDemand: deleteDemandMock,
   restoreDemand: vi.fn().mockResolvedValue({}),
@@ -50,6 +51,7 @@ mockNuxtImport('useDemands', () => () => ({
 const canEditDemandMock = vi.fn().mockReturnValue(true)
 const canDeleteDemandMock = vi.fn().mockReturnValue(true)
 mockNuxtImport('usePermissions', () => () => ({
+  isAdmin: ref(true),
   canEditDemand: canEditDemandMock,
   canDeleteDemand: canDeleteDemandMock,
 }))
@@ -264,5 +266,99 @@ describe('Demands Index Page', () => {
     vm.clearAllFilters()
     expect(vm.hideCompleted).toBe(false)
     expect(vm.hasActiveFilters).toBe(false)
+  })
+
+  it('allows filling bidding document fields when creating a new bidding demand', async () => {
+    const wrapper = shallowMount(DemandsIndexPage, {
+      global: {
+        stubs: {
+          PageHeader: true,
+          UiCard: true,
+          UiIcon: true,
+          UiChip: true,
+          UiSpacer: true,
+          UiInput: true,
+          UiSelect: true,
+          UiDivider: true,
+          UiActionButton: true,
+          UiButton: true,
+          UiTable: true,
+          UiPagination: true,
+          UiModal: true,
+          UiAlert: true,
+          UiSwitch: true,
+          NuxtLink: true,
+          DemandCeilingStatusAlert: true,
+          DemandBiddingDocumentsFields: true,
+        },
+      },
+    })
+
+    const vm = wrapper.vm as unknown as {
+      modal: { open: (item?: Record<string, unknown>) => void }
+      name: string
+      type: 'consumption' | 'permanent'
+      modality: 'dispensation' | 'bidding'
+      dfdNumber: string
+      reserveNoteNumber: string
+      etpNumber: string
+      trNumber: string
+      riskMatrixNumber: string
+      saveDemand: () => Promise<void>
+    }
+
+    vm.modal.open()
+    vm.name = 'Pregão Novo'
+    vm.type = 'consumption'
+    vm.modality = 'bidding'
+    vm.dfdNumber = '00012/2026'
+    vm.reserveNoteNumber = '2026nr00045'
+    vm.etpNumber = '00008/2026'
+    vm.trNumber = '00015/2026'
+    vm.riskMatrixNumber = '00003/2026'
+    await wrapper.vm.$nextTick()
+
+    await vm.saveDemand()
+    await flushPromises()
+    expect(vm.errors).toEqual({})
+
+    expect(createDemandMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Pregão Novo',
+        modality: 'bidding',
+        dfd_number: '00012/2026',
+        reserve_note_number: '2026NR00045',
+        etp_number: '00008/2026',
+        tr_number: '00015/2026',
+        risk_matrix_number: '00003/2026',
+      }),
+    )
+
+    createDemandMock.mockClear()
+    vm.modal.open()
+    vm.name = 'Dispensa Nova'
+    vm.type = 'consumption'
+    vm.modality = 'dispensation'
+    vm.dfdNumber = '00021/2026'
+    vm.reserveNoteNumber = '2026nr00099'
+    vm.etpNumber = '00022/2026'
+    vm.trNumber = '00023/2026'
+    vm.riskMatrixNumber = '00024/2026'
+    await wrapper.vm.$nextTick()
+
+    await vm.saveDemand()
+    await flushPromises()
+
+    expect(createDemandMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Dispensa Nova',
+        modality: 'dispensation',
+        dfd_number: '00021/2026',
+        reserve_note_number: '2026NR00099',
+        etp_number: '00022/2026',
+        tr_number: '00023/2026',
+        risk_matrix_number: '00024/2026',
+      }),
+    )
   })
 })

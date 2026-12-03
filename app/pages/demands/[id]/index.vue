@@ -1,6 +1,11 @@
 <script setup lang="ts">
+  import DemandBiddingDocumentsFields from '~/components/demands/DemandBiddingDocumentsFields.vue'
   import { useZodForm } from '~/composables/useZodForm'
-  import { demandFormSchema, demandResponsibleSchema } from '~/schemas/forms/demand'
+  import {
+    demandBiddingDocumentsSchema,
+    demandFormSchema,
+    demandResponsibleSchema,
+  } from '~/schemas/forms/demand'
   import { demandItemFormSchema } from '~/schemas/forms/demand-item'
   import {
     formatCnpj,
@@ -127,6 +132,11 @@
     siafem_number: '',
     work_program: '',
     ptres: '',
+    dfd_number: '',
+    reserve_note_number: '',
+    etp_number: '',
+    tr_number: '',
+    risk_matrix_number: '',
   })
 
   const [epName, epNameProps] = epDefine('name')
@@ -139,6 +149,11 @@
   const [epSiafem, epSiafemProps] = epDefine('siafem_number')
   const [epWorkProgram, epWorkProgramProps] = epDefine('work_program')
   const [epPtres, epPtresProps] = epDefine('ptres')
+  const [epDfdNumber] = epDefine('dfd_number')
+  const [epReserveNoteNumber] = epDefine('reserve_note_number')
+  const [epEtpNumber] = epDefine('etp_number')
+  const [epTrNumber] = epDefine('tr_number')
+  const [epRiskMatrixNumber] = epDefine('risk_matrix_number')
 
   const resolvedBudgetCodes = computed(() => resolveDemandBudgetCodes(demand.value))
 
@@ -164,6 +179,11 @@
           siafem_number: demand.value.siafem_number || '',
           work_program: demand.value.work_program || '',
           ptres: demand.value.ptres || '',
+          dfd_number: demand.value.dfd_number || '',
+          reserve_note_number: demand.value.reserve_note_number || '',
+          etp_number: demand.value.etp_number || '',
+          tr_number: demand.value.tr_number || '',
+          risk_matrix_number: demand.value.risk_matrix_number || '',
         },
       })
       editPlanningModal.open()
@@ -174,6 +194,9 @@
     async (values) => {
       editPlanningModal.startSaving()
       try {
+        const resolvedModality = demandClassCeilingCheck.value.isExceeded
+          ? 'bidding'
+          : values.modality
         const payload: {
           name: string
           type: 'consumption' | 'permanent'
@@ -185,16 +208,28 @@
           siafem_number: string | null
           work_program: string | null
           ptres: string | null
+          dfd_number: string | null
+          reserve_note_number: string | null
+          etp_number: string | null
+          tr_number: string | null
+          risk_matrix_number: string | null
         } = {
           name: values.name,
           type: values.type,
-          modality: demandClassCeilingCheck.value.isExceeded ? 'bidding' : values.modality,
+          modality: resolvedModality,
           process_number: values.process_number || null,
           id_pca: values.id_pca || null,
           contract_number: values.contract_number || null,
           siafem_number: values.siafem_number || null,
           work_program: values.work_program ? values.work_program.trim() : null,
           ptres: values.ptres ? values.ptres.trim() : null,
+          dfd_number: values.dfd_number ? values.dfd_number.trim() : null,
+          reserve_note_number: values.reserve_note_number
+            ? values.reserve_note_number.trim().toUpperCase()
+            : null,
+          etp_number: values.etp_number ? values.etp_number.trim() : null,
+          tr_number: values.tr_number ? values.tr_number.trim() : null,
+          risk_matrix_number: values.risk_matrix_number ? values.risk_matrix_number.trim() : null,
         }
         if (isAdmin.value && values.internal_process_number) {
           payload.internal_process_number = values.internal_process_number.trim()
@@ -215,6 +250,75 @@
       const firstError = Object.values(errors).find(Boolean)
       if (firstError) {
         editPlanningModal.error.value = firstError
+        toast.error(firstError)
+      }
+    },
+  )
+
+  // --- Modal de Edição de Documentos da Licitação (inclusive demandas finalizadas) ---
+  const {
+    errors: bdErrors,
+    handleSubmit: bdSubmit,
+    resetForm: bdReset,
+    defineField: bdDefine,
+  } = useZodForm(demandBiddingDocumentsSchema, {
+    dfd_number: '',
+    reserve_note_number: '',
+    etp_number: '',
+    tr_number: '',
+    risk_matrix_number: '',
+  })
+
+  const [bdDfdNumber] = bdDefine('dfd_number')
+  const [bdReserveNoteNumber] = bdDefine('reserve_note_number')
+  const [bdEtpNumber] = bdDefine('etp_number')
+  const [bdTrNumber] = bdDefine('tr_number')
+  const [bdRiskMatrixNumber] = bdDefine('risk_matrix_number')
+
+  const editBiddingDocsModal = useModal({})
+
+  const openEditBiddingDocs = () => {
+    if (!demand.value) return
+    bdReset({
+      values: {
+        dfd_number: demand.value.dfd_number || '',
+        reserve_note_number: demand.value.reserve_note_number || '',
+        etp_number: demand.value.etp_number || '',
+        tr_number: demand.value.tr_number || '',
+        risk_matrix_number: demand.value.risk_matrix_number || '',
+      },
+    })
+    editBiddingDocsModal.open()
+  }
+
+  const saveBiddingDocuments = bdSubmit(
+    async (values) => {
+      editBiddingDocsModal.startSaving()
+      try {
+        await updateDemand({
+          dfd_number: values.dfd_number ? values.dfd_number.trim() : null,
+          reserve_note_number: values.reserve_note_number
+            ? values.reserve_note_number.trim().toUpperCase()
+            : null,
+          etp_number: values.etp_number ? values.etp_number.trim() : null,
+          tr_number: values.tr_number ? values.tr_number.trim() : null,
+          risk_matrix_number: values.risk_matrix_number ? values.risk_matrix_number.trim() : null,
+        })
+        await refreshDemand()
+        toast.success('Documentos da licitação atualizados com sucesso!')
+        editBiddingDocsModal.close()
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err)
+        editBiddingDocsModal.error.value = msg
+        toast.error(msg)
+      } finally {
+        editBiddingDocsModal.stopSaving()
+      }
+    },
+    ({ errors }) => {
+      const firstError = Object.values(errors).find(Boolean)
+      if (firstError) {
+        editBiddingDocsModal.error.value = firstError
         toast.error(firstError)
       }
     },
@@ -1845,6 +1949,17 @@
                   >
                     Editar
                   </UiButton>
+                  <UiButton
+                    v-else-if="demand && canWorkOnDemand && demand.status === 'completed'"
+                    color="primary"
+                    data-testid="btn-edit-bidding-docs"
+                    prepend-icon="edit"
+                    size="sm"
+                    variant="ghost"
+                    @click="openEditBiddingDocs"
+                  >
+                    Editar Documentos
+                  </UiButton>
                 </div>
               </template>
               <UiRow class="px-2 pb-2 mt-2">
@@ -1927,6 +2042,42 @@
                     >
                       Exceção
                     </UiChip>
+                  </div>
+                </UiCol>
+                <UiCol cols="12" md="4" sm="6">
+                  <div class="text-caption text-grey">DFD</div>
+                  <div class="text-body-1 font-weight-medium" data-testid="demand-dfd-number">
+                    {{ demand?.dfd_number || '-' }}
+                  </div>
+                </UiCol>
+                <UiCol cols="12" md="4" sm="6">
+                  <div class="text-caption text-grey">Nota de Reserva</div>
+                  <div
+                    class="text-body-1 font-weight-medium"
+                    data-testid="demand-reserve-note-number"
+                  >
+                    {{ demand?.reserve_note_number || '-' }}
+                  </div>
+                </UiCol>
+                <UiCol cols="12" md="4" sm="6">
+                  <div class="text-caption text-grey">ETP</div>
+                  <div class="text-body-1 font-weight-medium" data-testid="demand-etp-number">
+                    {{ demand?.etp_number || '-' }}
+                  </div>
+                </UiCol>
+                <UiCol cols="12" md="4" sm="6">
+                  <div class="text-caption text-grey">Termo de Referência (TR)</div>
+                  <div class="text-body-1 font-weight-medium" data-testid="demand-tr-number">
+                    {{ demand?.tr_number || '-' }}
+                  </div>
+                </UiCol>
+                <UiCol cols="12" md="4" sm="6">
+                  <div class="text-caption text-grey">Matriz de Risco (MR)</div>
+                  <div
+                    class="text-body-1 font-weight-medium"
+                    data-testid="demand-risk-matrix-number"
+                  >
+                    {{ demand?.risk_matrix_number || '-' }}
                   </div>
                 </UiCol>
                 <UiCol cols="12">
@@ -3778,6 +3929,15 @@
         </UiCol>
       </UiRow>
 
+      <DemandBiddingDocumentsFields
+        v-model:dfd-number="epDfdNumber"
+        v-model:etp-number="epEtpNumber"
+        v-model:reserve-note-number="epReserveNoteNumber"
+        v-model:risk-matrix-number="epRiskMatrixNumber"
+        v-model:tr-number="epTrNumber"
+        :errors="epErrors"
+      />
+
       <template #actions>
         <UiButton
           :disabled="editPlanningModal.isSaving.value"
@@ -3788,6 +3948,45 @@
         <UiButton color="primary" :loading="editPlanningModal.isSaving.value" @click="savePlanning"
           >Salvar</UiButton
         >
+      </template>
+    </UiModal>
+
+    <!-- Modal: Editar Documentos da Contratação (inclusive demandas finalizadas) -->
+    <UiModal
+      v-model="editBiddingDocsModal.isOpen.value"
+      max-width="720px"
+      title="Editar Documentos da Contratação"
+      transparent-header
+    >
+      <UiAlert v-if="editBiddingDocsModal.error.value" class="mb-4" type="error" variant="soft">
+        {{ editBiddingDocsModal.error.value }}
+      </UiAlert>
+
+      <DemandBiddingDocumentsFields
+        v-model:dfd-number="bdDfdNumber"
+        v-model:etp-number="bdEtpNumber"
+        v-model:reserve-note-number="bdReserveNoteNumber"
+        v-model:risk-matrix-number="bdRiskMatrixNumber"
+        v-model:tr-number="bdTrNumber"
+        :errors="bdErrors"
+      />
+
+      <template #actions>
+        <UiButton
+          :disabled="editBiddingDocsModal.isSaving.value"
+          variant="ghost"
+          @click="editBiddingDocsModal.close()"
+        >
+          Cancelar
+        </UiButton>
+        <UiButton
+          color="primary"
+          data-testid="btn-save-bidding-docs"
+          :loading="editBiddingDocsModal.isSaving.value"
+          @click="saveBiddingDocuments"
+        >
+          Salvar Documentos
+        </UiButton>
       </template>
     </UiModal>
 

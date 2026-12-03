@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import DemandBiddingDocumentsFields from '~/components/demands/DemandBiddingDocumentsFields.vue'
   import type { DemandRow } from '~/composables/useDemands'
   import { createEmptyDemandDashboardSummary } from '~/composables/useDemands'
   import type { IconName } from '~/components/ui/icons'
@@ -299,6 +300,11 @@
     siafem_number: '',
     work_program: '',
     ptres: '',
+    dfd_number: '',
+    reserve_note_number: '',
+    etp_number: '',
+    tr_number: '',
+    risk_matrix_number: '',
     is_historical: false,
     status: 'planning',
     dispute_date: '',
@@ -316,6 +322,11 @@
   const [siafemNumber, siafemNumberProps] = defineField('siafem_number')
   const [workProgram, workProgramProps] = defineField('work_program')
   const [ptres, ptresProps] = defineField('ptres')
+  const [dfdNumber] = defineField('dfd_number')
+  const [reserveNoteNumber] = defineField('reserve_note_number')
+  const [etpNumber] = defineField('etp_number')
+  const [trNumber] = defineField('tr_number')
+  const [riskMatrixNumber] = defineField('risk_matrix_number')
   const [isHistorical, isHistoricalProps] = defineField('is_historical')
   const [demandStatusInput, demandStatusInputProps] = defineField('status')
   const [disputeDateInput, disputeDateInputProps] = defineField('dispute_date')
@@ -363,6 +374,11 @@
           siafem_number: item.siafem_number || '',
           work_program: item.work_program || '',
           ptres: item.ptres || '',
+          dfd_number: item.dfd_number || '',
+          reserve_note_number: item.reserve_note_number || '',
+          etp_number: item.etp_number || '',
+          tr_number: item.tr_number || '',
+          risk_matrix_number: item.risk_matrix_number || '',
           is_historical: Boolean(item.is_historical),
           status: item.status || 'planning',
           dispute_date: item.dispute_date ? String(item.dispute_date).split('T')[0] : '',
@@ -384,6 +400,11 @@
           siafem_number: '',
           work_program: '',
           ptres: '',
+          dfd_number: '',
+          reserve_note_number: '',
+          etp_number: '',
+          tr_number: '',
+          risk_matrix_number: '',
           is_historical: false,
           status: 'planning',
           dispute_date: '',
@@ -418,6 +439,11 @@
         siafem_number: string | null
         work_program: string | null
         ptres: string | null
+        dfd_number: string | null
+        reserve_note_number: string | null
+        etp_number: string | null
+        tr_number: string | null
+        risk_matrix_number: string | null
         is_historical: boolean
         status?: DemandStatus
         dispute_date?: string | null
@@ -433,6 +459,13 @@
         siafem_number: values.siafem_number || null,
         work_program: values.work_program ? values.work_program.trim() : null,
         ptres: values.ptres ? values.ptres.trim() : null,
+        dfd_number: values.dfd_number ? values.dfd_number.trim() : null,
+        reserve_note_number: values.reserve_note_number
+          ? values.reserve_note_number.trim().toUpperCase()
+          : null,
+        etp_number: values.etp_number ? values.etp_number.trim() : null,
+        tr_number: values.tr_number ? values.tr_number.trim() : null,
+        risk_matrix_number: values.risk_matrix_number ? values.risk_matrix_number.trim() : null,
         is_historical: Boolean(values.is_historical),
       }
 
@@ -1170,6 +1203,15 @@
           />
         </UiCol>
       </UiRow>
+
+      <DemandBiddingDocumentsFields
+        v-model:dfd-number="dfdNumber"
+        v-model:etp-number="etpNumber"
+        v-model:reserve-note-number="reserveNoteNumber"
+        v-model:risk-matrix-number="riskMatrixNumber"
+        v-model:tr-number="trNumber"
+        :errors="errors"
+      />
 
       <template #actions>
         <UiButton :disabled="modal.isSaving.value" variant="ghost" @click="modal.close">
