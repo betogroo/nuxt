@@ -3,6 +3,7 @@
   import { useRoute } from 'vue-router'
   import CommitmentLiquidationBatchModal from '~/components/commitments/CommitmentLiquidationBatchModal.vue'
   import CommitmentExtractModal from '~/components/commitments/CommitmentExtractModal.vue'
+  import CommitmentPublicationModal from '~/components/commitments/CommitmentPublicationModal.vue'
   import CancelCommitmentModal from '~/components/demands/CancelCommitmentModal.vue'
   import { isOrdinaryLiquidationNote, useCommitments } from '~/composables/useCommitments'
   import { useFormModal } from '~/composables/useFormModal'
@@ -124,6 +125,7 @@
   })
   const isCancelModalOpen = ref(false)
   const isExtractModalOpen = ref(false)
+  const isPublicationModalOpen = ref(false)
 
   const openExtractModal = () => {
     if (!commitment.value) return
@@ -131,6 +133,15 @@
     logAction(
       'GENERATE_COMMITMENT_EXTRACT',
       `Aberto extrato da Nota de Empenho ${commitment.value.commitment_number}`,
+    )
+  }
+
+  const openPublicationModal = () => {
+    if (!commitment.value) return
+    isPublicationModalOpen.value = true
+    logAction(
+      'GENERATE_COMMITMENT_PUBLICATION',
+      `Aberta publicação da Nota de Empenho ${commitment.value.commitment_number}`,
     )
   }
 
@@ -656,6 +667,17 @@
       </div>
 
       <div class="d-flex align-center ga-2">
+        <UiButton
+          v-if="commitment"
+          color="primary"
+          data-testid="btn-generate-publication"
+          prepend-icon="fileText"
+          size="sm"
+          variant="soft"
+          @click="openPublicationModal"
+        >
+          Gerar Publicação
+        </UiButton>
         <UiButton
           v-if="commitment"
           color="primary"
@@ -1804,6 +1826,15 @@
       :commitment="commitment"
       :items="items"
       :total-amount="totalAmount"
+    />
+
+    <!-- Modal de Publicação da Nota de Empenho -->
+    <CommitmentPublicationModal
+      v-model="isPublicationModalOpen"
+      :commitment="commitment"
+      :items="items"
+      :total-amount="totalAmount"
+      @published="() => refresh()"
     />
   </div>
 </template>

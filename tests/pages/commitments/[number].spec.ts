@@ -131,13 +131,15 @@ mockNuxtImport('useCommitments', () => () => ({
   removeBankOrder: mockRemoveBankOrder,
 }))
 
+const mockRefresh = vi.fn()
+
 mockNuxtImport('useAsyncData', () => {
   return (_key: unknown, fn: () => Promise<unknown>) => {
     fn()
     return {
       data: mockDetailData,
       pending: ref(false),
-      refresh: vi.fn(),
+      refresh: mockRefresh,
     }
   }
 })
@@ -147,6 +149,12 @@ const stubs = {
   CommitmentExtractModal: {
     template: '<div class="commitment-extract-modal-stub" :data-open="modelValue" />',
     props: ['modelValue', 'commitment', 'items', 'totalAmount'],
+  },
+  CommitmentPublicationModal: {
+    name: 'CommitmentPublicationModal',
+    template: '<div class="commitment-publication-modal-stub" :data-open="modelValue" />',
+    props: ['modelValue', 'commitment', 'items', 'totalAmount'],
+    emits: ['update:modelValue', 'published'],
   },
   UiRow: { template: '<div class="ui-row"><slot /></div>' },
   UiCol: { template: '<div class="ui-col"><slot /></div>' },
@@ -752,6 +760,36 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
       'GENERATE_COMMITMENT_EXTRACT',
       'Aberto extrato da Nota de Empenho 2026NE00313',
     )
+  })
+
+  it('opens publication modal when clicking "Gerar Publicação" and logs the action', async () => {
+    const wrapper = mount(CommitmentDetailPage, {
+      global: {
+        stubs,
+      },
+    })
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const vm = wrapper.vm as any
+
+    const publicationBtn = wrapper
+      .findAll('.ui-button')
+      .find((btn) => btn.text().includes('Gerar Publicação'))
+    expect(publicationBtn).toBeDefined()
+
+    expect(vm.isPublicationModalOpen).toBe(false)
+    await publicationBtn!.trigger('click')
+    expect(vm.isPublicationModalOpen).toBe(true)
+
+    expect(mockLogAction).toHaveBeenCalledWith(
+      'GENERATE_COMMITMENT_PUBLICATION',
+      'Aberta publicação da Nota de Empenho 2026NE00313',
+    )
+
+    mockRefresh.mockClear()
+    const pubModal = wrapper.findComponent({ name: 'CommitmentPublicationModal' })
+    expect(pubModal.exists()).toBe(true)
+    pubModal.vm.$emit('published')
+    expect(mockRefresh).toHaveBeenCalled()
   })
 
   it('opens edit issue date modal and saves updated commitment issue date', async () => {
