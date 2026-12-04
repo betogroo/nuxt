@@ -36,6 +36,7 @@ export const useBackup = () => {
         { count: demandsCount },
         { count: demandCommitmentsCount },
         { count: demandCommitmentLiquidationsCount },
+        { count: demandEtpsCount },
         { count: demandProductsCount },
         { count: demandBidsCount },
         { count: demandResponsiblesCount },
@@ -76,6 +77,7 @@ export const useBackup = () => {
         supabase
           .from('demand_commitment_liquidations')
           .select('id', { count: 'exact', head: true }),
+        supabase.from('demand_etps').select('id', { count: 'exact', head: true }),
         supabase.from('demand_products').select('id', { count: 'exact', head: true }),
         supabase.from('demand_product_bids').select('id', { count: 'exact', head: true }),
         supabase.from('demand_responsibles').select('id', { count: 'exact', head: true }),
@@ -116,6 +118,7 @@ export const useBackup = () => {
         demands: demandsCount || 0,
         demand_commitments: demandCommitmentsCount || 0,
         demand_commitment_liquidations: demandCommitmentLiquidationsCount || 0,
+        demand_etps: demandEtpsCount || 0,
         demand_products: demandProductsCount || 0,
         demand_product_bids: demandBidsCount || 0,
         demand_responsibles: demandResponsiblesCount || 0,
@@ -219,6 +222,7 @@ export const useBackup = () => {
         demand_commitment_liquidations: Array.isArray(data.demand_commitment_liquidations)
           ? data.demand_commitment_liquidations.length
           : 0,
+        demand_etps: Array.isArray(data.demand_etps) ? data.demand_etps.length : 0,
         demand_products: Array.isArray(data.demand_products) ? data.demand_products.length : 0,
         demand_product_bids: Array.isArray(data.demand_product_bids)
           ? data.demand_product_bids.length

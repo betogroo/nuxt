@@ -103,7 +103,6 @@ describe('demandFormSchema', () => {
       modality: 'bidding' as const,
       dfd_number: '00012/2026',
       reserve_note_number: '2026nr00045',
-      etp_number: '00008/2026',
       tr_number: '00015/2026',
       risk_matrix_number: '00003/2026',
     }
@@ -112,7 +111,6 @@ describe('demandFormSchema', () => {
     if (result.success) {
       expect(result.data.dfd_number).toBe('00012/2026')
       expect(result.data.reserve_note_number).toBe('2026NR00045')
-      expect(result.data.etp_number).toBe('00008/2026')
       expect(result.data.tr_number).toBe('00015/2026')
       expect(result.data.risk_matrix_number).toBe('00003/2026')
     }
@@ -125,7 +123,6 @@ describe('demandFormSchema', () => {
       modality: 'bidding' as const,
       dfd_number: '',
       reserve_note_number: '',
-      etp_number: '',
       tr_number: '',
       risk_matrix_number: '',
     }
@@ -133,14 +130,13 @@ describe('demandFormSchema', () => {
     expect(result.success).toBe(true)
   })
 
-  it('rejects invalid formats for DFD, Nota de Reserva, ETP, TR, and Matriz de Risco', () => {
+  it('rejects invalid formats for DFD, Nota de Reserva, TR, and Matriz de Risco', () => {
     const data = {
       name: 'Demanda Licitação Inválida',
       type: 'consumption' as const,
       modality: 'bidding' as const,
       dfd_number: '12/2026',
       reserve_note_number: '2026NE00045',
-      etp_number: '00008/26',
       tr_number: 'ABCDE/2026',
       risk_matrix_number: '00003-2026',
     }
@@ -150,7 +146,6 @@ describe('demandFormSchema', () => {
       const paths = result.error.issues.flatMap((i) => i.path)
       expect(paths).toContain('dfd_number')
       expect(paths).toContain('reserve_note_number')
-      expect(paths).toContain('etp_number')
       expect(paths).toContain('tr_number')
       expect(paths).toContain('risk_matrix_number')
     }
@@ -162,7 +157,6 @@ describe('demandBiddingDocumentsSchema', () => {
     const result = demandBiddingDocumentsSchema.safeParse({
       dfd_number: '00001/2026',
       reserve_note_number: '2026nr00010',
-      etp_number: '00002/2026',
       tr_number: '00003/2026',
       risk_matrix_number: '00004/2026',
     })

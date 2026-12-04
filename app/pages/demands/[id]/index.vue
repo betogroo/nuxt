@@ -1,5 +1,7 @@
 <script setup lang="ts">
   import DemandBiddingDocumentsFields from '~/components/demands/DemandBiddingDocumentsFields.vue'
+  import CreateEtpModal from '~/components/etps/CreateEtpModal.vue'
+  import { useEtps } from '~/composables/useEtps'
   import { useZodForm } from '~/composables/useZodForm'
   import {
     demandBiddingDocumentsSchema,
@@ -115,6 +117,16 @@
 
   const canWorkOnDemand = computed(() => canEditDemand(demand.value, responsibles.value))
 
+  const { fetchEtpByDemandId } = useEtps()
+  const { data: demandEtp, refresh: refreshDemandEtp } = useAsyncData(
+    () => `demand-etp-${demandId}`,
+    () => fetchEtpByDemandId(demandId),
+  )
+  const isCreateEtpModalOpen = ref(false)
+  const handleEtpCreated = async () => {
+    await refreshDemandEtp()
+  }
+
   // Modal de Edição Rápida de Planejamento
   const {
     errors: epErrors,
@@ -134,7 +146,6 @@
     ptres: '',
     dfd_number: '',
     reserve_note_number: '',
-    etp_number: '',
     tr_number: '',
     risk_matrix_number: '',
   })
@@ -151,7 +162,6 @@
   const [epPtres, epPtresProps] = epDefine('ptres')
   const [epDfdNumber] = epDefine('dfd_number')
   const [epReserveNoteNumber] = epDefine('reserve_note_number')
-  const [epEtpNumber] = epDefine('etp_number')
   const [epTrNumber] = epDefine('tr_number')
   const [epRiskMatrixNumber] = epDefine('risk_matrix_number')
 
@@ -181,7 +191,6 @@
           ptres: demand.value.ptres || '',
           dfd_number: demand.value.dfd_number || '',
           reserve_note_number: demand.value.reserve_note_number || '',
-          etp_number: demand.value.etp_number || '',
           tr_number: demand.value.tr_number || '',
           risk_matrix_number: demand.value.risk_matrix_number || '',
         },
@@ -210,7 +219,6 @@
           ptres: string | null
           dfd_number: string | null
           reserve_note_number: string | null
-          etp_number: string | null
           tr_number: string | null
           risk_matrix_number: string | null
         } = {
@@ -227,7 +235,6 @@
           reserve_note_number: values.reserve_note_number
             ? values.reserve_note_number.trim().toUpperCase()
             : null,
-          etp_number: values.etp_number ? values.etp_number.trim() : null,
           tr_number: values.tr_number ? values.tr_number.trim() : null,
           risk_matrix_number: values.risk_matrix_number ? values.risk_matrix_number.trim() : null,
         }
@@ -264,14 +271,12 @@
   } = useZodForm(demandBiddingDocumentsSchema, {
     dfd_number: '',
     reserve_note_number: '',
-    etp_number: '',
     tr_number: '',
     risk_matrix_number: '',
   })
 
   const [bdDfdNumber] = bdDefine('dfd_number')
   const [bdReserveNoteNumber] = bdDefine('reserve_note_number')
-  const [bdEtpNumber] = bdDefine('etp_number')
   const [bdTrNumber] = bdDefine('tr_number')
   const [bdRiskMatrixNumber] = bdDefine('risk_matrix_number')
 
@@ -283,7 +288,6 @@
       values: {
         dfd_number: demand.value.dfd_number || '',
         reserve_note_number: demand.value.reserve_note_number || '',
-        etp_number: demand.value.etp_number || '',
         tr_number: demand.value.tr_number || '',
         risk_matrix_number: demand.value.risk_matrix_number || '',
       },
@@ -300,7 +304,6 @@
           reserve_note_number: values.reserve_note_number
             ? values.reserve_note_number.trim().toUpperCase()
             : null,
-          etp_number: values.etp_number ? values.etp_number.trim() : null,
           tr_number: values.tr_number ? values.tr_number.trim() : null,
           risk_matrix_number: values.risk_matrix_number ? values.risk_matrix_number.trim() : null,
         })
@@ -2062,7 +2065,32 @@
                 <UiCol cols="12" md="4" sm="6">
                   <div class="text-caption text-grey">ETP</div>
                   <div class="text-body-1 font-weight-medium" data-testid="demand-etp-number">
-                    {{ demand?.etp_number || '-' }}
+                    <NuxtLink
+                      v-if="demandEtp"
+                      class="text-primary text-decoration-none d-inline-flex align-center ga-1 font-weight-bold"
+                      data-testid="demand-etp-link"
+                      :to="APP_ROUTES.etps.detail(demandEtp.id)"
+                    >
+                      <UiIcon name="document" size="16" />
+                      {{ demandEtp.etp_number }}
+                    </NuxtLink>
+                    <div v-else-if="canWorkOnDemand" class="d-flex flex-column align-start ga-1">
+                      <UiButton
+                        color="primary"
+                        data-testid="btn-create-demand-etp"
+                        :disabled="!items || items.length === 0"
+                        prepend-icon="plus"
+                        size="xs"
+                        variant="outline"
+                        @click="isCreateEtpModalOpen = true"
+                      >
+                        Criar ETP
+                      </UiButton>
+                      <span v-if="!items || items.length === 0" class="text-caption text-grey">
+                        Adicione ao menos 1 produto para criar o ETP
+                      </span>
+                    </div>
+                    <span v-else>-</span>
                   </div>
                 </UiCol>
                 <UiCol cols="12" md="4" sm="6">
@@ -3931,7 +3959,6 @@
 
       <DemandBiddingDocumentsFields
         v-model:dfd-number="epDfdNumber"
-        v-model:etp-number="epEtpNumber"
         v-model:reserve-note-number="epReserveNoteNumber"
         v-model:risk-matrix-number="epRiskMatrixNumber"
         v-model:tr-number="epTrNumber"
@@ -3964,7 +3991,6 @@
 
       <DemandBiddingDocumentsFields
         v-model:dfd-number="bdDfdNumber"
-        v-model:etp-number="bdEtpNumber"
         v-model:reserve-note-number="bdReserveNoteNumber"
         v-model:risk-matrix-number="bdRiskMatrixNumber"
         v-model:tr-number="bdTrNumber"
@@ -4271,5 +4297,13 @@
         </UiButton>
       </template>
     </UiModal>
+
+    <CreateEtpModal
+      v-model="isCreateEtpModalOpen"
+      :demand-id="demandId"
+      :demand-name="demand?.name || null"
+      :products-count="items?.length || 0"
+      @created="handleEtpCreated"
+    />
   </UiContainer>
 </template>

@@ -301,7 +301,6 @@ describe('Demands Index Page', () => {
       modality: 'dispensation' | 'bidding'
       dfdNumber: string
       reserveNoteNumber: string
-      etpNumber: string
       trNumber: string
       riskMatrixNumber: string
       saveDemand: () => Promise<void>
@@ -313,7 +312,6 @@ describe('Demands Index Page', () => {
     vm.modality = 'bidding'
     vm.dfdNumber = '00012/2026'
     vm.reserveNoteNumber = '2026nr00045'
-    vm.etpNumber = '00008/2026'
     vm.trNumber = '00015/2026'
     vm.riskMatrixNumber = '00003/2026'
     await wrapper.vm.$nextTick()
@@ -328,7 +326,6 @@ describe('Demands Index Page', () => {
         modality: 'bidding',
         dfd_number: '00012/2026',
         reserve_note_number: '2026NR00045',
-        etp_number: '00008/2026',
         tr_number: '00015/2026',
         risk_matrix_number: '00003/2026',
       }),
@@ -341,7 +338,6 @@ describe('Demands Index Page', () => {
     vm.modality = 'dispensation'
     vm.dfdNumber = '00021/2026'
     vm.reserveNoteNumber = '2026nr00099'
-    vm.etpNumber = '00022/2026'
     vm.trNumber = '00023/2026'
     vm.riskMatrixNumber = '00024/2026'
     await wrapper.vm.$nextTick()
@@ -355,7 +351,6 @@ describe('Demands Index Page', () => {
         modality: 'dispensation',
         dfd_number: '00021/2026',
         reserve_note_number: '2026NR00099',
-        etp_number: '00022/2026',
         tr_number: '00023/2026',
         risk_matrix_number: '00024/2026',
       }),

@@ -537,6 +537,55 @@ export type Database = {
           },
         ]
       }
+      demand_etps: {
+        Row: {
+          id: string
+          etp_number: string
+          demand_id: string
+          status: string
+          sections_data: Json
+          issue_date: string
+          justification: string | null
+          observation: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          etp_number: string
+          demand_id: string
+          status?: string
+          sections_data?: Json
+          issue_date?: string
+          justification?: string | null
+          observation?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          etp_number?: string
+          demand_id?: string
+          status?: string
+          sections_data?: Json
+          issue_date?: string
+          justification?: string | null
+          observation?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'demand_etps_demand_id_fkey'
+            columns: ['demand_id']
+            referencedRelation: 'demands'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       demands: {
         Row: {
           bidding_notice_number: string | null
@@ -561,7 +610,6 @@ export type Database = {
           ptres: string | null
           dfd_number: string | null
           reserve_note_number: string | null
-          etp_number: string | null
           tr_number: string | null
           risk_matrix_number: string | null
           updated_at: string
@@ -590,7 +638,6 @@ export type Database = {
           ptres?: string | null
           dfd_number?: string | null
           reserve_note_number?: string | null
-          etp_number?: string | null
           tr_number?: string | null
           risk_matrix_number?: string | null
           updated_at?: string
@@ -619,7 +666,6 @@ export type Database = {
           ptres?: string | null
           dfd_number?: string | null
           reserve_note_number?: string | null
-          etp_number?: string | null
           tr_number?: string | null
           risk_matrix_number?: string | null
           updated_at?: string

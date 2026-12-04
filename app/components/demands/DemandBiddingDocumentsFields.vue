@@ -2,13 +2,11 @@
   defineProps<{
     dfdNumber?: string | null
     reserveNoteNumber?: string | null
-    etpNumber?: string | null
     trNumber?: string | null
     riskMatrixNumber?: string | null
     errors?: {
       dfd_number?: string
       reserve_note_number?: string
-      etp_number?: string
       tr_number?: string
       risk_matrix_number?: string
     }
@@ -19,7 +17,6 @@
       e:
         | 'update:dfdNumber'
         | 'update:reserveNoteNumber'
-        | 'update:etpNumber'
         | 'update:trNumber'
         | 'update:riskMatrixNumber',
       value: string,
@@ -53,18 +50,7 @@
           @update:model-value="emit('update:reserveNoteNumber', String($event ?? ''))"
         />
       </UiCol>
-      <UiCol cols="12" sm="4">
-        <UiInput
-          data-testid="input-etp-number"
-          :error-messages="errors?.etp_number"
-          hint="Opcional. Formato: 00000/YYYY"
-          label="ETP (Estudo Técnico Preliminar)"
-          :model-value="etpNumber || ''"
-          placeholder="Ex: 00008/2026"
-          @update:model-value="emit('update:etpNumber', String($event ?? ''))"
-        />
-      </UiCol>
-      <UiCol cols="12" sm="4">
+      <UiCol cols="12" sm="6">
         <UiInput
           data-testid="input-tr-number"
           :error-messages="errors?.tr_number"
@@ -75,7 +61,7 @@
           @update:model-value="emit('update:trNumber', String($event ?? ''))"
         />
       </UiCol>
-      <UiCol cols="12" sm="4">
+      <UiCol cols="12" sm="6">
         <UiInput
           data-testid="input-risk-matrix-number"
           :error-messages="errors?.risk_matrix_number"

@@ -42,4 +42,9 @@ describe('utils/routes', () => {
     expect(APP_ROUTES.commitments.detail(' 2026ne000123 ')).toBe('/commitments/2026NE000123')
     expect(APP_ROUTES.commitments.detail('a/b')).toBe('/commitments/A%2FB')
   })
+
+  it('builds ETP routes by UUID', () => {
+    expect(APP_ROUTES.etps.index).toBe('/etps')
+    expect(APP_ROUTES.etps.detail('etp-uuid-1')).toBe('/etps/etp-uuid-1')
+  })
 })

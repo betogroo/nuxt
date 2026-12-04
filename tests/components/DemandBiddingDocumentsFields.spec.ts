@@ -23,12 +23,11 @@ describe('DemandBiddingDocumentsFields', () => {
     },
   }
 
-  it('renders all 5 bidding document inputs and emits updates', async () => {
+  it('renders all 4 bidding document inputs and emits updates', async () => {
     const wrapper = mount(DemandBiddingDocumentsFields, {
       props: {
         dfdNumber: '00012/2026',
         reserveNoteNumber: '2026NR00045',
-        etpNumber: '00008/2026',
         trNumber: '00015/2026',
         riskMatrixNumber: '00003/2026',
       },
@@ -36,17 +35,15 @@ describe('DemandBiddingDocumentsFields', () => {
     })
 
     const inputs = wrapper.findAll('input')
-    expect(inputs).toHaveLength(5)
+    expect(inputs).toHaveLength(4)
 
     await inputs[0]!.setValue('00099/2026')
     await inputs[1]!.setValue('2026NR00088')
-    await inputs[2]!.setValue('00007/2026')
-    await inputs[3]!.setValue('00016/2026')
-    await inputs[4]!.setValue('00004/2026')
+    await inputs[2]!.setValue('00016/2026')
+    await inputs[3]!.setValue('00004/2026')
 
     expect(wrapper.emitted('update:dfdNumber')?.[0]).toEqual(['00099/2026'])
     expect(wrapper.emitted('update:reserveNoteNumber')?.[0]).toEqual(['2026NR00088'])
-    expect(wrapper.emitted('update:etpNumber')?.[0]).toEqual(['00007/2026'])
     expect(wrapper.emitted('update:trNumber')?.[0]).toEqual(['00016/2026'])
     expect(wrapper.emitted('update:riskMatrixNumber')?.[0]).toEqual(['00004/2026'])
   })

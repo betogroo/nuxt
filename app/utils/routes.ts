@@ -29,6 +29,11 @@ export const APP_ROUTES = {
       `/commitments/${encodeURIComponent(commitmentNumber.trim().toUpperCase())}`,
   },
 
+  etps: {
+    index: '/etps',
+    detail: (id: string) => `/etps/${id}`,
+  },
+
   suppliers: {
     index: '/suppliers',
     detail: (id: string) => `/suppliers/${id}`,

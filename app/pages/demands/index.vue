@@ -302,7 +302,6 @@
     ptres: '',
     dfd_number: '',
     reserve_note_number: '',
-    etp_number: '',
     tr_number: '',
     risk_matrix_number: '',
     is_historical: false,
@@ -324,7 +323,6 @@
   const [ptres, ptresProps] = defineField('ptres')
   const [dfdNumber] = defineField('dfd_number')
   const [reserveNoteNumber] = defineField('reserve_note_number')
-  const [etpNumber] = defineField('etp_number')
   const [trNumber] = defineField('tr_number')
   const [riskMatrixNumber] = defineField('risk_matrix_number')
   const [isHistorical, isHistoricalProps] = defineField('is_historical')
@@ -376,7 +374,6 @@
           ptres: item.ptres || '',
           dfd_number: item.dfd_number || '',
           reserve_note_number: item.reserve_note_number || '',
-          etp_number: item.etp_number || '',
           tr_number: item.tr_number || '',
           risk_matrix_number: item.risk_matrix_number || '',
           is_historical: Boolean(item.is_historical),
@@ -402,7 +399,6 @@
           ptres: '',
           dfd_number: '',
           reserve_note_number: '',
-          etp_number: '',
           tr_number: '',
           risk_matrix_number: '',
           is_historical: false,
@@ -441,7 +437,6 @@
         ptres: string | null
         dfd_number: string | null
         reserve_note_number: string | null
-        etp_number: string | null
         tr_number: string | null
         risk_matrix_number: string | null
         is_historical: boolean
@@ -463,7 +458,6 @@
         reserve_note_number: values.reserve_note_number
           ? values.reserve_note_number.trim().toUpperCase()
           : null,
-        etp_number: values.etp_number ? values.etp_number.trim() : null,
         tr_number: values.tr_number ? values.tr_number.trim() : null,
         risk_matrix_number: values.risk_matrix_number ? values.risk_matrix_number.trim() : null,
         is_historical: Boolean(values.is_historical),
@@ -1206,7 +1200,6 @@
 
       <DemandBiddingDocumentsFields
         v-model:dfd-number="dfdNumber"
-        v-model:etp-number="etpNumber"
         v-model:reserve-note-number="reserveNoteNumber"
         v-model:risk-matrix-number="riskMatrixNumber"
         v-model:tr-number="trNumber"

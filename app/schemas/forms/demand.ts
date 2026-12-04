@@ -26,10 +26,6 @@ export const biddingDocumentsSchemaFields = {
     'A Nota de Reserva deve seguir o formato YYYYNR00000 (ex: 2026NR00045).',
     true,
   ),
-  etp_number: optionalPatternField(
-    NUMBER_YEAR_REGEX,
-    'O ETP deve seguir o formato 00000/YYYY (ex: 00008/2026).',
-  ),
   tr_number: optionalPatternField(
     NUMBER_YEAR_REGEX,
     'O Termo de Referência deve seguir o formato 00000/YYYY (ex: 00015/2026).',
