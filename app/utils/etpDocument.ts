@@ -221,7 +221,7 @@ export function buildResolvedEtpSections(params: BuildEtpDocumentParams): Resolv
           ...def,
           isComplete: products.length > 0 && Boolean(data.information_number.trim()),
           paragraphs: applyOverride(def.key, [
-            `Em atendimento ao art. 18, § 1º, inciso VI, da Lei Federal nº 14.133/2021 e ao art. 5º, inciso VI, do Decreto Estadual nº 68.017/2023, as especificações técnicas, os códigos de catálogo (CATMAT/Siasg), as unidades de fornecimento e os quantitativos demandados encontram-se consolidados na Tabela 1 a seguir:`,
+            `Em atendimento ao art. 18, § 1º, inciso IV, da Lei Federal nº 14.133/2021 e ao art. 5º, inciso VI, do Decreto Estadual nº 68.017/2023, as especificações técnicas, os códigos de catálogo (CATMAT/Siasg), as unidades de fornecimento e os quantitativos demandados encontram-se consolidados na Tabela 1 a seguir:`,
           ]),
           table: {
             caption: 'Tabela 1 – Especificações Técnicas e Quantitativos',
@@ -246,7 +246,7 @@ export function buildResolvedEtpSections(params: BuildEtpDocumentParams): Resolv
           ...def,
           isComplete: products.length > 0,
           paragraphs: applyOverride(def.key, [
-            `Em atendimento ao art. 18, § 1º, inciso VI, da Lei Federal nº 14.133/2021 e ao art. 5º, inciso VII, do Decreto Estadual nº 68.017/2023, o valor global estimado para a presente contratação é de R$ ${totalFormatted} (${totalInWords}).`,
+            `Em atendimento ao art. 18, § 1º, inciso IV, da Lei Federal nº 14.133/2021 e ao art. 5º, inciso VII, do Decreto Estadual nº 68.017/2023, o valor global estimado para a presente contratação é de R$ ${totalFormatted} (${totalInWords}).`,
             `O preço de referência de cada item resultou da composição de custos unitários pautada na mediana dos valores obtidos, atendendo rigorosamente ao disposto nos arts. 3º (incisos I e IV) e 4º do Decreto Estadual nº 67.888/2023. A cesta de preços combinou dados técnicos de contratações públicas extraídos do sistema Compras.gov.br/PNCP e consultas diretas ao mercado de varejo nacional de amplo domínio, garantindo que o parâmetro reflita fielmente as condições vigentes e assegure a vantajosidade para a fase de lances.`,
           ]),
           afterTableTitle: 'Controle de Fracionamento de Despesa:',
