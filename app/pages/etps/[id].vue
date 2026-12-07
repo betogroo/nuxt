@@ -41,7 +41,8 @@
   const { canEditDemand, canDeleteDemand } = usePermissions()
   const { fetchEtpById, updateEtp, saveEtpSections, deleteEtp } = useEtps()
   const { fetchDemandsForClassSpending } = useDemandReports()
-  const { fetchProductClassAnnualCeilings, getCeilingForYear } = useSystemSettings()
+  const { fetchProductClassAnnualCeilings, getCeilingForYear, fetchEtpDefaultTemplate } =
+    useSystemSettings()
 
   const etpId = computed(() => String(route.params.id || '').trim())
 
@@ -61,11 +62,12 @@
   const { data: spendingData } = useAsyncData(
     () => `etp-spending-${etpId.value}`,
     async () => {
-      const [allDemands, ceilingsMap] = await Promise.all([
+      const [allDemands, ceilingsMap, customTemplates] = await Promise.all([
         fetchDemandsForClassSpending(),
         fetchProductClassAnnualCeilings(),
+        fetchEtpDefaultTemplate(),
       ])
-      return { allDemands, ceilingsMap }
+      return { allDemands, ceilingsMap, customTemplates }
     },
   )
 
@@ -119,6 +121,7 @@
     buildResolvedEtpSections({
       etpNumber: etp.value?.etp_number || '',
       sectionsData: sectionsForm.value,
+      customTemplates: spendingData.value?.customTemplates || null,
       demand: etp.value?.demands || null,
       products: demandProducts.value,
       classBalanceRows: classBalanceRows.value,

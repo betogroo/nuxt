@@ -46,5 +46,6 @@ describe('utils/routes', () => {
   it('builds ETP routes by UUID', () => {
     expect(APP_ROUTES.etps.index).toBe('/etps')
     expect(APP_ROUTES.etps.detail('etp-uuid-1')).toBe('/etps/etp-uuid-1')
+    expect(APP_ROUTES.admin.etpTemplate).toBe('/admin/etp-template')
   })
 })

@@ -13,11 +13,13 @@ export const SYSTEM_SETTING_KEYS = {
   PRODUCT_CLASS_ANNUAL_CEILINGS: 'product_class_annual_ceilings',
   IR_RETENTION_RATE: 'ir_retention_rate_percent',
   DEMAND_BATCH_SUBFOLDERS: 'demand_batch_subfolders',
+  ETP_DEFAULT_TEMPLATE: 'etp_default_template',
 } as const
 
 const becCatalogUrl = ref<string>(DEFAULT_BEC_CATALOG_URL)
 const irRetentionRate = ref<number>(DEFAULT_IR_RETENTION_RATE)
 const demandBatchSubfolders = ref<string[]>([...DEFAULT_DEMAND_BATCH_SUBFOLDERS])
+const etpDefaultTemplate = ref<Record<string, string>>({})
 const productClassAnnualCeilings = ref<Record<string, number>>({
   ...DEFAULT_PRODUCT_CLASS_ANNUAL_CEILINGS,
 })
@@ -78,6 +80,25 @@ export function parseDemandBatchSubfolders(raw: string | null | undefined): stri
     if (split.length > 0) return split
   }
   return [...DEFAULT_DEMAND_BATCH_SUBFOLDERS]
+}
+
+export function parseEtpDefaultTemplate(raw: string | null | undefined): Record<string, string> {
+  if (!raw || typeof raw !== 'string') return {}
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const result: Record<string, string> = {}
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof v === 'string' && v.trim().length > 0) {
+          result[k] = v
+        }
+      }
+      return result
+    }
+  } catch {
+    // Keep empty overrides on malformed JSON
+  }
+  return {}
 }
 
 export const useSystemSettings = () => {
@@ -392,6 +413,64 @@ export const useSystemSettings = () => {
     return { amount: DEFAULT_CLASS_CEILING_2026, isConfigured: false }
   }
 
+  const fetchEtpDefaultTemplate = async (): Promise<Record<string, string>> => {
+    try {
+      const supabase = useSupabaseClient<Database>()
+      const { data, error } = await supabase
+        .from('system_settings')
+        .select('value')
+        .eq('key', SYSTEM_SETTING_KEYS.ETP_DEFAULT_TEMPLATE)
+        .maybeSingle()
+
+      if (error) {
+        console.error('Erro ao buscar minuta padrão do ETP:', error)
+        return etpDefaultTemplate.value
+      }
+
+      etpDefaultTemplate.value = parseEtpDefaultTemplate(data?.value)
+      return etpDefaultTemplate.value
+    } catch (err) {
+      console.error('Erro inesperado ao buscar minuta padrão do ETP:', err)
+      return etpDefaultTemplate.value
+    }
+  }
+
+  const saveEtpDefaultTemplate = async (
+    templates: Record<string, string>,
+  ): Promise<Record<string, string>> => {
+    const supabase = useSupabaseClient<Database>()
+    const user = useSupabaseUser()
+    const { logAction } = useLogger()
+
+    const cleaned: Record<string, string> = {}
+    for (const [k, v] of Object.entries(templates)) {
+      if (typeof v === 'string' && v.trim().length > 0) {
+        cleaned[k] = v.trim()
+      }
+    }
+
+    const { error } = await supabase.from('system_settings').upsert({
+      key: SYSTEM_SETTING_KEYS.ETP_DEFAULT_TEMPLATE,
+      value: JSON.stringify(cleaned),
+      description: 'Minuta padrão customizada das 16 seções do Estudo Técnico Preliminar (ETP)',
+      updated_by: user.value?.id || null,
+    })
+
+    if (error) throw error
+
+    etpDefaultTemplate.value = cleaned
+    await logAction(
+      'UPDATE_ETP_TEMPLATE',
+      `Atualizou a minuta padrão do ETP (${Object.keys(cleaned).length} seção(ões) customizada(s))`,
+    )
+
+    return cleaned
+  }
+
+  const resetEtpDefaultTemplate = async (): Promise<Record<string, string>> => {
+    return await saveEtpDefaultTemplate({})
+  }
+
   return {
     becCatalogUrl,
     fetchBecCatalogUrl,
@@ -406,6 +485,10 @@ export const useSystemSettings = () => {
     fetchDemandBatchSubfolders,
     updateDemandBatchSubfolders,
     resetDemandBatchSubfolders,
+    etpDefaultTemplate,
+    fetchEtpDefaultTemplate,
+    saveEtpDefaultTemplate,
+    resetEtpDefaultTemplate,
     productClassAnnualCeilings,
     fetchProductClassAnnualCeilings,
     upsertProductClassAnnualCeiling,

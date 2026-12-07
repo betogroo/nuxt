@@ -59,6 +59,7 @@ export const APP_ROUTES = {
     iirgdSettings: '/admin/iirgd-settings',
     iirgdDocumentTypes: '/admin/iirgd-document-types',
     settings: '/admin/settings',
+    etpTemplate: '/admin/etp-template',
   },
 
   iirgd: {

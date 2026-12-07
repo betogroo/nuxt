@@ -7,6 +7,7 @@ import EtpsIndexPage from '~/pages/etps/index.vue'
 mockNuxtImport('useHead', () => vi.fn())
 mockNuxtImport('definePageMeta', () => vi.fn())
 mockNuxtImport('useRouter', () => () => ({ push: vi.fn() }))
+mockNuxtImport('usePermissions', () => () => ({ isAdmin: ref(true) }))
 
 const mockEtps = [
   {

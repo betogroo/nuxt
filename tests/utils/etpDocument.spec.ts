@@ -123,4 +123,70 @@ describe('etpDocument', () => {
     expect(plain).toContain('ESTUDO TÉCNICO PRELIMINAR (ETP) Nº 00008/2026')
     expect(plain).toContain('Caneta Esferográfica Azul')
   })
+
+  it('applies global customTemplates with placeholder interpolation and respects ETP override precedence', () => {
+    const sections = buildResolvedEtpSections({
+      etpNumber: '00008/2026',
+      customTemplates: {
+        requesting_area: 'Setor Customizado - SEI {{processo_sei}}',
+        related_contracts: 'Minuta global customizada',
+      },
+      sectionsData: {
+        information_number: '045/2026',
+        pca_publication_date: '10/01/2026',
+        responsibles_text: 'Equipe',
+        overrides: {
+          related_contracts: 'Override específico deste ETP',
+        },
+      },
+      demand: baseDemand,
+      products: baseProducts,
+    })
+
+    expect(sections[2]!.paragraphs[0]).toBe('Setor Customizado - SEI 058.00001234/2026-01')
+    expect(sections[9]!.paragraphs[0]).toBe('Override específico deste ETP')
+  })
+
+  it('cites the exact legal incisos of Lei 14.133/2021 (art. 18, § 1º) and Decreto 68.017/2023 (art. 5º)', () => {
+    const sections = buildResolvedEtpSections({
+      etpNumber: '00008/2026',
+      sectionsData: {
+        information_number: '045/2026',
+        pca_publication_date: '10/01/2026',
+        responsibles_text: 'Equipe',
+        overrides: {},
+      },
+      demand: baseDemand,
+      products: baseProducts,
+    })
+
+    const byNumber = (n: number) => sections[n - 1]!.paragraphs.join(' ')
+
+    expect(byNumber(2)).toContain('art. 18, § 1º, inciso I')
+    expect(byNumber(2)).toContain('art. 5º, inciso I')
+    expect(byNumber(4)).toContain('art. 18, § 1º, inciso III')
+    expect(byNumber(4)).toContain('art. 5º, inciso II')
+    expect(byNumber(5)).toContain('art. 18, § 1º, inciso V')
+    expect(byNumber(5)).toContain('art. 5º, inciso III')
+    expect(byNumber(6)).toContain('art. 18, § 1º, inciso VII')
+    expect(byNumber(6)).toContain('art. 5º, inciso IV')
+    expect(byNumber(7)).toContain('art. 18, § 1º, inciso IV')
+    expect(byNumber(7)).toContain('art. 5º, inciso V')
+    expect(byNumber(8)).toContain('art. 18, § 1º, inciso VI')
+    expect(byNumber(8)).toContain('art. 5º, inciso VI')
+    expect(byNumber(9)).toContain('art. 18, § 1º, inciso VIII')
+    expect(byNumber(9)).toContain('art. 5º, inciso VII')
+    expect(byNumber(10)).toContain('art. 18, § 1º, inciso XI')
+    expect(byNumber(10)).toContain('art. 5º, inciso VIII')
+    expect(byNumber(11)).toContain('art. 18, § 1º, inciso II')
+    expect(byNumber(11)).toContain('art. 5º, inciso IX')
+    expect(byNumber(12)).toContain('art. 18, § 1º, inciso IX')
+    expect(byNumber(12)).toContain('art. 5º, inciso X')
+    expect(byNumber(13)).toContain('art. 18, § 1º, inciso X')
+    expect(byNumber(13)).toContain('art. 5º, inciso XI')
+    expect(byNumber(14)).toContain('art. 18, § 1º, inciso XII')
+    expect(byNumber(14)).toContain('art. 5º, inciso XII')
+    expect(byNumber(15)).toContain('art. 18, § 1º, inciso XIII')
+    expect(byNumber(15)).toContain('art. 5º, inciso XIII')
+  })
 })

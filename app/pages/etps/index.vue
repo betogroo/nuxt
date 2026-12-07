@@ -21,6 +21,7 @@
   useHead({ title: 'Estudos Técnicos Preliminares (ETP)' })
 
   const router = useRouter()
+  const { isAdmin } = usePermissions()
   const { fetchEtps } = useEtps()
 
   const searchQuery = ref('')
@@ -103,7 +104,17 @@
           Documentos de Estudo Técnico Preliminar vinculados às demandas
         </p>
       </div>
-      <div class="d-flex ga-2">
+      <div class="d-flex ga-2 flex-wrap">
+        <UiButton
+          v-if="isAdmin"
+          color="secondary"
+          data-testid="btn-etp-template"
+          prepend-icon="settings"
+          :to="APP_ROUTES.admin.etpTemplate"
+          variant="outline"
+        >
+          Minuta Padrão
+        </UiButton>
         <UiButton
           color="primary"
           data-testid="btn-new-etp"

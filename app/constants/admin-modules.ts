@@ -300,6 +300,18 @@ export function buildAdminModules(badges: AdminPendingBadges): AdminModule[] {
       ],
     },
     {
+      id: 'etp-template',
+      title: 'Minuta Padrão do ETP',
+      description:
+        'Edição dos textos padrão das 16 seções do Estudo Técnico Preliminar e placeholders.',
+      icon: 'document',
+      color: 'primary',
+      to: APP_ROUTES.admin.etpTemplate,
+      category: 'governance',
+      categoryLabel: 'Governança & Segurança',
+      keywords: ['etp', 'minuta', 'estudo técnico preliminar', 'template', 'texto padrão'],
+    },
+    {
       id: 'logs',
       title: 'Trilha de Auditoria',
       description: 'Histórico detalhado de alterações, eventos e rastreabilidade operacional.',
