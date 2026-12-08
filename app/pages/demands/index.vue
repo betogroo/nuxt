@@ -302,7 +302,6 @@
     ptres: '',
     dfd_number: '',
     reserve_note_number: '',
-    tr_number: '',
     risk_matrix_number: '',
     is_historical: false,
     status: 'planning',
@@ -323,7 +322,6 @@
   const [ptres, ptresProps] = defineField('ptres')
   const [dfdNumber] = defineField('dfd_number')
   const [reserveNoteNumber] = defineField('reserve_note_number')
-  const [trNumber] = defineField('tr_number')
   const [riskMatrixNumber] = defineField('risk_matrix_number')
   const [isHistorical, isHistoricalProps] = defineField('is_historical')
   const [demandStatusInput, demandStatusInputProps] = defineField('status')
@@ -374,7 +372,6 @@
           ptres: item.ptres || '',
           dfd_number: item.dfd_number || '',
           reserve_note_number: item.reserve_note_number || '',
-          tr_number: item.tr_number || '',
           risk_matrix_number: item.risk_matrix_number || '',
           is_historical: Boolean(item.is_historical),
           status: item.status || 'planning',
@@ -399,7 +396,6 @@
           ptres: '',
           dfd_number: '',
           reserve_note_number: '',
-          tr_number: '',
           risk_matrix_number: '',
           is_historical: false,
           status: 'planning',
@@ -437,7 +433,6 @@
         ptres: string | null
         dfd_number: string | null
         reserve_note_number: string | null
-        tr_number: string | null
         risk_matrix_number: string | null
         is_historical: boolean
         status?: DemandStatus
@@ -458,7 +453,6 @@
         reserve_note_number: values.reserve_note_number
           ? values.reserve_note_number.trim().toUpperCase()
           : null,
-        tr_number: values.tr_number ? values.tr_number.trim() : null,
         risk_matrix_number: values.risk_matrix_number ? values.risk_matrix_number.trim() : null,
         is_historical: Boolean(values.is_historical),
       }
@@ -1202,7 +1196,6 @@
         v-model:dfd-number="dfdNumber"
         v-model:reserve-note-number="reserveNoteNumber"
         v-model:risk-matrix-number="riskMatrixNumber"
-        v-model:tr-number="trNumber"
         :errors="errors"
       />
 

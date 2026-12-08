@@ -14,12 +14,14 @@ export const SYSTEM_SETTING_KEYS = {
   IR_RETENTION_RATE: 'ir_retention_rate_percent',
   DEMAND_BATCH_SUBFOLDERS: 'demand_batch_subfolders',
   ETP_DEFAULT_TEMPLATE: 'etp_default_template',
+  TR_DEFAULT_TEMPLATE: 'tr_default_template',
 } as const
 
 const becCatalogUrl = ref<string>(DEFAULT_BEC_CATALOG_URL)
 const irRetentionRate = ref<number>(DEFAULT_IR_RETENTION_RATE)
 const demandBatchSubfolders = ref<string[]>([...DEFAULT_DEMAND_BATCH_SUBFOLDERS])
 const etpDefaultTemplate = ref<Record<string, string>>({})
+const trDefaultTemplate = ref<Record<string, string>>({})
 const productClassAnnualCeilings = ref<Record<string, number>>({
   ...DEFAULT_PRODUCT_CLASS_ANNUAL_CEILINGS,
 })
@@ -471,6 +473,64 @@ export const useSystemSettings = () => {
     return await saveEtpDefaultTemplate({})
   }
 
+  const fetchTrDefaultTemplate = async (): Promise<Record<string, string>> => {
+    try {
+      const supabase = useSupabaseClient<Database>()
+      const { data, error } = await supabase
+        .from('system_settings')
+        .select('value')
+        .eq('key', SYSTEM_SETTING_KEYS.TR_DEFAULT_TEMPLATE)
+        .maybeSingle()
+
+      if (error) {
+        console.error('Erro ao buscar minuta padrão do TR:', error)
+        return trDefaultTemplate.value
+      }
+
+      trDefaultTemplate.value = parseEtpDefaultTemplate(data?.value)
+      return trDefaultTemplate.value
+    } catch (err) {
+      console.error('Erro inesperado ao buscar minuta padrão do TR:', err)
+      return trDefaultTemplate.value
+    }
+  }
+
+  const saveTrDefaultTemplate = async (
+    templates: Record<string, string>,
+  ): Promise<Record<string, string>> => {
+    const supabase = useSupabaseClient<Database>()
+    const user = useSupabaseUser()
+    const { logAction } = useLogger()
+
+    const cleaned: Record<string, string> = {}
+    for (const [k, v] of Object.entries(templates)) {
+      if (typeof v === 'string' && v.trim().length > 0) {
+        cleaned[k] = v.trim()
+      }
+    }
+
+    const { error } = await supabase.from('system_settings').upsert({
+      key: SYSTEM_SETTING_KEYS.TR_DEFAULT_TEMPLATE,
+      value: JSON.stringify(cleaned),
+      description: 'Minuta padrão customizada do Termo de Referência (TR)',
+      updated_by: user.value?.id || null,
+    })
+
+    if (error) throw error
+
+    trDefaultTemplate.value = cleaned
+    await logAction(
+      'UPDATE_TR_TEMPLATE',
+      `Atualizou a minuta padrão do TR (${Object.keys(cleaned).length} seção(ões) customizada(s))`,
+    )
+
+    return cleaned
+  }
+
+  const resetTrDefaultTemplate = async (): Promise<Record<string, string>> => {
+    return await saveTrDefaultTemplate({})
+  }
+
   return {
     becCatalogUrl,
     fetchBecCatalogUrl,
@@ -489,6 +549,10 @@ export const useSystemSettings = () => {
     fetchEtpDefaultTemplate,
     saveEtpDefaultTemplate,
     resetEtpDefaultTemplate,
+    trDefaultTemplate,
+    fetchTrDefaultTemplate,
+    saveTrDefaultTemplate,
+    resetTrDefaultTemplate,
     productClassAnnualCeilings,
     fetchProductClassAnnualCeilings,
     upsertProductClassAnnualCeiling,

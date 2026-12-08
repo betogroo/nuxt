@@ -312,6 +312,17 @@ export function buildAdminModules(badges: AdminPendingBadges): AdminModule[] {
       keywords: ['etp', 'minuta', 'estudo técnico preliminar', 'template', 'texto padrão'],
     },
     {
+      id: 'tr-template',
+      title: 'Minuta Padrão do TR',
+      description: 'Edição dos textos padrão das 10 seções e assinaturas do Termo de Referência.',
+      icon: 'document',
+      color: 'indigo',
+      to: APP_ROUTES.admin.trTemplate,
+      category: 'governance',
+      categoryLabel: 'Governança & Segurança',
+      keywords: ['tr', 'minuta', 'termo de referência', 'template', 'texto padrão'],
+    },
+    {
       id: 'logs',
       title: 'Trilha de Auditoria',
       description: 'Histórico detalhado de alterações, eventos e rastreabilidade operacional.',

@@ -26,10 +26,6 @@ export const biddingDocumentsSchemaFields = {
     'A Nota de Reserva deve seguir o formato YYYYNR00000 (ex: 2026NR00045).',
     true,
   ),
-  tr_number: optionalPatternField(
-    NUMBER_YEAR_REGEX,
-    'O Termo de Referência deve seguir o formato 00000/YYYY (ex: 00015/2026).',
-  ),
   risk_matrix_number: optionalPatternField(
     NUMBER_YEAR_REGEX,
     'A Matriz de Risco deve seguir o formato 00000/YYYY (ex: 00003/2026).',

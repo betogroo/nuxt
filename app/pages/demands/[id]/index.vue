@@ -1,7 +1,9 @@
 <script setup lang="ts">
   import DemandBiddingDocumentsFields from '~/components/demands/DemandBiddingDocumentsFields.vue'
   import CreateEtpModal from '~/components/etps/CreateEtpModal.vue'
+  import CreateTrModal from '~/components/trs/CreateTrModal.vue'
   import { useEtps } from '~/composables/useEtps'
+  import { useTrs } from '~/composables/useTrs'
   import { useZodForm } from '~/composables/useZodForm'
   import {
     demandBiddingDocumentsSchema,
@@ -127,6 +129,16 @@
     await refreshDemandEtp()
   }
 
+  const { fetchTrByDemandId } = useTrs()
+  const { data: demandTr, refresh: refreshDemandTr } = useAsyncData(
+    () => `demand-tr-${demandId}`,
+    () => fetchTrByDemandId(demandId),
+  )
+  const isCreateTrModalOpen = ref(false)
+  const handleTrCreated = async () => {
+    await refreshDemandTr()
+  }
+
   // Modal de Edição Rápida de Planejamento
   const {
     errors: epErrors,
@@ -146,7 +158,6 @@
     ptres: '',
     dfd_number: '',
     reserve_note_number: '',
-    tr_number: '',
     risk_matrix_number: '',
   })
 
@@ -162,7 +173,6 @@
   const [epPtres, epPtresProps] = epDefine('ptres')
   const [epDfdNumber] = epDefine('dfd_number')
   const [epReserveNoteNumber] = epDefine('reserve_note_number')
-  const [epTrNumber] = epDefine('tr_number')
   const [epRiskMatrixNumber] = epDefine('risk_matrix_number')
 
   const resolvedBudgetCodes = computed(() => resolveDemandBudgetCodes(demand.value))
@@ -191,7 +201,6 @@
           ptres: demand.value.ptres || '',
           dfd_number: demand.value.dfd_number || '',
           reserve_note_number: demand.value.reserve_note_number || '',
-          tr_number: demand.value.tr_number || '',
           risk_matrix_number: demand.value.risk_matrix_number || '',
         },
       })
@@ -219,7 +228,6 @@
           ptres: string | null
           dfd_number: string | null
           reserve_note_number: string | null
-          tr_number: string | null
           risk_matrix_number: string | null
         } = {
           name: values.name,
@@ -235,7 +243,6 @@
           reserve_note_number: values.reserve_note_number
             ? values.reserve_note_number.trim().toUpperCase()
             : null,
-          tr_number: values.tr_number ? values.tr_number.trim() : null,
           risk_matrix_number: values.risk_matrix_number ? values.risk_matrix_number.trim() : null,
         }
         if (isAdmin.value && values.internal_process_number) {
@@ -271,13 +278,11 @@
   } = useZodForm(demandBiddingDocumentsSchema, {
     dfd_number: '',
     reserve_note_number: '',
-    tr_number: '',
     risk_matrix_number: '',
   })
 
   const [bdDfdNumber] = bdDefine('dfd_number')
   const [bdReserveNoteNumber] = bdDefine('reserve_note_number')
-  const [bdTrNumber] = bdDefine('tr_number')
   const [bdRiskMatrixNumber] = bdDefine('risk_matrix_number')
 
   const editBiddingDocsModal = useModal({})
@@ -288,7 +293,6 @@
       values: {
         dfd_number: demand.value.dfd_number || '',
         reserve_note_number: demand.value.reserve_note_number || '',
-        tr_number: demand.value.tr_number || '',
         risk_matrix_number: demand.value.risk_matrix_number || '',
       },
     })
@@ -304,7 +308,6 @@
           reserve_note_number: values.reserve_note_number
             ? values.reserve_note_number.trim().toUpperCase()
             : null,
-          tr_number: values.tr_number ? values.tr_number.trim() : null,
           risk_matrix_number: values.risk_matrix_number ? values.risk_matrix_number.trim() : null,
         })
         await refreshDemand()
@@ -2096,7 +2099,32 @@
                 <UiCol cols="12" md="4" sm="6">
                   <div class="text-caption text-grey">Termo de Referência (TR)</div>
                   <div class="text-body-1 font-weight-medium" data-testid="demand-tr-number">
-                    {{ demand?.tr_number || '-' }}
+                    <NuxtLink
+                      v-if="demandTr"
+                      class="text-primary text-decoration-none d-inline-flex align-center ga-1 font-weight-bold"
+                      data-testid="demand-tr-link"
+                      :to="APP_ROUTES.trs.detail(demandTr.id)"
+                    >
+                      <UiIcon name="document" size="16" />
+                      {{ demandTr.tr_number }}
+                    </NuxtLink>
+                    <div v-else-if="canWorkOnDemand" class="d-flex flex-column align-start ga-1">
+                      <UiButton
+                        color="primary"
+                        data-testid="btn-create-demand-tr"
+                        :disabled="!items || items.length === 0"
+                        prepend-icon="plus"
+                        size="xs"
+                        variant="outline"
+                        @click="isCreateTrModalOpen = true"
+                      >
+                        Criar TR
+                      </UiButton>
+                      <span v-if="!items || items.length === 0" class="text-caption text-grey">
+                        Adicione ao menos 1 produto para criar o TR
+                      </span>
+                    </div>
+                    <span v-else>-</span>
                   </div>
                 </UiCol>
                 <UiCol cols="12" md="4" sm="6">
@@ -3961,7 +3989,6 @@
         v-model:dfd-number="epDfdNumber"
         v-model:reserve-note-number="epReserveNoteNumber"
         v-model:risk-matrix-number="epRiskMatrixNumber"
-        v-model:tr-number="epTrNumber"
         :errors="epErrors"
       />
 
@@ -3993,7 +4020,6 @@
         v-model:dfd-number="bdDfdNumber"
         v-model:reserve-note-number="bdReserveNoteNumber"
         v-model:risk-matrix-number="bdRiskMatrixNumber"
-        v-model:tr-number="bdTrNumber"
         :errors="bdErrors"
       />
 
@@ -4304,6 +4330,14 @@
       :demand-name="demand?.name || null"
       :products-count="items?.length || 0"
       @created="handleEtpCreated"
+    />
+
+    <CreateTrModal
+      v-model="isCreateTrModalOpen"
+      :demand-id="demandId"
+      :demand-name="demand?.name || null"
+      :products-count="items?.length || 0"
+      @created="handleTrCreated"
     />
   </UiContainer>
 </template>

@@ -34,6 +34,11 @@ export const APP_ROUTES = {
     detail: (id: string) => `/etps/${id}`,
   },
 
+  trs: {
+    index: '/trs',
+    detail: (id: string) => `/trs/${id}`,
+  },
+
   suppliers: {
     index: '/suppliers',
     detail: (id: string) => `/suppliers/${id}`,
@@ -60,6 +65,7 @@ export const APP_ROUTES = {
     iirgdDocumentTypes: '/admin/iirgd-document-types',
     settings: '/admin/settings',
     etpTemplate: '/admin/etp-template',
+    trTemplate: '/admin/tr-template',
   },
 
   iirgd: {

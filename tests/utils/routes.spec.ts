@@ -43,9 +43,12 @@ describe('utils/routes', () => {
     expect(APP_ROUTES.commitments.detail('a/b')).toBe('/commitments/A%2FB')
   })
 
-  it('builds ETP routes by UUID', () => {
+  it('builds ETP and TR routes by UUID', () => {
     expect(APP_ROUTES.etps.index).toBe('/etps')
     expect(APP_ROUTES.etps.detail('etp-uuid-1')).toBe('/etps/etp-uuid-1')
     expect(APP_ROUTES.admin.etpTemplate).toBe('/admin/etp-template')
+    expect(APP_ROUTES.trs.index).toBe('/trs')
+    expect(APP_ROUTES.trs.detail('tr-uuid-1')).toBe('/trs/tr-uuid-1')
+    expect(APP_ROUTES.admin.trTemplate).toBe('/admin/tr-template')
   })
 })
