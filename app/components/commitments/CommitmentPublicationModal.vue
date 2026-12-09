@@ -5,6 +5,7 @@
     type CommitmentItemWithTotals,
     type CommitmentRow,
   } from '~/composables/useCommitments'
+  import { isCommitmentCycleCompleted } from '~/constants/demand-item-status'
   import { useCopyToClipboard } from '~/composables/useCopyToClipboard'
   import { useToast } from '~/composables/useToast'
   import {
@@ -48,13 +49,12 @@
   )
 
   const canShowPublishStatusButton = computed(
-    () =>
-      Boolean(props.commitment) &&
-      props.commitment?.status !== 'cancelled' &&
-      props.commitment?.status !== 'completed',
+    () => Boolean(props.commitment) && props.commitment?.status !== 'cancelled',
   )
 
-  const isAlreadyPublished = computed(() => props.commitment?.status === 'commitment_published')
+  const hasBankOrder = computed(() => Boolean(props.commitment?.bank_order_number))
+
+  const isAlreadyPublished = computed(() => isCommitmentCycleCompleted(props.commitment?.status))
 
   const publicationData = computed(() =>
     buildCommitmentPublicationData(props.commitment, props.items, props.totalAmount),
@@ -134,7 +134,13 @@
   }
 
   const handleMarkAsPublished = async () => {
-    if (!props.commitment || isAlreadyPublished.value || isUpdatingStatus.value) return
+    if (
+      !props.commitment ||
+      isAlreadyPublished.value ||
+      !hasBankOrder.value ||
+      isUpdatingStatus.value
+    )
+      return
     isUpdatingStatus.value = true
     statusUpdateError.value = null
     try {
@@ -143,7 +149,9 @@
         commitmentNumber: props.commitment.commitment_number,
         status: 'commitment_published',
       })
-      toast.success('Status da Nota de Empenho alterado para Empenho Publicado!')
+      toast.success(
+        'Status da Nota de Empenho alterado para Empenho Publicado! Ciclo da NE concluído.',
+      )
       emit('published')
       closeModal()
     } catch (err: unknown) {
@@ -312,6 +320,17 @@
         </div>
       </UiCard>
 
+      <UiAlert
+        v-if="canShowPublishStatusButton && !isAlreadyPublished && !hasBankOrder"
+        class="mt-3"
+        data-testid="alert-bank-order-required"
+        type="warning"
+        variant="soft"
+      >
+        Cadastre a Ordem Bancária (OB) para habilitar a alteração do status para
+        <strong>Empenho Publicado</strong>.
+      </UiAlert>
+
       <UiAlert v-if="statusUpdateError" class="mt-3" type="error" variant="soft">
         {{ statusUpdateError }}
       </UiAlert>
@@ -344,7 +363,7 @@
             v-if="canShowPublishStatusButton"
             color="success"
             data-testid="btn-mark-commitment-published"
-            :disabled="isAlreadyPublished"
+            :disabled="isAlreadyPublished || !hasBankOrder"
             :loading="isUpdatingStatus"
             prepend-icon="checkCircle"
             variant="solid"

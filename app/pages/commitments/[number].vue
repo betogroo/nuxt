@@ -16,6 +16,7 @@
     getDemandItemExecutionStatusColor,
     getDemandItemExecutionStatusIcon,
     getDemandItemExecutionStatusStepIndex,
+    isCommitmentCycleCompleted,
     type DemandItemExecutionStatus,
   } from '~/constants/demand-item-status'
   import {
@@ -100,10 +101,20 @@
     return getDemandItemExecutionStatusStepIndex(commitment.value.status)
   })
 
+  const isConcluded = computed(() => isCommitmentCycleCompleted(commitment.value?.status))
+
+  const isCurrentTimelineStep = (stepKey: DemandItemExecutionStatus): boolean => {
+    if (!commitment.value) return false
+    if (commitment.value.status === stepKey) return true
+    return isConcluded.value && stepKey === 'commitment_published'
+  }
+
   const canManageFinancialDocs = computed(() => {
     if (!commitment.value) return false
     if (commitment.value.status === 'cancelled') return false
-    return ['delivered', 'commitment_published', 'completed'].includes(commitment.value.status)
+    return ['delivered', 'bank_order_issued', 'commitment_published', 'completed'].includes(
+      commitment.value.status,
+    )
   })
 
   const ordinaryLiquidations = computed(() => liquidations.value.filter(isOrdinaryLiquidationNote))
@@ -196,7 +207,11 @@
   const statusErrorDetails = ref('')
 
   const logisticsStatusOptions = computed(() =>
-    DEMAND_ITEM_EXECUTION_STATUS_OPTIONS.filter((opt) => opt.value !== 'cancelled'),
+    DEMAND_ITEM_EXECUTION_STATUS_OPTIONS.filter((opt) => {
+      if (opt.value === 'cancelled') return false
+      if (opt.value === 'commitment_published' && !hasBankOrder.value) return false
+      return true
+    }),
   )
 
   const openLogisticsStatusModal = (initialStatus?: DemandItemExecutionStatus) => {
@@ -212,6 +227,9 @@
     if (commitment.value.status === 'cancelled') {
       return false
     }
+    if (stepKey === 'commitment_published' && !hasBankOrder.value) {
+      return false
+    }
     return Boolean(stepKey)
   }
 
@@ -225,6 +243,9 @@
     if (!commitment.value) return undefined
     if (commitment.value.status === 'cancelled') {
       return undefined
+    }
+    if (stepKey === 'commitment_published' && !hasBankOrder.value) {
+      return 'Cadastre a Ordem Bancária (OB) para habilitar a publicação do empenho'
     }
     if (commitment.value.status === stepKey) {
       return 'Etapa atual (clique para registrar observação)'
@@ -415,7 +436,7 @@
       await refresh()
       if (parsed.data.bank_order_number && parsed.data.disbursement_program_paid_at) {
         toast.success(
-          `Pagamento da PD ${parsed.data.disbursement_program_number} e Ordem Bancária ${parsed.data.bank_order_number} registrados! NE concluída.`,
+          `Pagamento da PD ${parsed.data.disbursement_program_number} e Ordem Bancária ${parsed.data.bank_order_number} registrados! Status atualizado para OB Emitida.`,
         )
       } else {
         toast.success(
@@ -502,7 +523,7 @@
       })
       await refresh()
       toast.success(
-        `Ordem Bancária ${parsed.data.bank_order_number} emitida! Nota de Empenho e itens concluídos.`,
+        `Ordem Bancária ${parsed.data.bank_order_number} emitida! Status atualizado para OB Emitida.`,
       )
       obModal.close()
     })
@@ -689,9 +710,7 @@
           Gerar Extrato
         </UiButton>
         <UiButton
-          v-if="
-            commitment && commitment.status !== 'completed' && commitment.status !== 'cancelled'
-          "
+          v-if="commitment && !isConcluded && commitment.status !== 'cancelled'"
           color="error"
           prepend-icon="closeCircle"
           size="sm"
@@ -830,10 +849,7 @@
               />
             </div>
 
-            <div
-              v-if="commitment.status !== 'completed' && commitment.status !== 'cancelled'"
-              class="mt-3"
-            >
+            <div v-if="!isConcluded && commitment.status !== 'cancelled'" class="mt-3">
               <UiButton
                 color="error"
                 prepend-icon="closeCircle"
@@ -909,8 +925,32 @@
       <UiCard class="pa-5 mb-6" elevation="1" variant="outline">
         <div class="d-flex flex-wrap justify-space-between align-center mb-4 ga-2">
           <div>
-            <div class="text-subtitle-1 font-weight-bold">
-              1. Fluxo Logístico e Entrega da Mercadoria
+            <div class="d-flex align-center flex-wrap ga-2">
+              <div class="text-subtitle-1 font-weight-bold">
+                1. Fluxo Logístico e Entrega da Mercadoria
+              </div>
+              <UiChip
+                :color="
+                  commitment.status === 'cancelled' || commitment.status === 'error'
+                    ? 'error'
+                    : isConcluded
+                      ? 'success'
+                      : getDemandItemExecutionStatusColor(commitment.status)
+                "
+                data-testid="badge-current-logistics-step"
+                size="xs"
+                :variant="isConcluded ? 'solid' : 'soft'"
+              >
+                <template v-if="commitment.status === 'cancelled'">Cancelado</template>
+                <template v-else-if="commitment.status === 'error'">Erro na Execução</template>
+                <template v-else-if="isConcluded">
+                  Etapa 8/8 · Empenho Publicado (Concluído)
+                </template>
+                <template v-else>
+                  Etapa {{ currentStepIndex + 1 }}/{{ DEMAND_ITEM_EXECUTION_FLOW.length }} ·
+                  {{ formatDemandItemExecutionStatus(commitment.status) }}
+                </template>
+              </UiChip>
             </div>
             <div class="text-caption text-grey-darken-1">
               O status logístico abaixo é aplicado de forma unificada a todos os itens desta Nota de
@@ -920,7 +960,7 @@
 
           <div v-if="commitment.status !== 'cancelled'" class="d-flex align-center ga-2">
             <UiButton
-              v-if="commitment.status !== 'completed'"
+              v-if="!isConcluded"
               color="error"
               prepend-icon="closeCircle"
               size="sm"
@@ -941,38 +981,96 @@
           </div>
         </div>
 
-        <!-- Linha do Tempo de Etapas -->
-        <div class="d-flex flex-wrap ga-2 align-center">
-          <template v-for="(stepKey, idx) in DEMAND_ITEM_EXECUTION_FLOW" :key="stepKey">
-            <UiChip
+        <!-- Linha do Tempo de Etapas (Stepper Horizontal em Linha Única) -->
+        <div class="commitment-stepper-scroll">
+          <div class="commitment-stepper" data-testid="commitment-logistics-stepper">
+            <button
+              v-for="(stepKey, idx) in DEMAND_ITEM_EXECUTION_FLOW"
+              :key="stepKey"
+              class="commitment-stepper__step"
               :class="{
-                'cursor-pointer': isStepClickable(stepKey),
+                'commitment-stepper__step--clickable': isStepClickable(stepKey),
+                'commitment-stepper__step--done':
+                  idx < currentStepIndex || (isConcluded && stepKey === 'commitment_published'),
+                'commitment-stepper__step--current': isCurrentTimelineStep(stepKey) && !isConcluded,
+                'commitment-stepper__step--concluded':
+                  isConcluded && stepKey === 'commitment_published',
+                'commitment-stepper__step--locked':
+                  stepKey === 'commitment_published' && !isConcluded && !hasBankOrder,
               }"
-              :color="
-                commitment.status === stepKey
-                  ? getDemandItemExecutionStatusColor(stepKey)
-                  : idx < currentStepIndex
-                    ? 'success'
-                    : 'default'
-              "
-              :prepend-icon="
-                idx < currentStepIndex ? 'checkCircle' : getDemandItemExecutionStatusIcon(stepKey)
-              "
-              size="sm"
+              :data-testid="`logistics-step-${stepKey}`"
               :title="getStepTooltip(stepKey)"
-              :variant="commitment.status === stepKey ? 'solid' : 'soft'"
+              type="button"
               @click="handleStepClick(stepKey)"
             >
-              {{ idx + 1 }}. {{ formatDemandItemExecutionStatus(stepKey) }}
-            </UiChip>
-            <UiIcon
-              v-if="idx < DEMAND_ITEM_EXECUTION_FLOW.length - 1"
-              color="grey"
-              name="chevronRight"
-              size="16"
-            />
-          </template>
+              <span
+                v-if="idx > 0"
+                class="commitment-stepper__connector commitment-stepper__connector--left"
+                :class="{
+                  'commitment-stepper__connector--active': idx <= currentStepIndex || isConcluded,
+                }"
+              />
+              <span
+                v-if="idx < DEMAND_ITEM_EXECUTION_FLOW.length - 1"
+                class="commitment-stepper__connector commitment-stepper__connector--right"
+                :class="{
+                  'commitment-stepper__connector--active': idx < currentStepIndex || isConcluded,
+                }"
+              />
+
+              <span class="commitment-stepper__node">
+                <UiIcon
+                  v-if="
+                    idx < currentStepIndex || (isConcluded && stepKey === 'commitment_published')
+                  "
+                  name="check"
+                  size="16"
+                />
+                <span v-else>{{ idx + 1 }}</span>
+              </span>
+
+              <span class="commitment-stepper__label">
+                {{ idx + 1 }}. {{ formatDemandItemExecutionStatus(stepKey) }}
+              </span>
+
+              <span
+                v-if="isConcluded && stepKey === 'commitment_published'"
+                class="commitment-stepper__tag commitment-stepper__tag--concluded"
+              >
+                Concluído
+              </span>
+              <span
+                v-else-if="isCurrentTimelineStep(stepKey) && commitment.status !== 'cancelled'"
+                class="commitment-stepper__tag commitment-stepper__tag--current"
+              >
+                Atual
+              </span>
+            </button>
+          </div>
         </div>
+
+        <UiAlert
+          v-if="isConcluded"
+          class="mt-4"
+          data-testid="alert-ne-cycle-concluded"
+          icon="checkCircle"
+          type="success"
+          variant="soft"
+        >
+          <strong>Ciclo da Nota de Empenho concluído.</strong> Empenho publicado e sem pendências
+          adicionais nesta NE.
+        </UiAlert>
+        <UiAlert
+          v-else-if="commitment.status === 'bank_order_issued'"
+          class="mt-4"
+          data-testid="alert-ne-awaiting-publication"
+          icon="info"
+          type="info"
+          variant="soft"
+        >
+          <strong>Ordem Bancária emitida.</strong> Para concluir o ciclo desta NE, clique em
+          <strong>Gerar Publicação</strong> ou na etapa <strong>8. Empenho Publicado</strong>.
+        </UiAlert>
 
         <div v-if="commitment.observation" class="mt-3 text-caption text-grey-darken-2">
           <strong>Observações da NE:</strong> {{ commitment.observation }}
@@ -988,8 +1086,8 @@
             </div>
             <div class="text-caption text-grey-darken-1">
               Após a entrega definitiva da mercadoria, o financeiro emite as Notas de Liquidação
-              (mínimo 2 normais), o Programa de Desembolso e, ao registrar a data de pagamento,
-              informa o número da Ordem Bancária que encerra o item.
+              (mínimo 2 normais), o Programa de Desembolso e, ao registrar a Ordem Bancária, o
+              status avança para OB Emitida, liberando a publicação final do empenho.
             </div>
           </div>
           <div class="d-flex align-center ga-2 flex-wrap">
@@ -1552,7 +1650,7 @@
         variant="outline"
       />
 
-      <UiAlert class="mt-3" type="info" variant="tonal">
+      <UiAlert v-if="!isConcluded" class="mt-3" type="info" variant="tonal">
         <div class="d-flex align-center justify-space-between flex-wrap ga-2">
           <span class="text-caption">
             Precisa cancelar este empenho por inadimplemento ou desistência do fornecedor?
@@ -1838,3 +1936,148 @@
     />
   </div>
 </template>
+
+<style scoped>
+  .commitment-stepper-scroll {
+    overflow-x: auto;
+    padding: 8px 2px 4px;
+  }
+
+  .commitment-stepper {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(96px, 1fr));
+    align-items: start;
+    width: 100%;
+  }
+
+  .commitment-stepper__step {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 4px 4px 6px;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    text-align: center;
+    color: inherit;
+    cursor: default;
+    transition: background-color 0.15s ease;
+  }
+
+  .commitment-stepper__step--clickable {
+    cursor: pointer;
+  }
+
+  .commitment-stepper__step--clickable:hover {
+    background-color: rgba(var(--v-theme-primary), 0.06);
+  }
+
+  .commitment-stepper__step--locked {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .commitment-stepper__connector {
+    position: absolute;
+    top: 19px;
+    height: 2px;
+    width: 50%;
+    background-color: rgba(var(--v-border-color), 0.28);
+    z-index: 0;
+  }
+
+  .commitment-stepper__connector--left {
+    left: 0;
+  }
+
+  .commitment-stepper__connector--right {
+    right: 0;
+  }
+
+  .commitment-stepper__connector--active {
+    background-color: rgb(var(--v-theme-success));
+  }
+
+  .commitment-stepper__node {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    background-color: rgb(var(--v-theme-surface));
+    border: 2px solid rgba(var(--v-border-color), 0.35);
+    color: rgba(var(--v-theme-on-surface), 0.6);
+    transition:
+      transform 0.15s ease,
+      box-shadow 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .commitment-stepper__step--done .commitment-stepper__node {
+    background-color: rgb(var(--v-theme-success));
+    border-color: rgb(var(--v-theme-success));
+    color: rgb(var(--v-theme-on-success));
+  }
+
+  .commitment-stepper__step--current .commitment-stepper__node {
+    background-color: rgb(var(--v-theme-primary));
+    border-color: rgb(var(--v-theme-primary));
+    color: rgb(var(--v-theme-on-primary));
+    box-shadow: 0 0 0 4px rgba(var(--v-theme-primary), 0.2);
+    transform: scale(1.06);
+  }
+
+  .commitment-stepper__step--concluded .commitment-stepper__node {
+    box-shadow: 0 0 0 4px rgba(var(--v-theme-success), 0.22);
+    transform: scale(1.06);
+  }
+
+  .commitment-stepper__label {
+    margin-top: 6px;
+    font-size: 0.72rem;
+    line-height: 1.25;
+    font-weight: 500;
+    color: rgba(var(--v-theme-on-surface), 0.72);
+    max-width: 108px;
+  }
+
+  .commitment-stepper__step--done .commitment-stepper__label {
+    color: rgba(var(--v-theme-on-surface), 0.88);
+  }
+
+  .commitment-stepper__step--current .commitment-stepper__label {
+    font-weight: 700;
+    color: rgb(var(--v-theme-primary));
+  }
+
+  .commitment-stepper__step--concluded .commitment-stepper__label {
+    font-weight: 700;
+    color: rgb(var(--v-theme-success));
+  }
+
+  .commitment-stepper__tag {
+    margin-top: 3px;
+    padding: 1px 6px;
+    border-radius: 9999px;
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .commitment-stepper__tag--current {
+    background-color: rgba(var(--v-theme-primary), 0.14);
+    color: rgb(var(--v-theme-primary));
+  }
+
+  .commitment-stepper__tag--concluded {
+    background-color: rgba(var(--v-theme-success), 0.16);
+    color: rgb(var(--v-theme-success));
+  }
+</style>

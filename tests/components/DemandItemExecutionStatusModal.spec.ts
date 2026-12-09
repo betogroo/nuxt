@@ -266,7 +266,7 @@ describe('DemandItemExecutionStatusModal', () => {
       statusOptions: Array<{ title: string; value: string }>
     }
     const values = vm.statusOptions.map((o) => o.value)
+    expect(values).toContain('bank_order_issued')
     expect(values).toContain('commitment_published')
-    expect(values).toContain('completed')
   })
 })

@@ -10,8 +10,8 @@ export const DEMAND_ITEM_EXECUTION_FLOW: DemandItemExecutionStatus[] = [
   'commitment_confirmed',
   'shipped',
   'delivered',
+  'bank_order_issued',
   'commitment_published',
-  'completed',
 ]
 
 export const DEMAND_ITEM_EXECUTION_STATUS_LABELS: Record<DemandItemExecutionStatus, string> = {
@@ -21,6 +21,7 @@ export const DEMAND_ITEM_EXECUTION_STATUS_LABELS: Record<DemandItemExecutionStat
   commitment_confirmed: 'Empenho Confirmado',
   shipped: 'Enviado',
   delivered: 'Entregue',
+  bank_order_issued: 'OB Emitida',
   commitment_published: 'Empenho Publicado',
   completed: 'Concluído',
   error: 'Erro',
@@ -34,7 +35,8 @@ export const DEMAND_ITEM_EXECUTION_STATUS_COLORS: Record<DemandItemExecutionStat
   commitment_confirmed: 'teal',
   shipped: 'blue',
   delivered: 'cyan',
-  commitment_published: 'deep-purple',
+  bank_order_issued: 'deep-purple',
+  commitment_published: 'success',
   completed: 'success',
   error: 'error',
   cancelled: 'error',
@@ -47,10 +49,17 @@ export const DEMAND_ITEM_EXECUTION_STATUS_ICONS: Record<DemandItemExecutionStatu
   commitment_confirmed: 'recordsList',
   shipped: 'delivery',
   delivered: 'packageSolid',
-  commitment_published: 'document',
+  bank_order_issued: 'check',
+  commitment_published: 'success',
   completed: 'success',
   error: 'alert',
   cancelled: 'closeCircle',
+}
+
+export function isCommitmentCycleCompleted(
+  status: DemandItemExecutionStatus | null | undefined,
+): boolean {
+  return status === 'commitment_published' || status === 'completed'
 }
 
 export const ALL_DEMAND_ITEM_EXECUTION_STATUSES: DemandItemExecutionStatus[] = [
@@ -99,6 +108,7 @@ export function getDemandItemExecutionStatusStepIndex(
   status: DemandItemExecutionStatus | null | undefined,
 ): number {
   if (!status) return 0
+  if (status === 'completed') return DEMAND_ITEM_EXECUTION_FLOW.length - 1
   const idx = DEMAND_ITEM_EXECUTION_FLOW.indexOf(status)
   return idx >= 0 ? idx : 0
 }

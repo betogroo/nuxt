@@ -15,6 +15,7 @@
     formatDemandItemExecutionStatus,
     getDemandItemExecutionStatusColor,
     getDemandItemExecutionStatusIcon,
+    isCommitmentCycleCompleted,
   } from '~/constants/demand-item-status'
   import { commitmentIssueDateFormSchema } from '~/schemas/forms/commitment'
   import { formatCnpj, formatCurrency, formatDate, getTodayDateString } from '~/utils/formatters'
@@ -183,9 +184,9 @@
       ].includes(c.status),
     ).length
     const awaitingFinancial = list.filter((c) =>
-      ['delivered', 'commitment_published'].includes(c.status),
+      ['delivered', 'bank_order_issued'].includes(c.status),
     ).length
-    const completed = list.filter((c) => c.status === 'completed').length
+    const completed = list.filter((c) => isCommitmentCycleCompleted(c.status)).length
     const cancelled = list.filter((c) => c.status === 'cancelled').length
     const totalAmount = list
       .filter((c) => c.status !== 'cancelled')

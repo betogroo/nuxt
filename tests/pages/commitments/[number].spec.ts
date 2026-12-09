@@ -670,12 +670,11 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
     // commitment.status is 'delivered'
     expect(vm.statusModal.isOpen.value).toBe(false)
 
-    // Find chip for 'commitment_sent' (3. Empenho Enviado)
-    const chips = wrapper.findAll('.ui-chip')
-    const sentChip = chips.find((c) => c.text().includes('Empenho Enviado'))
-    expect(sentChip).toBeDefined()
+    // Find step button for 'commitment_sent' (3. Empenho Enviado)
+    const sentStep = wrapper.find('[data-testid="logistics-step-commitment_sent"]')
+    expect(sentStep.exists()).toBe(true)
 
-    await sentChip!.trigger('click')
+    await sentStep.trigger('click')
 
     expect(vm.statusModal.isOpen.value).toBe(true)
     expect(vm.selectedNewStatus).toBe('commitment_sent')
@@ -695,7 +694,9 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
     )
   })
 
-  it('renders 8 renumbered logistics steps including 7. Empenho Publicado and 8. Concluído and opens modal when clicking completed', async () => {
+  it('renders 8 logistics steps including 7. OB Emitida and 8. Empenho Publicado and requires OB before clicking Empenho Publicado', async () => {
+    mockDetailData.value.commitment.bank_order_number = null
+
     const wrapper = mount(CommitmentDetailPage, {
       global: {
         stubs,
@@ -704,16 +705,26 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const vm = wrapper.vm as any
 
-    const chips = wrapper.findAll('.ui-chip')
-    const publishedChip = chips.find((c) => c.text().includes('7. Empenho Publicado'))
-    const completedChip = chips.find((c) => c.text().includes('8. Concluído'))
-    expect(publishedChip).toBeDefined()
-    expect(completedChip).toBeDefined()
+    const stepper = wrapper.find('[data-testid="commitment-logistics-stepper"]')
+    expect(stepper.exists()).toBe(true)
+    const obStep = wrapper.find('[data-testid="logistics-step-bank_order_issued"]')
+    const publishedStep = wrapper.find('[data-testid="logistics-step-commitment_published"]')
+    expect(obStep.exists()).toBe(true)
+    expect(obStep.text()).toContain('7. OB Emitida')
+    expect(publishedStep.exists()).toBe(true)
+    expect(publishedStep.text()).toContain('8. Empenho Publicado')
 
-    await completedChip!.trigger('click')
+    // Without OB registered, clicking 8. Empenho Publicado must not open modal
+    await publishedStep.trigger('click')
+    expect(vm.statusModal.isOpen.value).toBe(false)
+
+    // With OB registered, clicking 8. Empenho Publicado opens modal pre-selected
+    mockDetailData.value.commitment.bank_order_number = '2026OB00001'
+    await wrapper.vm.$nextTick()
+    await publishedStep.trigger('click')
 
     expect(vm.statusModal.isOpen.value).toBe(true)
-    expect(vm.selectedNewStatus).toBe('completed')
+    expect(vm.selectedNewStatus).toBe('commitment_published')
   })
 
   it('blocks clicking steps when commitment is cancelled', async () => {
@@ -727,11 +738,10 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const vm = wrapper.vm as any
 
-    const chips = wrapper.findAll('.ui-chip')
-    const shippedChip = chips.find((c) => c.text().includes('Enviado'))
-    expect(shippedChip).toBeDefined()
+    const shippedStep = wrapper.find('[data-testid="logistics-step-shipped"]')
+    expect(shippedStep.exists()).toBe(true)
 
-    await shippedChip!.trigger('click')
+    await shippedStep.trigger('click')
 
     expect(vm.statusModal.isOpen.value).toBe(false)
   })
@@ -821,5 +831,48 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
     })
     expect(mockToast.success).toHaveBeenCalledWith('Data de emissão da Nota de Empenho atualizada!')
     expect(vm.issueDateModal.isOpen.value).toBe(false)
+  })
+
+  it('highlights step 8 in green as concluded for commitment_published and legacy completed, hides cancel button, and shows concluded alert', async () => {
+    for (const status of ['commitment_published', 'completed'] as const) {
+      mockDetailData.value.commitment.status = status
+      mockDetailData.value.commitment.bank_order_number = '2026OB00001'
+
+      const wrapper = mount(CommitmentDetailPage, {
+        global: {
+          stubs,
+        },
+      })
+
+      const finalStep = wrapper.find('[data-testid="logistics-step-commitment_published"]')
+      expect(finalStep.exists()).toBe(true)
+      expect(finalStep.classes()).toContain('commitment-stepper__step--concluded')
+      expect(finalStep.text()).toContain('8. Empenho Publicado')
+      expect(finalStep.text()).toContain('Concluído')
+      expect(wrapper.find('[data-testid="badge-current-logistics-step"]').text()).toContain(
+        'Concluído',
+      )
+      expect(wrapper.find('[data-testid="alert-ne-cycle-concluded"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="alert-ne-awaiting-publication"]').exists()).toBe(false)
+
+      const cancelBtn = wrapper
+        .findAll('button')
+        .find((btn) => btn.text().includes('Cancelar Empenho'))
+      expect(cancelBtn).toBeUndefined()
+    }
+  })
+
+  it('shows awaiting publication guidance banner when status is bank_order_issued', () => {
+    mockDetailData.value.commitment.status = 'bank_order_issued'
+    mockDetailData.value.commitment.bank_order_number = '2026OB00001'
+
+    const wrapper = mount(CommitmentDetailPage, {
+      global: {
+        stubs,
+      },
+    })
+
+    expect(wrapper.find('[data-testid="alert-ne-awaiting-publication"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="alert-ne-cycle-concluded"]').exists()).toBe(false)
   })
 })

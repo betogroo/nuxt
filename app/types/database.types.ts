@@ -1840,6 +1840,7 @@ export type Database = {
         | 'commitment_confirmed'
         | 'shipped'
         | 'delivered'
+        | 'bank_order_issued'
         | 'commitment_published'
         | 'completed'
         | 'error'
@@ -2013,6 +2014,7 @@ export const Constants = {
         'commitment_confirmed',
         'shipped',
         'delivered',
+        'bank_order_issued',
         'commitment_published',
         'completed',
         'error',

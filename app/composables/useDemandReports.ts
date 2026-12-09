@@ -1529,6 +1529,7 @@ export const COMMITTED_EXECUTION_STATUSES: DemandItemExecutionStatus[] = [
   'commitment_confirmed',
   'shipped',
   'delivered',
+  'bank_order_issued',
   'commitment_published',
   'completed',
 ]

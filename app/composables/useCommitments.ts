@@ -1,5 +1,8 @@
 import type { Database } from '~/types/database.types'
-import type { DemandItemExecutionStatus } from '~/constants/demand-item-status'
+import {
+  isCommitmentCycleCompleted,
+  type DemandItemExecutionStatus,
+} from '~/constants/demand-item-status'
 import type { DemandItemStatusHistoryRow, DemandProductRow } from '~/composables/useDemandProducts'
 import { getItemDisputeResult, getItemSubtotal, getWinningBid } from '~/utils/bids'
 import {
@@ -310,42 +313,19 @@ export const useCommitments = () => {
     }
   }
 
-  const updateCommitmentLogisticsStatus = async (params: {
-    commitmentId: string
+  const syncLinkedItemsExecutionStatus = async (params: {
     commitmentNumber: string
     status: DemandItemExecutionStatus
     observation?: string | null
     errorDetails?: string | null
-  }) => {
-    const normalized = normalizeSiafemNumber(params.commitmentNumber)
-    if (params.status === 'cancelled') {
-      throw new Error(
-        'Para cancelar a Nota de Empenho, utilize o procedimento específico de cancelamento.',
-      )
-    }
-
-    const now = new Date().toISOString()
-    const cleanObservation = params.observation?.trim() || null
-    const cleanErrorDetails = params.status === 'error' ? params.errorDetails?.trim() || null : null
-
-    const { error: updateCommitmentErr } = await supabase
-      .from('demand_commitments')
-      .update({
-        status: params.status,
-        observation: cleanObservation,
-        error_details: cleanErrorDetails,
-        updated_at: now,
-      })
-      .eq('id', params.commitmentId)
-
-    if (updateCommitmentErr) throw updateCommitmentErr
-
+    now: string
+  }): Promise<number> => {
     const { data: linkedItems, error: fetchItemsErr } = await supabase
       .from('demand_products')
       .select(
         'id, execution_status, quantity, demand_product_bids(id, supplier_id, amount, status, created_at)',
       )
-      .eq('commitment_number', normalized)
+      .eq('commitment_number', params.commitmentNumber)
 
     if (fetchItemsErr) throw fetchItemsErr
 
@@ -368,7 +348,7 @@ export const useCommitments = () => {
           commitment_number: null,
           execution_status: 'homologated',
           execution_error_details: null,
-          execution_status_updated_at: now,
+          execution_status_updated_at: params.now,
         })
         .in('id', invalidItemIds)
     }
@@ -378,8 +358,8 @@ export const useCommitments = () => {
         .from('demand_products')
         .update({
           execution_status: params.status,
-          execution_error_details: cleanErrorDetails,
-          execution_status_updated_at: now,
+          execution_error_details: params.errorDetails ?? null,
+          execution_status_updated_at: params.now,
         })
         .in('id', validItemIds)
 
@@ -389,9 +369,9 @@ export const useCommitments = () => {
         validItemIds.map((itemId) => ({
           demand_product_id: itemId,
           status: params.status,
-          commitment_number: normalized,
-          observation: cleanObservation,
-          error_details: cleanErrorDetails,
+          commitment_number: params.commitmentNumber,
+          observation: params.observation ?? null,
+          error_details: params.errorDetails ?? null,
           created_by: user.value?.id || null,
         }))
 
@@ -404,11 +384,150 @@ export const useCommitments = () => {
       }
     }
 
+    return validItemIds.length
+  }
+
+  const tryAutoCompleteDemand = async (demandId: string): Promise<boolean> => {
+    const { data: demandData, error: demandErr } = await supabase
+      .from('demands')
+      .select('id, status')
+      .eq('id', demandId)
+      .single()
+
+    if (demandErr || !demandData) return false
+    if (demandData.status === 'completed' || demandData.status === 'cancelled') {
+      return false
+    }
+
+    const { data: demandProducts, error: productsErr } = await supabase
+      .from('demand_products')
+      .select(
+        'id, commitment_number, quantity, demand_product_bids(id, supplier_id, amount, status, created_at)',
+      )
+      .eq('demand_id', demandId)
+
+    if (productsErr || !demandProducts) return false
+
+    let winnerCount = 0
+    for (const item of demandProducts as unknown as DemandProductRow[]) {
+      const dispute = getItemDisputeResult(item)
+      if (dispute.outcome === 'winner') {
+        winnerCount += 1
+        if (!item.commitment_number) {
+          return false
+        }
+      }
+    }
+
+    if (winnerCount === 0) return false
+
+    const { data: demandCommitments, error: commitmentsErr } = await supabase
+      .from('demand_commitments')
+      .select('id, status')
+      .eq('demand_id', demandId)
+
+    if (commitmentsErr || !demandCommitments) return false
+
+    const activeCommitments = (
+      demandCommitments as Array<{ id: string; status: DemandItemExecutionStatus }>
+    ).filter((c) => c.status !== 'cancelled')
+
+    if (activeCommitments.length === 0) return false
+
+    const allConcluded = activeCommitments.every((c) => isCommitmentCycleCompleted(c.status))
+    if (!allConcluded) return false
+
+    const now = new Date().toISOString()
+    const { error: updateDemandErr } = await supabase
+      .from('demands')
+      .update({
+        status: 'completed',
+        updated_at: now,
+      })
+      .eq('id', demandId)
+
+    if (updateDemandErr) {
+      console.error('Erro ao concluir demanda automaticamente:', updateDemandErr)
+      return false
+    }
+
     await logAction(
-      'UPDATE_COMMITMENT_STATUS',
-      `Status da Nota de Empenho ${normalized} atualizado para "${params.status}" (${validItemIds.length} itens)`,
+      'AUTO_COMPLETE_DEMAND',
+      `Demanda ${demandId} concluída automaticamente após todas as Notas de Empenho atingirem "Empenho Publicado".`,
       user.value?.id,
     )
+
+    return true
+  }
+
+  const updateCommitmentLogisticsStatus = async (params: {
+    commitmentId: string
+    commitmentNumber: string
+    status: DemandItemExecutionStatus
+    observation?: string | null
+    errorDetails?: string | null
+  }) => {
+    const normalized = normalizeSiafemNumber(params.commitmentNumber)
+    if (params.status === 'cancelled') {
+      throw new Error(
+        'Para cancelar a Nota de Empenho, utilize o procedimento específico de cancelamento.',
+      )
+    }
+
+    let demandIdToAutoComplete: string | null = null
+    if (params.status === 'commitment_published') {
+      const { data: currentCommitment, error: checkErr } = await supabase
+        .from('demand_commitments')
+        .select('id, demand_id, status, bank_order_number')
+        .eq('id', params.commitmentId)
+        .single()
+
+      if (checkErr || !currentCommitment) {
+        throw new Error('Nota de Empenho não encontrada.')
+      }
+
+      if (!currentCommitment.bank_order_number) {
+        throw new Error(
+          'É obrigatório cadastrar a Ordem Bancária (OB) antes de alterar o status para "Empenho Publicado".',
+        )
+      }
+
+      demandIdToAutoComplete = currentCommitment.demand_id
+    }
+
+    const now = new Date().toISOString()
+    const cleanObservation = params.observation?.trim() || null
+    const cleanErrorDetails = params.status === 'error' ? params.errorDetails?.trim() || null : null
+
+    const { error: updateCommitmentErr } = await supabase
+      .from('demand_commitments')
+      .update({
+        status: params.status,
+        observation: cleanObservation,
+        error_details: cleanErrorDetails,
+        updated_at: now,
+      })
+      .eq('id', params.commitmentId)
+
+    if (updateCommitmentErr) throw updateCommitmentErr
+
+    const validItemsCount = await syncLinkedItemsExecutionStatus({
+      commitmentNumber: normalized,
+      status: params.status,
+      observation: cleanObservation,
+      errorDetails: cleanErrorDetails,
+      now,
+    })
+
+    await logAction(
+      'UPDATE_COMMITMENT_STATUS',
+      `Status da Nota de Empenho ${normalized} atualizado para "${params.status}" (${validItemsCount} itens)`,
+      user.value?.id,
+    )
+
+    if (params.status === 'commitment_published' && demandIdToAutoComplete) {
+      await tryAutoCompleteDemand(demandIdToAutoComplete)
+    }
   }
 
   const addLiquidationNote = async (params: {
@@ -445,7 +564,7 @@ export const useCommitments = () => {
       suppliers?: { id: string; is_simples_optant?: boolean } | null
     }
 
-    if (commitment.bank_order_number || commitment.status === 'completed') {
+    if (commitment.bank_order_number || isCommitmentCycleCompleted(commitment.status)) {
       throw new Error(
         'Esta Nota de Empenho já possui Ordem Bancária emitida e encontra-se concluída.',
       )
@@ -571,7 +690,7 @@ export const useCommitments = () => {
       demand_commitment_liquidations?: Array<{ id: string; liquidation_number: string }>
     }
 
-    if (commitment.bank_order_number || commitment.status === 'completed') {
+    if (commitment.bank_order_number || isCommitmentCycleCompleted(commitment.status)) {
       throw new Error(
         'Esta Nota de Empenho já possui Ordem Bancária emitida e encontra-se concluída.',
       )
@@ -695,7 +814,7 @@ export const useCommitments = () => {
       }>
     }
 
-    if (commitment.bank_order_number || commitment.status === 'completed') {
+    if (commitment.bank_order_number || isCommitmentCycleCompleted(commitment.status)) {
       throw new Error(
         'Não é permitido alterar Notas de Liquidação de um empenho concluído com Ordem Bancária. Exclua a Ordem Bancária primeiro.',
       )
@@ -789,7 +908,7 @@ export const useCommitments = () => {
       }>
     }
 
-    if (commitment.bank_order_number || commitment.status === 'completed') {
+    if (commitment.bank_order_number || isCommitmentCycleCompleted(commitment.status)) {
       throw new Error(
         'Não é permitido excluir Notas de Liquidação de um empenho concluído com Ordem Bancária.',
       )
@@ -886,15 +1005,22 @@ export const useCommitments = () => {
       )
     }
 
-    if ((commitment.bank_order_number || commitment.status === 'completed') && !normalizedOB) {
+    if (
+      (commitment.bank_order_number || isCommitmentCycleCompleted(commitment.status)) &&
+      !normalizedOB
+    ) {
       throw new Error(
         'Esta Nota de Empenho já possui Ordem Bancária emitida e encontra-se concluída.',
       )
     }
 
-    if (!['delivered', 'commitment_published', 'completed'].includes(commitment.status)) {
+    if (
+      !['delivered', 'bank_order_issued', 'commitment_published', 'completed'].includes(
+        commitment.status,
+      )
+    ) {
       throw new Error(
-        'O Programa de Desembolso só pode ser registrado após a entrega da mercadoria (status "Entregue" ou "Empenho Publicado").',
+        'O Programa de Desembolso só pode ser registrado após a entrega da mercadoria (status "Entregue").',
       )
     }
 
@@ -910,9 +1036,12 @@ export const useCommitments = () => {
     const now = new Date().toISOString()
 
     if (normalizedOB && cleanPaidAt) {
+      const shouldAdvanceToBankOrderIssued = !isCommitmentCycleCompleted(commitment.status)
+
       const { error: updateErr } = await supabase
         .from('demand_commitments')
         .update({
+          ...(shouldAdvanceToBankOrderIssued ? { status: 'bank_order_issued' } : {}),
           disbursement_program_number: normalizedPD,
           disbursement_program_issued_at: params.issuedAt,
           disbursement_program_paid_at: cleanPaidAt,
@@ -932,6 +1061,15 @@ export const useCommitments = () => {
           )
         }
         throw updateErr
+      }
+
+      if (shouldAdvanceToBankOrderIssued) {
+        await syncLinkedItemsExecutionStatus({
+          commitmentNumber: normalizedNE,
+          status: 'bank_order_issued',
+          observation: cleanObservation || `Ordem Bancária ${normalizedOB} emitida`,
+          now,
+        })
       }
 
       await logAction(
@@ -985,7 +1123,7 @@ export const useCommitments = () => {
       throw new Error('Nota de Empenho não encontrada.')
     }
 
-    if (commitment.bank_order_number || commitment.status === 'completed') {
+    if (commitment.bank_order_number || isCommitmentCycleCompleted(commitment.status)) {
       throw new Error(
         'Não é possível excluir o Programa de Desembolso (PD) enquanto houver uma Ordem Bancária (OB) vinculada. Exclua a Ordem Bancária primeiro.',
       )
@@ -1084,9 +1222,12 @@ export const useCommitments = () => {
     const effectivePdPaidAt =
       cleanPaidAt || commitment.disbursement_program_paid_at || params.issuedAt
 
+    const shouldAdvanceToBankOrderIssued = !isCommitmentCycleCompleted(commitment.status)
+
     const { error: updateCommitmentErr } = await supabase
       .from('demand_commitments')
       .update({
+        ...(shouldAdvanceToBankOrderIssued ? { status: 'bank_order_issued' } : {}),
         disbursement_program_paid_at: effectivePdPaidAt,
         bank_order_number: normalizedOB,
         bank_order_issued_at: params.issuedAt,
@@ -1103,6 +1244,15 @@ export const useCommitments = () => {
         )
       }
       throw updateCommitmentErr
+    }
+
+    if (shouldAdvanceToBankOrderIssued) {
+      await syncLinkedItemsExecutionStatus({
+        commitmentNumber: normalizedNE,
+        status: 'bank_order_issued',
+        observation: cleanObservation || `Ordem Bancária ${normalizedOB} emitida`,
+        now,
+      })
     }
 
     await logAction(
@@ -1129,12 +1279,20 @@ export const useCommitments = () => {
       throw new Error('Esta Nota de Empenho não possui Ordem Bancária registrada.')
     }
 
+    if (isCommitmentCycleCompleted(commitment.status)) {
+      throw new Error(
+        'Não é possível remover a Ordem Bancária de uma Nota de Empenho já publicada/concluída.',
+      )
+    }
+
     const obNumber = commitment.bank_order_number
     const now = new Date().toISOString()
+    const shouldRevertToDelivered = commitment.status === 'bank_order_issued'
 
     const { error: updateCommitmentErr } = await supabase
       .from('demand_commitments')
       .update({
+        ...(shouldRevertToDelivered ? { status: 'delivered' } : {}),
         disbursement_program_paid_at: null,
         bank_order_number: null,
         bank_order_issued_at: null,
@@ -1145,6 +1303,15 @@ export const useCommitments = () => {
       .eq('id', params.commitmentId)
 
     if (updateCommitmentErr) throw updateCommitmentErr
+
+    if (shouldRevertToDelivered) {
+      await syncLinkedItemsExecutionStatus({
+        commitmentNumber: normalizedNE,
+        status: 'delivered',
+        observation: `Ordem Bancária ${obNumber} removida; status revertido para Entregue.`,
+        now,
+      })
+    }
 
     await logAction(
       'REMOVE_COMMITMENT_BANK_ORDER',
@@ -1193,7 +1360,7 @@ export const useCommitments = () => {
       throw new Error('Nota de Empenho não encontrada.')
     }
 
-    if (commitment.bank_order_number || commitment.status === 'completed') {
+    if (commitment.bank_order_number || isCommitmentCycleCompleted(commitment.status)) {
       throw new Error(
         'Não é permitido cancelar uma Nota de Empenho que já possui Ordem Bancária (OB) emitida e encontra-se concluída.',
       )

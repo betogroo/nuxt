@@ -170,11 +170,15 @@ describe('CommitmentPublicationModal', () => {
     expect(toastSuccessMock).toHaveBeenCalledTimes(2)
   })
 
-  it('updates commitment status to commitment_published, emits published, and closes modal', async () => {
+  it('updates commitment status to commitment_published when OB is registered, emits published, and closes modal', async () => {
     const wrapper = mount(CommitmentPublicationModal, {
       props: {
         modelValue: true,
-        commitment: dummyCommitment,
+        commitment: {
+          ...dummyCommitment,
+          status: 'bank_order_issued',
+          bank_order_number: '2026OB00001',
+        } as CommitmentRow,
         items: dummyItems,
         totalAmount: 100,
       },
@@ -194,10 +198,35 @@ describe('CommitmentPublicationModal', () => {
       status: 'commitment_published',
     })
     expect(toastSuccessMock).toHaveBeenCalledWith(
-      'Status da Nota de Empenho alterado para Empenho Publicado!',
+      'Status da Nota de Empenho alterado para Empenho Publicado! Ciclo da NE concluído.',
     )
     expect(wrapper.emitted('published')).toBeTruthy()
     expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  it('blocks publishing commitment when bank order (OB) is not registered', async () => {
+    const wrapper = mount(CommitmentPublicationModal, {
+      props: {
+        modelValue: true,
+        commitment: {
+          ...dummyCommitment,
+          status: 'delivered',
+          bank_order_number: null,
+        } as CommitmentRow,
+        items: dummyItems,
+        totalAmount: 100,
+      },
+      global: { stubs: commonStubs },
+    })
+
+    const publishBtn = wrapper.find('[data-testid="btn-mark-commitment-published"]')
+    expect(publishBtn.exists()).toBe(true)
+    expect(publishBtn.attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="alert-bank-order-required"]').exists()).toBe(true)
+
+    await publishBtn.trigger('click')
+    await Promise.resolve()
+    expect(updateCommitmentLogisticsStatusMock).not.toHaveBeenCalled()
   })
 
   it('disables publish button when already commitment_published and hides when cancelled or completed', () => {
@@ -237,7 +266,11 @@ describe('CommitmentPublicationModal', () => {
     const wrapper = mount(CommitmentPublicationModal, {
       props: {
         modelValue: true,
-        commitment: dummyCommitment,
+        commitment: {
+          ...dummyCommitment,
+          status: 'bank_order_issued',
+          bank_order_number: '2026OB00001',
+        } as CommitmentRow,
         items: dummyItems,
         totalAmount: 100,
       },

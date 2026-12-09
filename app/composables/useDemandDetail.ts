@@ -1,7 +1,10 @@
 import { onMounted, getCurrentInstance } from 'vue'
 import type { Database } from '~/types/database.types'
 import type { DemandProductRow } from '~/composables/useDemandProducts'
-import type { DemandItemExecutionStatus } from '~/constants/demand-item-status'
+import {
+  isCommitmentCycleCompleted,
+  type DemandItemExecutionStatus,
+} from '~/constants/demand-item-status'
 import { useToast } from '~/composables/useToast'
 import { getItemSubtotal, getItemDisputeResult } from '~/utils/bids'
 
@@ -363,7 +366,9 @@ export function useDemandDetail(demandId: string) {
       totalCommitments += w.commitments?.length || 0
       for (const group of w.commitments || []) {
         const statuses = group.statuses?.length ? group.statuses : [group.status]
-        const allDoneOrCancelled = statuses.every((st) => st === 'completed' || st === 'cancelled')
+        const allDoneOrCancelled = statuses.every(
+          (st) => isCommitmentCycleCompleted(st) || st === 'cancelled',
+        )
         if (!allDoneOrCancelled) {
           return false
         }

@@ -52,6 +52,7 @@ describe('useDemandDetail - isPlanningIncomplete', () => {
       internal_process_number: 'INT-01',
       id_pca: 'PCA-100',
       type: 'consumption',
+      modality: 'bidding',
       contract_number: '12345',
       siafem_number: '2026NE0001',
     }
@@ -570,6 +571,50 @@ describe('useDemandDetail - isPlanningIncomplete', () => {
         },
       ]
       const { isReadyForCompletion } = useDemandDetail('demand-1')
+      expect(isReadyForCompletion.value).toBe(true)
+    })
+
+    it('returns true when all commitments are commitment_published and false when bank_order_issued', () => {
+      mockDemand.value = { id: 'demand-1', status: 'homologation' }
+      mockItems.value = [
+        {
+          id: 'item-1',
+          quantity: 1,
+          commitment_number: '2026NE0001',
+          execution_status: 'bank_order_issued',
+          product_name_snapshot: 'Item 1',
+          demand_product_bids: [
+            {
+              id: 'bid-1',
+              supplier_id: 'sup-1',
+              amount: 100,
+              status: 'classified',
+              suppliers: mockSupplier,
+            },
+          ],
+        },
+      ]
+      const { isReadyForCompletion } = useDemandDetail('demand-1')
+      expect(isReadyForCompletion.value).toBe(false)
+
+      mockItems.value = [
+        {
+          id: 'item-1',
+          quantity: 1,
+          commitment_number: '2026NE0001',
+          execution_status: 'commitment_published',
+          product_name_snapshot: 'Item 1',
+          demand_product_bids: [
+            {
+              id: 'bid-1',
+              supplier_id: 'sup-1',
+              amount: 100,
+              status: 'classified',
+              suppliers: mockSupplier,
+            },
+          ],
+        },
+      ]
       expect(isReadyForCompletion.value).toBe(true)
     })
   })

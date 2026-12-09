@@ -180,11 +180,14 @@ describe('useCommitments Composable', () => {
     )
   })
 
-  it('saves Ordem Bancária (OB) without automatically setting status to completed', async () => {
+  it('saves Ordem Bancária (OB) and automatically advances status to bank_order_issued', async () => {
     const updateCommitmentEqMock = vi.fn().mockResolvedValue({ error: null })
     const updateCommitmentSpy = vi.fn().mockReturnValue({
       eq: updateCommitmentEqMock,
     })
+    const updateItemsInMock = vi.fn().mockResolvedValue({ error: null })
+    const updateItemsSpy = vi.fn().mockReturnValue({ in: updateItemsInMock })
+    const insertHistorySpy = vi.fn().mockResolvedValue({ error: null })
 
     fromMock.mockImplementation((table: string) => {
       if (table === 'demand_commitments') {
@@ -207,6 +210,33 @@ describe('useCommitments Composable', () => {
         }
       }
 
+      if (table === 'demand_products') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockResolvedValue({
+              data: [
+                {
+                  id: 'item-1',
+                  execution_status: 'delivered',
+                  quantity: 10,
+                  demand_product_bids: [
+                    { id: 'b1', supplier_id: 'sup-1', amount: 10, status: 'classified' },
+                  ],
+                },
+              ],
+              error: null,
+            }),
+          }),
+          update: updateItemsSpy,
+        }
+      }
+
+      if (table === 'demand_item_status_history') {
+        return {
+          insert: insertHistorySpy,
+        }
+      }
+
       return {}
     })
 
@@ -223,15 +253,26 @@ describe('useCommitments Composable', () => {
 
     expect(updateCommitmentSpy).toHaveBeenCalledWith(
       expect.objectContaining({
+        status: 'bank_order_issued',
         bank_order_number: '2026OBC2148',
         bank_order_issued_at: '2026-11-01',
         bank_order_paid_at: '2026-11-06',
         bank_order_observation: 'Pago',
       }),
     )
-    const updatePayload = updateCommitmentSpy.mock.calls[0]?.[0] as Record<string, unknown>
-    expect(updatePayload).not.toHaveProperty('status')
     expect(updateCommitmentEqMock).toHaveBeenCalledWith('id', 'comm-1')
+    expect(updateItemsSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ execution_status: 'bank_order_issued' }),
+    )
+    expect(insertHistorySpy).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          demand_product_id: 'item-1',
+          status: 'bank_order_issued',
+          commitment_number: '2026NE00313',
+        }),
+      ]),
+    )
     expect(logActionMock).toHaveBeenCalledWith(
       'COMPLETE_COMMITMENT_BANK_ORDER',
       expect.stringContaining('2026OBC2148'),
@@ -997,7 +1038,7 @@ describe('useCommitments Composable', () => {
               single: vi.fn().mockResolvedValue({
                 data: {
                   id: 'comm-1',
-                  status: 'completed',
+                  status: 'bank_order_issued',
                   bank_order_number: '2026OB00001',
                 },
                 error: null,
@@ -1014,10 +1055,10 @@ describe('useCommitments Composable', () => {
               data: [
                 {
                   id: 'item-1',
-                  execution_status: 'completed',
+                  execution_status: 'bank_order_issued',
                   quantity: 10,
                   demand_product_bids: [
-                    { id: 'b1', supplier_id: 'sup-1', amount: 10, status: 'winner' },
+                    { id: 'b1', supplier_id: 'sup-1', amount: 10, status: 'classified' },
                   ],
                 },
               ],
@@ -1044,21 +1085,61 @@ describe('useCommitments Composable', () => {
 
     expect(updateCommitment).toHaveBeenCalledWith(
       expect.objectContaining({
+        status: 'delivered',
         disbursement_program_paid_at: null,
         bank_order_number: null,
         bank_order_issued_at: null,
         bank_order_paid_at: null,
       }),
     )
-    const updatePayload = updateCommitment.mock.calls[0]?.[0] as Record<string, unknown>
-    expect(updatePayload).not.toHaveProperty('status')
-    expect(updateItems).not.toHaveBeenCalled()
-    expect(insertHistory).not.toHaveBeenCalled()
+    expect(updateItems).toHaveBeenCalledWith(
+      expect.objectContaining({ execution_status: 'delivered' }),
+    )
+    expect(insertHistory).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          demand_product_id: 'item-1',
+          status: 'delivered',
+          commitment_number: '2026NE00313',
+        }),
+      ]),
+    )
     expect(logActionMock).toHaveBeenCalledWith(
       'REMOVE_COMMITMENT_BANK_ORDER',
       expect.stringContaining('2026OB00001 removida'),
       'user-1',
     )
+  })
+
+  it('blocks removing bank order when commitment is already commitment_published', async () => {
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'demand_commitments') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({
+                data: {
+                  id: 'comm-1',
+                  status: 'commitment_published',
+                  bank_order_number: '2026OB00001',
+                },
+                error: null,
+              }),
+            }),
+          }),
+        }
+      }
+      return {}
+    })
+
+    const { removeBankOrder } = useCommitments()
+
+    await expect(
+      removeBankOrder({
+        commitmentId: 'comm-1',
+        commitmentNumber: '2026NE00313',
+      }),
+    ).rejects.toThrow(/Não é possível remover a Ordem Bancária/i)
   })
 
   it('blocks NL de Retenção de IR when supplier is Simples Nacional optant (is_simples_optant === true)', async () => {
@@ -1759,6 +1840,256 @@ describe('useCommitments Composable', () => {
       expect(result.items[0].demand_item_number).toBe(2)
       expect(result.items[0].total_item_value).toBe(100)
       expect(result.total_amount).toBe(100)
+    })
+  })
+
+  describe('updateCommitmentLogisticsStatus - commitment_published & demand auto-completion', () => {
+    it('blocks transitioning to commitment_published when bank_order_number is missing', async () => {
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'demand_commitments') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({
+                  data: {
+                    id: 'comm-1',
+                    demand_id: 'dem-1',
+                    status: 'delivered',
+                    bank_order_number: null,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }
+        }
+        return {}
+      })
+
+      const { updateCommitmentLogisticsStatus } = useCommitments()
+
+      await expect(
+        updateCommitmentLogisticsStatus({
+          commitmentId: 'comm-1',
+          commitmentNumber: '2026NE00313',
+          status: 'commitment_published',
+        }),
+      ).rejects.toThrow(/obrigatório cadastrar a Ordem Bancária/i)
+    })
+
+    it('auto-completes parent demand when all active NEs reach commitment_published', async () => {
+      const updateCommitmentEq = vi.fn().mockResolvedValue({ error: null })
+      const updateCommitment = vi.fn().mockReturnValue({ eq: updateCommitmentEq })
+      const updateItemsIn = vi.fn().mockResolvedValue({ error: null })
+      const updateItems = vi.fn().mockReturnValue({ in: updateItemsIn })
+      const insertHistory = vi.fn().mockResolvedValue({ error: null })
+      const updateDemandEq = vi.fn().mockResolvedValue({ error: null })
+      const updateDemand = vi.fn().mockReturnValue({ eq: updateDemandEq })
+
+      let commitmentsSelectCount = 0
+      let productsSelectCount = 0
+
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'demand_commitments') {
+          return {
+            select: vi.fn().mockImplementation(() => {
+              commitmentsSelectCount += 1
+              if (commitmentsSelectCount === 1) {
+                return {
+                  eq: vi.fn().mockReturnValue({
+                    single: vi.fn().mockResolvedValue({
+                      data: {
+                        id: 'comm-1',
+                        demand_id: 'dem-1',
+                        status: 'bank_order_issued',
+                        bank_order_number: '2026OB00001',
+                      },
+                      error: null,
+                    }),
+                  }),
+                }
+              }
+              return {
+                eq: vi.fn().mockResolvedValue({
+                  data: [
+                    { id: 'comm-1', status: 'commitment_published' },
+                    { id: 'comm-2', status: 'cancelled' },
+                  ],
+                  error: null,
+                }),
+              }
+            }),
+            update: updateCommitment,
+          }
+        }
+        if (table === 'demand_products') {
+          return {
+            select: vi.fn().mockImplementation(() => {
+              productsSelectCount += 1
+              if (productsSelectCount === 1) {
+                return {
+                  eq: vi.fn().mockResolvedValue({
+                    data: [
+                      {
+                        id: 'item-1',
+                        execution_status: 'bank_order_issued',
+                        quantity: 5,
+                        demand_product_bids: [
+                          { id: 'b1', supplier_id: 'sup-1', amount: 100, status: 'classified' },
+                        ],
+                      },
+                    ],
+                    error: null,
+                  }),
+                }
+              }
+              return {
+                eq: vi.fn().mockResolvedValue({
+                  data: [
+                    {
+                      id: 'item-1',
+                      commitment_number: '2026NE00313',
+                      quantity: 5,
+                      demand_product_bids: [
+                        { id: 'b1', supplier_id: 'sup-1', amount: 100, status: 'classified' },
+                      ],
+                    },
+                  ],
+                  error: null,
+                }),
+              }
+            }),
+            update: updateItems,
+          }
+        }
+        if (table === 'demand_item_status_history') {
+          return { insert: insertHistory }
+        }
+        if (table === 'demands') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({
+                  data: { id: 'dem-1', status: 'homologation' },
+                  error: null,
+                }),
+              }),
+            }),
+            update: updateDemand,
+          }
+        }
+        return {}
+      })
+
+      const { updateCommitmentLogisticsStatus } = useCommitments()
+
+      await updateCommitmentLogisticsStatus({
+        commitmentId: 'comm-1',
+        commitmentNumber: '2026NE00313',
+        status: 'commitment_published',
+      })
+
+      expect(updateDemand).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }))
+      expect(updateDemandEq).toHaveBeenCalledWith('id', 'dem-1')
+      expect(logActionMock).toHaveBeenCalledWith(
+        'AUTO_COMPLETE_DEMAND',
+        expect.stringContaining('dem-1'),
+        'user-1',
+      )
+    })
+
+    it('does not auto-complete parent demand when another active NE is still in bank_order_issued', async () => {
+      const updateCommitmentEq = vi.fn().mockResolvedValue({ error: null })
+      const updateCommitment = vi.fn().mockReturnValue({ eq: updateCommitmentEq })
+      const updateItemsIn = vi.fn().mockResolvedValue({ error: null })
+      const updateItems = vi.fn().mockReturnValue({ in: updateItemsIn })
+      const insertHistory = vi.fn().mockResolvedValue({ error: null })
+      const updateDemand = vi.fn()
+
+      let commitmentsSelectCount = 0
+
+      fromMock.mockImplementation((table: string) => {
+        if (table === 'demand_commitments') {
+          return {
+            select: vi.fn().mockImplementation(() => {
+              commitmentsSelectCount += 1
+              if (commitmentsSelectCount === 1) {
+                return {
+                  eq: vi.fn().mockReturnValue({
+                    single: vi.fn().mockResolvedValue({
+                      data: {
+                        id: 'comm-1',
+                        demand_id: 'dem-1',
+                        status: 'bank_order_issued',
+                        bank_order_number: '2026OB00001',
+                      },
+                      error: null,
+                    }),
+                  }),
+                }
+              }
+              return {
+                eq: vi.fn().mockResolvedValue({
+                  data: [
+                    { id: 'comm-1', status: 'commitment_published' },
+                    { id: 'comm-2', status: 'bank_order_issued' },
+                  ],
+                  error: null,
+                }),
+              }
+            }),
+            update: updateCommitment,
+          }
+        }
+        if (table === 'demand_products') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({
+                data: [
+                  {
+                    id: 'item-1',
+                    commitment_number: '2026NE00313',
+                    execution_status: 'bank_order_issued',
+                    quantity: 5,
+                    demand_product_bids: [
+                      { id: 'b1', supplier_id: 'sup-1', amount: 100, status: 'classified' },
+                    ],
+                  },
+                ],
+                error: null,
+              }),
+            }),
+            update: updateItems,
+          }
+        }
+        if (table === 'demand_item_status_history') {
+          return { insert: insertHistory }
+        }
+        if (table === 'demands') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({
+                  data: { id: 'dem-1', status: 'homologation' },
+                  error: null,
+                }),
+              }),
+            }),
+            update: updateDemand,
+          }
+        }
+        return {}
+      })
+
+      const { updateCommitmentLogisticsStatus } = useCommitments()
+
+      await updateCommitmentLogisticsStatus({
+        commitmentId: 'comm-1',
+        commitmentNumber: '2026NE00313',
+        status: 'commitment_published',
+      })
+
+      expect(updateDemand).not.toHaveBeenCalled()
     })
   })
 })
