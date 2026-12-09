@@ -9,9 +9,10 @@ import {
 describe('utils/demandTabs', () => {
   describe('isValidDemandTab', () => {
     it('returns true for all valid demand tabs', () => {
-      expect(VALID_DEMAND_TABS).toEqual(['planning', 'items', 'suppliers'])
+      expect(VALID_DEMAND_TABS).toEqual(['planning', 'items', 'documents', 'suppliers'])
       expect(isValidDemandTab('planning')).toBe(true)
       expect(isValidDemandTab('items')).toBe(true)
+      expect(isValidDemandTab('documents')).toBe(true)
       expect(isValidDemandTab('suppliers')).toBe(true)
     })
 
@@ -52,6 +53,7 @@ describe('utils/demandTabs', () => {
   describe('resolveInitialDemandTab', () => {
     it('prioritizes valid query tab over demand status', () => {
       expect(resolveInitialDemandTab('planning', 'quotation')).toBe('planning')
+      expect(resolveInitialDemandTab('documents', 'quotation')).toBe('documents')
       expect(resolveInitialDemandTab('suppliers', 'dispute')).toBe('suppliers')
       expect(resolveInitialDemandTab('items', 'planning')).toBe('items')
     })

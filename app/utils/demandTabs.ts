@@ -1,8 +1,13 @@
 import type { DemandStatus } from './demandStatus'
 
-export type DemandTab = 'planning' | 'items' | 'suppliers'
+export type DemandTab = 'planning' | 'items' | 'documents' | 'suppliers'
 
-export const VALID_DEMAND_TABS: readonly DemandTab[] = ['planning', 'items', 'suppliers'] as const
+export const VALID_DEMAND_TABS: readonly DemandTab[] = [
+  'planning',
+  'items',
+  'documents',
+  'suppliers',
+] as const
 
 /**
  * Valida se um valor de string corresponde a uma aba válida da demanda.

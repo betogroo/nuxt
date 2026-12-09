@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import DemandBiddingDocumentsFields from '~/components/demands/DemandBiddingDocumentsFields.vue'
+  import DemandDocumentsTab from '~/components/demands/DemandDocumentsTab.vue'
   import CreateEtpModal from '~/components/etps/CreateEtpModal.vue'
   import CreateTrModal from '~/components/trs/CreateTrModal.vue'
   import { useEtps } from '~/composables/useEtps'
@@ -138,6 +139,16 @@
   const handleTrCreated = async () => {
     await refreshDemandTr()
   }
+
+  const filledDocumentsCount = computed(() => {
+    let count = 0
+    if (demand.value?.dfd_number) count += 1
+    if (demand.value?.reserve_note_number) count += 1
+    if (demandEtp.value) count += 1
+    if (demandTr.value) count += 1
+    if (demand.value?.risk_matrix_number) count += 1
+    return count
+  })
 
   // Modal de Edição Rápida de Planejamento
   const {
@@ -1914,6 +1925,18 @@
             {{ items?.length || 0 }}
           </UiChip>
         </UiTab>
+        <UiTab data-testid="tab-demand-documents" value="documents">
+          <UiIcon class="mr-2" name="document" size="18" />
+          Documentos
+          <UiChip
+            class="ml-2"
+            :color="filledDocumentsCount === 5 ? 'success' : 'default'"
+            size="xs"
+            variant="soft"
+          >
+            {{ filledDocumentsCount }}/5
+          </UiChip>
+        </UiTab>
         <UiTab value="suppliers">
           <UiIcon class="mr-2" name="company" size="18" />
           Fornecedores & Empenhos
@@ -2048,92 +2071,6 @@
                     >
                       Exceção
                     </UiChip>
-                  </div>
-                </UiCol>
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">DFD</div>
-                  <div class="text-body-1 font-weight-medium" data-testid="demand-dfd-number">
-                    {{ demand?.dfd_number || '-' }}
-                  </div>
-                </UiCol>
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">Nota de Reserva</div>
-                  <div
-                    class="text-body-1 font-weight-medium"
-                    data-testid="demand-reserve-note-number"
-                  >
-                    {{ demand?.reserve_note_number || '-' }}
-                  </div>
-                </UiCol>
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">ETP</div>
-                  <div class="text-body-1 font-weight-medium" data-testid="demand-etp-number">
-                    <NuxtLink
-                      v-if="demandEtp"
-                      class="text-primary text-decoration-none d-inline-flex align-center ga-1 font-weight-bold"
-                      data-testid="demand-etp-link"
-                      :to="APP_ROUTES.etps.detail(demandEtp.id)"
-                    >
-                      <UiIcon name="document" size="16" />
-                      {{ demandEtp.etp_number }}
-                    </NuxtLink>
-                    <div v-else-if="canWorkOnDemand" class="d-flex flex-column align-start ga-1">
-                      <UiButton
-                        color="primary"
-                        data-testid="btn-create-demand-etp"
-                        :disabled="!items || items.length === 0"
-                        prepend-icon="plus"
-                        size="xs"
-                        variant="outline"
-                        @click="isCreateEtpModalOpen = true"
-                      >
-                        Criar ETP
-                      </UiButton>
-                      <span v-if="!items || items.length === 0" class="text-caption text-grey">
-                        Adicione ao menos 1 produto para criar o ETP
-                      </span>
-                    </div>
-                    <span v-else>-</span>
-                  </div>
-                </UiCol>
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">Termo de Referência (TR)</div>
-                  <div class="text-body-1 font-weight-medium" data-testid="demand-tr-number">
-                    <NuxtLink
-                      v-if="demandTr"
-                      class="text-primary text-decoration-none d-inline-flex align-center ga-1 font-weight-bold"
-                      data-testid="demand-tr-link"
-                      :to="APP_ROUTES.trs.detail(demandTr.id)"
-                    >
-                      <UiIcon name="document" size="16" />
-                      {{ demandTr.tr_number }}
-                    </NuxtLink>
-                    <div v-else-if="canWorkOnDemand" class="d-flex flex-column align-start ga-1">
-                      <UiButton
-                        color="primary"
-                        data-testid="btn-create-demand-tr"
-                        :disabled="!items || items.length === 0"
-                        prepend-icon="plus"
-                        size="xs"
-                        variant="outline"
-                        @click="isCreateTrModalOpen = true"
-                      >
-                        Criar TR
-                      </UiButton>
-                      <span v-if="!items || items.length === 0" class="text-caption text-grey">
-                        Adicione ao menos 1 produto para criar o TR
-                      </span>
-                    </div>
-                    <span v-else>-</span>
-                  </div>
-                </UiCol>
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">Matriz de Risco (MR)</div>
-                  <div
-                    class="text-body-1 font-weight-medium"
-                    data-testid="demand-risk-matrix-number"
-                  >
-                    {{ demand?.risk_matrix_number || '-' }}
                   </div>
                 </UiCol>
                 <UiCol cols="12">
@@ -2756,7 +2693,22 @@
         </UiCard>
       </div>
 
-      <!-- ABA 3: FORNECEDORES & EMPENHOS -->
+      <!-- ABA 3: DOCUMENTOS -->
+      <div v-show="activeTab === 'documents'">
+        <DemandDocumentsTab
+          :can-work-on-demand="canWorkOnDemand"
+          :demand="demand || null"
+          :demand-etp="demandEtp || null"
+          :demand-tr="demandTr || null"
+          :products-count="items?.length || 0"
+          @create-etp="isCreateEtpModalOpen = true"
+          @create-tr="isCreateTrModalOpen = true"
+          @edit-bidding-docs="openEditBiddingDocs"
+          @open-tables-hub="handleOpenTablesHub"
+        />
+      </div>
+
+      <!-- ABA 4: FORNECEDORES & EMPENHOS -->
       <div v-show="activeTab === 'suppliers'">
         <!-- Métricas rápidas quando houver vencedores -->
         <UiRow v-if="winningSuppliersSummary.length > 0" class="mb-4">
