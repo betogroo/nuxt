@@ -17,12 +17,7 @@
     checkDemandClassExceedsAnnualCeiling,
   } from '~/utils/demandModality'
   import { resolveDemandYear } from '~/utils/demandYear'
-  import {
-    type DemandStatus,
-    formatDemandStatus,
-    getDemandStatusColor,
-    getDemandStatusFilterOptions,
-  } from '~/utils/demandStatus'
+  import { type DemandStatus, formatDemandStatus, getDemandStatusColor } from '~/utils/demandStatus'
 
   definePageMeta({
     icon: 'recordsList',
@@ -199,14 +194,6 @@
     statusFilter.value = statusFilter.value === target ? null : target
   }
 
-  const toggleTypeFilter = (target: 'consumption' | 'permanent' | null) => {
-    if (target === null) {
-      typeFilter.value = null
-      return
-    }
-    typeFilter.value = typeFilter.value === target ? null : target
-  }
-
   interface PipelineStage {
     status: DemandStatus
     step: number
@@ -223,7 +210,7 @@
       label: 'Planejamento',
       icon: 'document',
       color: 'blue-grey',
-      count: summary.value.byStatus.planning,
+      count: summary.value?.byStatus?.planning ?? 0,
     },
     {
       status: 'bidding_notice',
@@ -231,7 +218,7 @@
       label: 'Aviso Contratação',
       icon: 'notifications',
       color: 'info',
-      count: summary.value.byStatus.bidding_notice,
+      count: summary.value?.byStatus?.bidding_notice ?? 0,
     },
     {
       status: 'quotation',
@@ -239,7 +226,7 @@
       label: 'Cotação',
       icon: 'currency',
       color: 'deep-purple',
-      count: summary.value.byStatus.quotation,
+      count: summary.value?.byStatus?.quotation ?? 0,
     },
     {
       status: 'dispute',
@@ -247,15 +234,15 @@
       label: 'Disputa',
       icon: 'balance',
       color: 'warning',
-      count: summary.value.byStatus.dispute,
+      count: summary.value?.byStatus?.dispute ?? 0,
     },
     {
       status: 'homologation',
       step: 5,
       label: 'Homologação',
-      icon: ' recordsList'.trim() as IconName,
+      icon: 'recordsList',
       color: 'primary',
-      count: summary.value.byStatus.homologation,
+      count: summary.value?.byStatus?.homologation ?? 0,
     },
     {
       status: 'completed',
@@ -263,7 +250,7 @@
       label: 'Concluído',
       icon: 'checkCircle',
       color: 'success',
-      count: summary.value.byStatus.completed,
+      count: summary.value?.byStatus?.completed ?? 0,
     },
   ])
 
@@ -493,346 +480,208 @@
     }
   })
 
-  const statusOptions = computed(() => [
-    { title: 'Em Preparação (Planej. / Aviso / Cotação)', value: 'preparation', color: 'info' },
-    { title: 'Disputa e Homologação', value: 'execution', color: 'warning' },
-    ...getDemandStatusFilterOptions(),
-  ])
+  const typeOptions = [
+    { title: 'Consumo', value: 'consumption' },
+    { title: 'Permanente', value: 'permanent' },
+  ]
 </script>
 
 <template>
   <div>
     <UiPageHeader
-      subtitle="Visão geral do pipeline de contratações, acompanhamento de etapas e gestão de demandas"
-      title="Dashboard de Demandas"
+      subtitle="Gerencie contratações, acompanhe etapas e localize processos rapidamente"
+      title="Demandas"
     >
       <template #actions>
         <div class="d-flex align-center ga-2 flex-wrap">
+          <UiMenu>
+            <template #activator="{ props: menuProps }">
+              <UiButton
+                v-bind="menuProps"
+                append-icon="chevronDown"
+                color="default"
+                data-testid="btn-demands-shortcuts"
+                prepend-icon="recordsList"
+                size="sm"
+                variant="outline"
+              >
+                Atalhos
+              </UiButton>
+            </template>
+            <UiCard elevation="4" min-width="230" rounded="lg">
+              <UiList nav size="sm">
+                <UiListItem
+                  prepend-icon="product"
+                  subtitle="Catálogo de itens"
+                  title="Produtos"
+                  :to="APP_ROUTES.products.index"
+                />
+                <UiListItem
+                  prepend-icon="company"
+                  subtitle="Cadastro de empresas"
+                  title="Fornecedores"
+                  :to="APP_ROUTES.suppliers.index"
+                />
+                <UiDivider class="my-1" />
+                <UiListItem
+                  prepend-icon="chart"
+                  subtitle="Controle de teto anual"
+                  title="Gastos por Classe"
+                  :to="APP_ROUTES.demands.classSpending"
+                />
+              </UiList>
+            </UiCard>
+          </UiMenu>
+
           <UiButton
-            color="default"
-            prepend-icon="product"
+            color="primary"
+            data-testid="btn-new-demand"
+            prepend-icon="add"
             size="sm"
-            :to="APP_ROUTES.products.index"
-            variant="outline"
+            variant="solid"
+            @click="modal.open()"
           >
-            Produtos
-          </UiButton>
-          <UiButton
-            color="default"
-            prepend-icon="company"
-            size="sm"
-            :to="APP_ROUTES.suppliers.index"
-            variant="outline"
-          >
-            Fornecedores
-          </UiButton>
-          <UiButton
-            color="teal"
-            prepend-icon="chart"
-            size="sm"
-            :to="APP_ROUTES.demands.classSpending"
-            variant="soft"
-          >
-            Gastos por Classe
-          </UiButton>
-          <UiButton color="primary" prepend-icon="add" size="sm" @click="modal.open()">
             Nova Demanda
           </UiButton>
         </div>
       </template>
     </UiPageHeader>
 
-    <!-- Alerta de Solicitações de Retorno Pendentes -->
-    <UiAlert v-if="summary.returnsCount > 0" class="mb-4" size="sm" type="warning" variant="soft">
-      <div class="d-flex align-center justify-space-between flex-wrap ga-2">
-        <span>
-          Existem <strong>{{ summary.returnsCount }}</strong> demanda(s) com
-          <strong>solicitação de retorno de etapa</strong> aguardando revisão.
-        </span>
-        <UiButton
-          color="warning"
-          prepend-icon="back"
-          size="xs"
-          :variant="statusFilter === 'returns' ? 'outline' : 'solid'"
-          @click="toggleStatusFilter('returns')"
-        >
-          {{ statusFilter === 'returns' ? 'Mostrando Retornos (Limpar)' : 'Filtrar Retornos' }}
-        </UiButton>
-      </div>
-    </UiAlert>
-
-    <!-- Cards de Resumo (KPIs Clicáveis) -->
-    <UiRow class="mb-4" dense>
-      <UiCol cols="12" md="3" sm="6">
-        <UiCard
-          border
-          class="h-100 cursor-pointer kpi-card"
-          :class="{ 'kpi-card--active': !statusFilter && !typeFilter }"
-          hover
+    <!-- Barra Única de Abas por Etapa (Zero Redundância) -->
+    <div class="demands-stage-tabs-scroll mb-3">
+      <div class="demands-stage-tabs" data-testid="demands-stage-tabs" role="tablist">
+        <button
+          class="demands-stage-tab"
+          :class="{ 'demands-stage-tab--active': !statusFilter }"
+          data-testid="tab-stage-all"
+          role="tab"
+          type="button"
           @click="toggleStatusFilter(null)"
         >
-          <div class="d-flex align-center justify-space-between">
-            <div>
-              <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
-                Demandas Ativas
-              </div>
-              <div class="text-h4 font-weight-bold text-primary my-1">
-                {{ summary.totalActive }}
-              </div>
-              <div class="text-caption text-medium-emphasis">
-                {{ summary.byType.consumption }} Consumo • {{ summary.byType.permanent }} Permanente
-              </div>
-            </div>
-            <UiAvatar color="primary" rounded="lg" size="46" variant="soft">
-              <UiIcon name="recordsList" size="24" />
-            </UiAvatar>
-          </div>
-        </UiCard>
-      </UiCol>
+          <span>Todas</span>
+          <span class="demands-stage-tab__count tabular-nums">{{ summary.totalActive }}</span>
+        </button>
 
-      <UiCol cols="12" md="3" sm="6">
-        <UiCard
-          border
-          class="h-100 cursor-pointer kpi-card"
-          :class="{ 'kpi-card--active': statusFilter === 'preparation' }"
-          hover
-          @click="toggleStatusFilter('preparation')"
+        <button
+          v-for="stage in pipelineStages"
+          :key="stage.status"
+          class="demands-stage-tab"
+          :class="{ 'demands-stage-tab--active': statusFilter === stage.status }"
+          :data-testid="`tab-stage-${stage.status}`"
+          role="tab"
+          type="button"
+          @click="toggleStatusFilter(stage.status)"
         >
-          <div class="d-flex align-center justify-space-between">
-            <div>
-              <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
-                Em Preparação
-              </div>
-              <div class="text-h4 font-weight-bold text-info my-1">
-                {{ summary.inPreparation }}
-              </div>
-              <div class="text-caption text-medium-emphasis">Planejamento, Aviso e Cotação</div>
-            </div>
-            <UiAvatar color="info" rounded="lg" size="46" variant="soft">
-              <UiIcon name="clipboardClock" size="24" />
-            </UiAvatar>
-          </div>
-        </UiCard>
-      </UiCol>
-
-      <UiCol cols="12" md="3" sm="6">
-        <UiCard
-          border
-          class="h-100 cursor-pointer kpi-card"
-          :class="{ 'kpi-card--active': statusFilter === 'execution' }"
-          hover
-          @click="toggleStatusFilter('execution')"
-        >
-          <div class="d-flex align-center justify-space-between">
-            <div>
-              <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
-                Disputa e Homologação
-              </div>
-              <div class="text-h4 font-weight-bold text-warning my-1">
-                {{ summary.inExecution }}
-              </div>
-              <div class="text-caption text-medium-emphasis">Certames ativos e empenhos</div>
-            </div>
-            <UiAvatar color="warning" rounded="lg" size="46" variant="soft">
-              <UiIcon name="balance" size="24" />
-            </UiAvatar>
-          </div>
-        </UiCard>
-      </UiCol>
-
-      <UiCol cols="12" md="3" sm="6">
-        <UiCard
-          border
-          class="h-100 cursor-pointer kpi-card"
-          :class="{ 'kpi-card--active': statusFilter === 'completed' }"
-          hover
-          @click="toggleStatusFilter('completed')"
-        >
-          <div class="d-flex align-center justify-space-between">
-            <div>
-              <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
-                Concluídas
-              </div>
-              <div class="text-h4 font-weight-bold text-success my-1">
-                {{ summary.completed }}
-              </div>
-              <div class="text-caption text-medium-emphasis">Processos 100% finalizados</div>
-            </div>
-            <UiAvatar color="success" rounded="lg" size="46" variant="soft">
-              <UiIcon name="checkCircle" size="24" />
-            </UiAvatar>
-          </div>
-        </UiCard>
-      </UiCol>
-    </UiRow>
-
-    <!-- Barra Visual do Fluxo (Pipeline por Etapa Clicável) -->
-    <UiCard class="mb-4" variant="outlined">
-      <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-3">
-        <div class="d-flex align-center ga-2">
-          <UiIcon color="primary" name="trendingUp" size="18" />
-          <span class="text-subtitle-2 font-weight-bold"> Fluxo das Demandas por Etapa </span>
-          <span class="text-caption text-medium-emphasis">
-            (clique em uma etapa para filtrar)
+          <span class="demands-stage-tab__step">{{ stage.step }}.</span>
+          <span>{{ stage.label }}</span>
+          <span
+            class="demands-stage-tab__count tabular-nums"
+            :class="{ 'demands-stage-tab__count--zero': stage.count === 0 }"
+          >
+            {{ stage.count }}
           </span>
-        </div>
+        </button>
 
-        <!-- Filtro Rápido por Tipo -->
-        <div class="d-flex align-center ga-1 flex-wrap">
-          <span class="text-caption text-medium-emphasis mr-1">Tipo:</span>
-          <UiChip
-            class="cursor-pointer"
-            :color="!typeFilter ? 'primary' : 'default'"
-            label
-            size="xs"
-            :variant="!typeFilter ? 'solid' : 'outline'"
-            @click="toggleTypeFilter(null)"
-          >
-            Todos ({{ summary.totalActive }})
-          </UiChip>
-          <UiChip
-            class="cursor-pointer"
-            color="info"
-            label
-            size="xs"
-            :variant="typeFilter === 'consumption' ? 'solid' : 'soft'"
-            @click="toggleTypeFilter('consumption')"
-          >
-            Consumo ({{ summary.byType.consumption }})
-          </UiChip>
-          <UiChip
-            class="cursor-pointer"
-            color="warning"
-            label
-            size="xs"
-            :variant="typeFilter === 'permanent' ? 'solid' : 'soft'"
-            @click="toggleTypeFilter('permanent')"
-          >
-            Permanente ({{ summary.byType.permanent }})
-          </UiChip>
-        </div>
-      </div>
-
-      <UiRow dense>
-        <UiCol v-for="stage in pipelineStages" :key="stage.status" cols="6" lg="2" md="4" sm="4">
-          <div
-            class="pipeline-step pa-3 rounded-lg border cursor-pointer d-flex flex-column justify-space-between h-100"
-            :class="{
-              'pipeline-step--active': statusFilter === stage.status,
-            }"
-            @click="toggleStatusFilter(stage.status)"
-          >
-            <div class="d-flex align-center justify-space-between mb-1">
-              <span class="text-caption text-medium-emphasis font-weight-medium">
-                Etapa {{ stage.step }}/6
-              </span>
-              <UiIcon :color="stage.color" :name="stage.icon" size="16" />
-            </div>
-            <div class="text-body-2 font-weight-bold text-truncate">
-              {{ stage.label }}
-            </div>
-            <div class="d-flex align-center justify-space-between mt-2">
-              <UiChip
-                :color="stage.count > 0 ? stage.color : 'default'"
-                label
-                size="xs"
-                :variant="statusFilter === stage.status ? 'solid' : 'soft'"
-              >
-                {{ stage.count }} {{ stage.count === 1 ? 'demanda' : 'demandas' }}
-              </UiChip>
-            </div>
-          </div>
-        </UiCol>
-      </UiRow>
-    </UiCard>
-
-    <!-- Tabela Principal de Demandas -->
-    <UiCard>
-      <template #header>
-        <UiIcon class="mr-2" color="primary" name="recordsList" />
-        <span>Processos e Demandas</span>
-        <UiChip v-if="totalItems > 0" class="ml-2" label size="xs" variant="soft">
-          {{ totalItems }}
-        </UiChip>
-        <UiButton
-          v-if="hasActiveFilters"
-          class="ml-2"
-          color="warning"
-          prepend-icon="close"
-          size="xs"
-          variant="ghost"
-          @click="clearAllFilters"
+        <button
+          v-if="summary.returnsCount > 0"
+          class="demands-stage-tab demands-stage-tab--warning"
+          :class="{ 'demands-stage-tab--active': statusFilter === 'returns' }"
+          data-testid="tab-stage-returns"
+          role="tab"
+          type="button"
+          @click="toggleStatusFilter('returns')"
         >
-          Limpar filtros
-        </UiButton>
-        <UiSpacer />
+          <UiIcon color="warning" name="back" size="14" />
+          <span>Retornos</span>
+          <span class="demands-stage-tab__count tabular-nums">{{ summary.returnsCount }}</span>
+        </button>
+      </div>
+    </div>
 
-        <!-- Filtros inline -->
-        <div class="d-flex ga-2 align-center flex-wrap">
-          <UiSwitch
-            v-model="hideCompleted"
-            color="primary"
-            data-testid="switch-hide-completed"
-            hide-details
-            label="Ocultar concluídas"
-            size="sm"
-          />
-          <UiInput
-            v-model="searchQuery"
-            clearable
-            hide-details
-            label="Buscar nome ou nº processo..."
-            prepend-inner-icon="search"
-            rounded="lg"
-            size="sm"
-            style="min-width: 220px; max-width: 280px"
-            variant="outline"
-          />
-          <UiSelect
-            v-model="yearFilter"
-            clearable
-            data-testid="select-year-filter"
-            hide-details
-            item-title="title"
-            item-value="value"
-            :items="yearOptions"
-            label="Ano"
-            rounded="lg"
-            size="sm"
-            style="min-width: 110px; max-width: 140px"
-            variant="outline"
-          />
-          <UiSelect
-            v-model="statusFilter"
-            clearable
-            hide-details
-            item-title="title"
-            item-value="value"
-            :items="statusOptions"
-            label="Etapa / Status"
-            rounded="lg"
-            size="sm"
-            style="min-width: 190px; max-width: 240px"
-            variant="outline"
-          />
-          <UiActionButton
-            action="refresh"
-            :loading="pending"
-            tooltip="Atualizar painel e lista"
-            variant="soft"
-            @click="refresh"
-          />
+    <!-- Card Principal: Busca Protagonista + Tabela Limpa -->
+    <UiCard variant="outline">
+      <template #header>
+        <div class="demands-toolbar w-100">
+          <div class="demands-toolbar__search">
+            <UiInput
+              v-model="searchQuery"
+              clearable
+              data-testid="input-search-demands"
+              density="compact"
+              hide-details
+              placeholder="Buscar por nome, nº processo, SIAFEM ou disputa..."
+              prepend-inner-icon="search"
+              rounded="lg"
+              size="sm"
+              variant="outline"
+            />
+          </div>
+
+          <div class="demands-toolbar__filters">
+            <UiSelect
+              v-model="typeFilter"
+              clearable
+              data-testid="select-type-filter"
+              hide-details
+              item-title="title"
+              item-value="value"
+              :items="typeOptions"
+              label="Tipo"
+              rounded="lg"
+              size="sm"
+              style="min-width: 135px; max-width: 155px"
+              variant="outline"
+            />
+            <UiSelect
+              v-model="yearFilter"
+              clearable
+              data-testid="select-year-filter"
+              hide-details
+              item-title="title"
+              item-value="value"
+              :items="yearOptions"
+              label="Ano"
+              rounded="lg"
+              size="sm"
+              style="min-width: 105px; max-width: 125px"
+              variant="outline"
+            />
+            <UiSwitch
+              v-model="hideCompleted"
+              color="primary"
+              data-testid="switch-hide-completed"
+              hide-details
+              label="Ocultar concluídas"
+              size="sm"
+            />
+            <UiButton
+              v-if="hasActiveFilters"
+              color="warning"
+              data-testid="btn-clear-filters"
+              prepend-icon="close"
+              size="xs"
+              variant="ghost"
+              @click="clearAllFilters"
+            >
+              Limpar
+            </UiButton>
+            <UiActionButton
+              action="refresh"
+              :loading="pending"
+              tooltip="Atualizar lista"
+              variant="soft"
+              @click="refresh"
+            />
+          </div>
         </div>
       </template>
 
       <UiTable
         :headers="[
-          { text: 'Nº Processo', value: 'internal_process_number' },
-          { text: 'Demanda', value: 'name' },
-          { text: 'Tipo', value: 'type' },
-          { text: 'Etapa / Status', value: 'status' },
-          { text: 'Datas', value: 'dates' },
-          { text: 'Criado por', value: 'creator' },
+          { text: 'Demanda / Processo', value: 'name' },
+          { text: 'Classificação', value: 'type' },
+          { text: 'Etapa', value: 'status' },
+          { text: 'Datas / Criador', value: 'dates' },
           { text: 'Ações', value: 'actions', align: 'right' },
         ]"
         :items="demands || []"
@@ -850,64 +699,39 @@
           </div>
         </template>
 
-        <template #item-internal_process_number="{ item }">
-          <div class="d-flex flex-column" style="line-height: 1.25">
-            <span v-if="item.process_number" class="font-weight-bold text-primary">
-              {{ item.process_number }}
-            </span>
-            <span v-else class="text-caption text-medium-emphasis font-italic">Sem nº oficial</span>
-            <span class="text-caption text-medium-emphasis">
-              Interno: {{ item.internal_process_number || '-' }}
-            </span>
-          </div>
-        </template>
-
         <template #item-name="{ item }">
-          <div class="d-flex flex-column py-1">
-            <div class="d-flex align-center ga-1 flex-wrap">
+          <div class="d-flex flex-column py-1" style="line-height: 1.3">
+            <div class="d-flex align-center ga-2 flex-wrap">
               <NuxtLink
-                class="text-decoration-none text-primary font-weight-bold"
+                class="text-decoration-none text-high-emphasis font-weight-bold demands-row-link"
                 :to="APP_ROUTES.demands.detail(item.id)"
               >
                 {{ item.name }}
               </NuxtLink>
-              <UiChip v-if="item.is_historical" color="blue-grey" label size="xs" variant="soft">
-                Histórica
-              </UiChip>
+              <span v-if="item.is_historical" class="demands-meta-tag">Histórica</span>
             </div>
-            <span
-              v-if="item.siafem_number || item.dispute_number"
-              class="text-caption text-medium-emphasis"
-            >
-              <template v-if="item.dispute_number">Disputa: {{ item.dispute_number }}</template>
-              <template v-if="item.dispute_number && item.siafem_number"> • </template>
-              <template v-if="item.siafem_number">SIAFEM: {{ item.siafem_number }}</template>
-            </span>
+            <div class="text-caption text-medium-emphasis mt-1">
+              <span class="font-weight-medium">
+                {{ item.process_number || 'Sem nº oficial' }}
+              </span>
+              <span> · Int. {{ item.internal_process_number || '-' }}</span>
+              <template v-if="item.dispute_number">
+                <span> · Disputa {{ item.dispute_number }}</span>
+              </template>
+              <template v-if="item.siafem_number">
+                <span> · SIAFEM {{ item.siafem_number }}</span>
+              </template>
+            </div>
           </div>
         </template>
 
         <template #item-type="{ item }">
-          <div class="d-flex flex-column align-start">
-            <div class="d-flex align-center ga-1 flex-wrap">
-              <UiChip
-                :color="item.type === 'consumption' ? 'info' : 'warning'"
-                label
-                size="sm"
-                variant="soft"
-              >
-                {{ formatDemandType(item.type) }}
-              </UiChip>
-              <UiChip
-                :color="item.modality === 'bidding' ? 'secondary' : 'teal'"
-                label
-                size="sm"
-                variant="soft"
-              >
-                {{ formatDemandModality(item.modality) }}
-              </UiChip>
-            </div>
-            <span class="text-caption text-medium-emphasis mt-1">
-              PTRES: {{ resolveDemandBudgetCodes(item).ptres }}
+          <div class="d-flex flex-column py-1" style="line-height: 1.3">
+            <span class="text-body-2 font-weight-medium">
+              {{ formatDemandType(item.type) }} · {{ formatDemandModality(item.modality) }}
+            </span>
+            <span class="text-caption text-medium-emphasis">
+              PTRES {{ resolveDemandBudgetCodes(item).ptres }}
             </span>
           </div>
         </template>
@@ -922,7 +746,7 @@
                 v-if="item.is_return_requested"
                 color="warning"
                 label
-                size="sm"
+                size="xs"
                 variant="outline"
               >
                 <UiIcon name="back" size="12" start />
@@ -936,20 +760,17 @@
         </template>
 
         <template #item-dates="{ item }">
-          <div class="d-flex flex-column" style="line-height: 1.25">
+          <div class="d-flex flex-column py-1" style="line-height: 1.3">
             <span v-if="item.dispute_date" class="text-caption font-weight-medium">
               Disputa: {{ formatDate(item.dispute_date) }}
             </span>
             <span class="text-caption text-medium-emphasis">
               Criada: {{ formatDate(item.created_at) }}
             </span>
+            <span class="text-caption text-medium-emphasis">
+              {{ item.profiles?.name || `Usuário (${item.user_id.split('-')[0]})` }}
+            </span>
           </div>
-        </template>
-
-        <template #item-creator="{ item }">
-          <span class="text-body-2 text-medium-emphasis">
-            {{ item.profiles?.name || `Usuário (${item.user_id.split('-')[0]})` }}
-          </span>
         </template>
 
         <template #item-actions="{ item }">
@@ -1257,31 +1078,120 @@
 </template>
 
 <style scoped>
-  .kpi-card {
-    transition:
-      transform 0.15s ease,
-      border-color 0.15s ease,
-      box-shadow 0.15s ease;
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
-  .kpi-card:hover {
-    transform: translateY(-2px);
+
+  .demands-stage-tabs-scroll {
+    overflow-x: auto;
+    padding-bottom: 2px;
   }
-  .kpi-card--active {
-    border-color: rgb(var(--v-theme-primary)) !important;
-    box-shadow: 0 0 0 1px rgb(var(--v-theme-primary));
+
+  .demands-stage-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: max-content;
+    padding: 4px;
+    border-radius: 10px;
+    background-color: rgba(var(--v-theme-on-surface), 0.04);
+    border: 1px solid rgba(var(--v-border-color), 0.14);
   }
-  .pipeline-step {
+
+  .demands-stage-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: rgba(var(--v-theme-on-surface), 0.72);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
     transition:
       background-color 0.15s ease,
-      border-color 0.15s ease,
-      transform 0.15s ease;
+      color 0.15s ease,
+      box-shadow 0.15s ease;
   }
-  .pipeline-step:hover {
-    transform: translateY(-1px);
-    border-color: rgb(var(--v-theme-primary));
+
+  .demands-stage-tab:hover {
+    background-color: rgba(var(--v-theme-on-surface), 0.06);
+    color: rgb(var(--v-theme-on-surface));
   }
-  .pipeline-step--active {
-    border-color: rgb(var(--v-theme-primary)) !important;
-    background-color: rgba(var(--v-theme-primary), 0.06);
+
+  .demands-stage-tab--active {
+    background-color: rgb(var(--v-theme-surface));
+    color: rgb(var(--v-theme-primary));
+    font-weight: 700;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+
+  .demands-stage-tab--warning {
+    color: rgb(var(--v-theme-warning));
+  }
+
+  .demands-stage-tab__step {
+    opacity: 0.6;
+    font-size: 0.75rem;
+  }
+
+  .demands-stage-tab__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 9999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background-color: rgba(var(--v-theme-on-surface), 0.08);
+  }
+
+  .demands-stage-tab--active .demands-stage-tab__count {
+    background-color: rgba(var(--v-theme-primary), 0.14);
+    color: rgb(var(--v-theme-primary));
+  }
+
+  .demands-stage-tab__count--zero {
+    opacity: 0.45;
+  }
+
+  .demands-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .demands-toolbar__search {
+    flex: 1 1 280px;
+    max-width: 440px;
+  }
+
+  .demands-toolbar__filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .demands-row-link:hover {
+    color: rgb(var(--v-theme-primary)) !important;
+    text-decoration: underline !important;
+  }
+
+  .demands-meta-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    background-color: rgba(var(--v-theme-on-surface), 0.08);
+    color: rgba(var(--v-theme-on-surface), 0.7);
   }
 </style>

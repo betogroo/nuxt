@@ -351,4 +351,48 @@ describe('Demands Index Page', () => {
       }),
     )
   })
+
+  it('renders unified stage tabs bar and toggles statusFilter on tab click', async () => {
+    const wrapper = shallowMount(DemandsIndexPage, {
+      global: {
+        stubs: {
+          UiPageHeader: true,
+          UiMenu: true,
+          UiList: true,
+          UiListItem: true,
+          UiCard: true,
+          UiIcon: true,
+          UiChip: true,
+          UiInput: true,
+          UiSelect: true,
+          UiDivider: true,
+          UiActionButton: true,
+          UiButton: true,
+          UiTable: true,
+          UiPagination: true,
+          UiModal: true,
+          UiAlert: true,
+          UiSwitch: true,
+          NuxtLink: true,
+        },
+      },
+    })
+
+    const vm = wrapper.vm as unknown as {
+      statusFilter: string | null
+    }
+
+    expect(wrapper.find('[data-testid="demands-stage-tabs"]').exists()).toBe(true)
+    const planningTab = wrapper.find('[data-testid="tab-stage-planning"]')
+    expect(planningTab.exists()).toBe(true)
+
+    await planningTab.trigger('click')
+    expect(vm.statusFilter).toBe('planning')
+    expect(planningTab.classes()).toContain('demands-stage-tab--active')
+
+    const allTab = wrapper.find('[data-testid="tab-stage-all"]')
+    await allTab.trigger('click')
+    expect(vm.statusFilter).toBeNull()
+    expect(allTab.classes()).toContain('demands-stage-tab--active')
+  })
 })
