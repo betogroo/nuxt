@@ -39,6 +39,30 @@
       icon: 'document',
       tables: [
         { key: 'demands', label: 'Demandas Gerais', suffix: 'demandas', color: 'primary' },
+        {
+          key: 'demand_etps',
+          label: 'Estudos Técnicos Preliminares (ETP)',
+          suffix: 'ETPs',
+          color: 'primary',
+        },
+        {
+          key: 'demand_trs',
+          label: 'Termos de Referência (TR)',
+          suffix: 'TRs',
+          color: 'primary',
+        },
+        {
+          key: 'demand_commitments',
+          label: 'Notas de Empenho (NE)',
+          suffix: 'empenhos',
+          color: 'primary',
+        },
+        {
+          key: 'demand_commitment_liquidations',
+          label: 'Notas de Liquidação (NL)',
+          suffix: 'liquidações',
+          color: 'primary',
+        },
         { key: 'demand_products', label: 'Itens de Demandas', suffix: 'itens', color: 'primary' },
         {
           key: 'demand_product_bids',
@@ -102,6 +126,19 @@
           key: 'product_characteristics',
           label: 'Características por Produto',
           suffix: 'vínculos',
+          color: 'teal',
+        },
+        { key: 'brands', label: 'Marcas', suffix: 'marcas', color: 'teal' },
+        {
+          key: 'real_products',
+          label: 'Produtos de Referência',
+          suffix: 'referências',
+          color: 'teal',
+        },
+        {
+          key: 'product_keywords',
+          label: 'Palavras-Chave de Produtos',
+          suffix: 'palavras-chave',
           color: 'teal',
         },
       ],

@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { useBackup } from '~/composables/useBackup'
@@ -461,5 +463,149 @@ describe('useBackup Composable', () => {
     const result = await restoreBackup(payload)
     expect(rpcMock).toHaveBeenCalledWith('restore_system_backup', { p_payload: payload })
     expect(result.success).toBe(true)
+  })
+})
+
+describe('Backup & Restore Schema Contract (all public tables)', () => {
+  const rootDir = path.resolve(__dirname, '../..')
+
+  const parsePublicTablesFromDatabaseTypes = (): Array<{ name: string; cols: string[] }> => {
+    const typesSrc = fs.readFileSync(path.join(rootDir, 'app/types/database.types.ts'), 'utf8')
+    const pubStart = typesSrc.indexOf('  public: {')
+    const tablesStart = typesSrc.indexOf('    Tables: {', pubStart)
+    const viewsStart = typesSrc.indexOf('    Views: {', tablesStart)
+    const block = typesSrc.slice(tablesStart, viewsStart)
+    const lines = block.split(/\r?\n/)
+    const tables: Array<{ name: string; cols: string[] }> = []
+    let curTable: { name: string; cols: string[] } | null = null
+    let inRow = false
+
+    for (const line of lines) {
+      const tm = line.match(/^ {6}([a-z0-9_]+): \{$/)
+      if (tm && tm[1]) {
+        curTable = { name: tm[1], cols: [] }
+        tables.push(curTable)
+        inRow = false
+        continue
+      }
+      if (curTable && /^ {8}Row: \{$/.test(line)) {
+        inRow = true
+        continue
+      }
+      if (inRow && /^ {8}\}$/.test(line)) {
+        inRow = false
+        continue
+      }
+      if (inRow && curTable) {
+        const cm = line.match(/^ {10}([a-z0-9_]+):/)
+        if (cm && cm[1]) curTable.cols.push(cm[1])
+      }
+    }
+    return tables
+  }
+
+  const getLatestBackupMigrationSql = (): {
+    file: string
+    genSql: string
+    restoreSql: string
+  } => {
+    const migrationsDir = path.join(rootDir, 'supabase/migrations')
+    const files = fs
+      .readdirSync(migrationsDir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort()
+
+    let latestGenFile = ''
+    let latestRestoreFile = ''
+    for (const file of files) {
+      const content = fs.readFileSync(path.join(migrationsDir, file), 'utf8')
+      if (content.includes('CREATE OR REPLACE FUNCTION public.generate_system_backup()')) {
+        latestGenFile = file
+      }
+      if (
+        content.includes('CREATE OR REPLACE FUNCTION public.restore_system_backup(p_payload jsonb)')
+      ) {
+        latestRestoreFile = file
+      }
+    }
+
+    const genContent = fs.readFileSync(path.join(migrationsDir, latestGenFile), 'utf8')
+    const restoreContent = fs.readFileSync(path.join(migrationsDir, latestRestoreFile), 'utf8')
+
+    const genStart = genContent.indexOf(
+      'CREATE OR REPLACE FUNCTION public.generate_system_backup()',
+    )
+    const genEnd = genContent.indexOf(
+      'CREATE OR REPLACE FUNCTION public.restore_system_backup(p_payload jsonb)',
+      genStart,
+    )
+    const genSql =
+      genEnd > genStart ? genContent.slice(genStart, genEnd) : genContent.slice(genStart)
+
+    const restoreStart = restoreContent.indexOf(
+      'CREATE OR REPLACE FUNCTION public.restore_system_backup(p_payload jsonb)',
+    )
+    const restoreSql = restoreContent.slice(restoreStart)
+
+    return { file: latestRestoreFile, genSql, restoreSql }
+  }
+
+  it('exports and directly restores every public table and its columns (including demand_etps and demand_trs)', () => {
+    const tables = parsePublicTablesFromDatabaseTypes()
+    expect(tables.length).toBeGreaterThanOrEqual(39)
+
+    const { genSql, restoreSql } = getLatestBackupMigrationSql()
+
+    const intentionallyOmittedColumns: Record<string, string[]> = {
+      ballot_boxes: ['current_voter_id', 'current_voter_name', 'current_voter_registration_number'],
+      profiles: ['created_at'],
+    }
+
+    const missingInGenerate: string[] = []
+    const missingDirectRestore: string[] = []
+    const missingRestoreCols: string[] = []
+
+    for (const table of tables) {
+      if (!new RegExp(`'${table.name}'`).test(genSql)) {
+        missingInGenerate.push(table.name)
+      }
+
+      if (!new RegExp(`IF v_data \\? '${table.name}'`).test(restoreSql)) {
+        missingDirectRestore.push(table.name)
+        continue
+      }
+
+      const insertRe = new RegExp(`INSERT INTO public\\.${table.name}\\s*\\(([\\s\\S]*?)\\)`, 'g')
+      const matches = [...restoreSql.matchAll(insertRe)]
+      const firstMatchCols = matches[0]?.[1]
+        ? matches[0][1]
+            .replace(/\s+/g, ' ')
+            .trim()
+            .split(',')
+            .map((s) => s.trim())
+        : []
+
+      const insertedSet = new Set(firstMatchCols)
+      const allowedOmissions = new Set(intentionallyOmittedColumns[table.name] || [])
+      const missing = table.cols.filter((c) => !insertedSet.has(c) && !allowedOmissions.has(c))
+      if (missing.length > 0) {
+        missingRestoreCols.push(`${table.name}: ${missing.join(', ')}`)
+      }
+    }
+
+    expect(missingInGenerate).toEqual([])
+    expect(missingDirectRestore).toEqual([])
+    expect(missingRestoreCols).toEqual([])
+  })
+
+  it('lists every public table in app/pages/admin/backup.vue BACKUP_CATEGORIES', () => {
+    const tables = parsePublicTablesFromDatabaseTypes()
+    const backupPageSrc = fs.readFileSync(path.join(rootDir, 'app/pages/admin/backup.vue'), 'utf8')
+
+    const missingInUi = tables
+      .map((t) => t.name)
+      .filter((name) => !backupPageSrc.includes(`key: '${name}'`))
+
+    expect(missingInUi).toEqual([])
   })
 })
