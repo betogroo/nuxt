@@ -1,8 +1,12 @@
 <script setup lang="ts">
   import { ref, computed, onMounted } from 'vue'
   import { useBackup } from '~/composables/useBackup'
+  import {
+    BACKUP_CATEGORIES,
+    type BackupCategoryMeta,
+    type BackupTableMeta,
+  } from '~/constants/backup-categories'
   import type { BackupInspection, BackupSummary, RestoreResult } from '~/types/backup'
-  import type { IconName } from '~/components/ui/icons'
 
   definePageMeta({
     middleware: ['admin'],
@@ -20,237 +24,6 @@
 
   useHead({ title: 'Backup & Restauração - Admin' })
 
-  interface BackupTableMeta {
-    key: keyof BackupSummary
-    label: string
-    suffix: string
-    color: string
-  }
-
-  interface BackupCategoryMeta {
-    title: string
-    icon: IconName
-    tables: BackupTableMeta[]
-  }
-
-  const BACKUP_CATEGORIES: BackupCategoryMeta[] = [
-    {
-      title: 'Demandas & Compras',
-      icon: 'document',
-      tables: [
-        { key: 'demands', label: 'Demandas Gerais', suffix: 'demandas', color: 'primary' },
-        {
-          key: 'demand_etps',
-          label: 'Estudos Técnicos Preliminares (ETP)',
-          suffix: 'ETPs',
-          color: 'primary',
-        },
-        {
-          key: 'demand_trs',
-          label: 'Termos de Referência (TR)',
-          suffix: 'TRs',
-          color: 'primary',
-        },
-        {
-          key: 'demand_commitments',
-          label: 'Notas de Empenho (NE)',
-          suffix: 'empenhos',
-          color: 'primary',
-        },
-        {
-          key: 'demand_commitment_liquidations',
-          label: 'Notas de Liquidação (NL)',
-          suffix: 'liquidações',
-          color: 'primary',
-        },
-        { key: 'demand_products', label: 'Itens de Demandas', suffix: 'itens', color: 'primary' },
-        {
-          key: 'demand_product_bids',
-          label: 'Propostas / Lances',
-          suffix: 'propostas',
-          color: 'primary',
-        },
-        {
-          key: 'demand_responsibles',
-          label: 'Responsáveis Vinculados',
-          suffix: 'vínculos',
-          color: 'primary',
-        },
-        {
-          key: 'demand_item_status_history',
-          label: 'Histórico de Execução de Itens',
-          suffix: 'histórico',
-          color: 'primary',
-        },
-      ],
-    },
-    {
-      title: 'Catálogo & Cadastros',
-      icon: 'product',
-      tables: [
-        { key: 'suppliers', label: 'Fornecedores', suffix: 'fornecedores', color: 'indigo' },
-        { key: 'products', label: 'Produtos', suffix: 'produtos', color: 'teal' },
-        { key: 'product_classes', label: 'Classes de Produtos', suffix: 'classes', color: 'teal' },
-        {
-          key: 'expense_natures',
-          label: 'Naturezas de Despesa',
-          suffix: 'naturezas',
-          color: 'teal',
-        },
-        {
-          key: 'measurement_units',
-          label: 'Unidades de Medida',
-          suffix: 'unidades',
-          color: 'teal',
-        },
-        {
-          key: 'measurement_unit_aliases',
-          label: 'Sinônimos de Unidades',
-          suffix: 'sinônimos',
-          color: 'teal',
-        },
-        {
-          key: 'measurement_unit_alias_links',
-          label: 'Vínculos de Sinônimos',
-          suffix: 'vínculos',
-          color: 'teal',
-        },
-        { key: 'product_units', label: 'Unidades por Produto', suffix: 'vínculos', color: 'teal' },
-        {
-          key: 'product_characteristic_keys',
-          label: 'Chaves de Características',
-          suffix: 'chaves',
-          color: 'teal',
-        },
-        {
-          key: 'product_characteristics',
-          label: 'Características por Produto',
-          suffix: 'vínculos',
-          color: 'teal',
-        },
-        { key: 'brands', label: 'Marcas', suffix: 'marcas', color: 'teal' },
-        {
-          key: 'real_products',
-          label: 'Produtos de Referência',
-          suffix: 'referências',
-          color: 'teal',
-        },
-        {
-          key: 'product_keywords',
-          label: 'Palavras-Chave de Produtos',
-          suffix: 'palavras-chave',
-          color: 'teal',
-        },
-      ],
-    },
-    {
-      title: 'Módulo IIRGD',
-      icon: 'contactDetails',
-      tables: [
-        { key: 'iirgd_demands', label: 'Demandas IIRGD', suffix: 'demandas', color: 'info' },
-        { key: 'iirgd_citizens', label: 'Cidadãos Cadastrados', suffix: 'cidadãos', color: 'info' },
-        {
-          key: 'iirgd_document_types',
-          label: 'Tipos de Documento',
-          suffix: 'tipos',
-          color: 'info',
-        },
-        {
-          key: 'iirgd_demand_status_history',
-          label: 'Histórico de Status',
-          suffix: 'eventos',
-          color: 'deep-purple',
-        },
-        {
-          key: 'iirgd_settings',
-          label: 'Parâmetros do IIRGD',
-          suffix: 'registros',
-          color: 'deep-purple',
-        },
-      ],
-    },
-    {
-      title: 'Módulo de Eleições',
-      icon: 'vote',
-      tables: [
-        {
-          key: 'elections',
-          label: 'Eleições Cadastradas',
-          suffix: 'eleições',
-          color: 'deep-purple',
-        },
-        {
-          key: 'candidates',
-          label: 'Candidatos',
-          suffix: 'candidatos',
-          color: 'purple',
-        },
-        {
-          key: 'ballot_boxes',
-          label: 'Urnas Virtuais',
-          suffix: 'urnas',
-          color: 'indigo',
-        },
-        {
-          key: 'election_committee_members',
-          label: 'Comissão Eleitoral',
-          suffix: 'membros',
-          color: 'deep-purple',
-        },
-        {
-          key: 'election_voters',
-          label: 'Eleitores Cadastrados',
-          suffix: 'eleitores',
-          color: 'primary',
-        },
-        {
-          key: 'election_voter_attendance',
-          label: 'Presença de Eleitores',
-          suffix: 'presenças',
-          color: 'teal',
-        },
-        {
-          key: 'election_votes',
-          label: 'Votos Computados',
-          suffix: 'votos',
-          color: 'success',
-        },
-      ],
-    },
-    {
-      title: 'Módulo Escola',
-      icon: 'school',
-      tables: [
-        {
-          key: 'school_incidents',
-          label: 'Ocorrências Escolares',
-          suffix: 'ocorrências',
-          color: 'teal',
-        },
-        {
-          key: 'school_incident_participants',
-          label: 'Participantes de Ocorrências',
-          suffix: 'participantes',
-          color: 'primary',
-        },
-      ],
-    },
-    {
-      title: 'Sistema & Auditoria',
-      icon: 'security',
-      tables: [
-        { key: 'profiles', label: 'Perfis de Usuários', suffix: 'usuários', color: 'secondary' },
-        {
-          key: 'system_settings',
-          label: 'Configurações do Sistema',
-          suffix: 'parâmetros',
-          color: 'secondary',
-        },
-        { key: 'logs', label: 'Logs de Auditoria', suffix: 'logs', color: 'warning' },
-      ],
-    },
-  ]
-
   const {
     isGenerating,
     isRestoring,
@@ -267,6 +40,9 @@
   const isConfirmModalOpen = ref(false)
   const restoreResult = ref<RestoreResult | null>(null)
   const fileInputRef = ref<HTMLInputElement | null>(null)
+  const isDragOver = ref(false)
+  const searchQuery = ref('')
+  const hideEmptyTables = ref(false)
 
   const totalTablesCount = computed(() =>
     BACKUP_CATEGORIES.reduce((acc, cat) => acc + cat.tables.length, 0),
@@ -289,6 +65,66 @@
       0,
     )
   })
+
+  const isComparingBackup = computed(() => Boolean(inspection.value?.isValid))
+
+  const getCurrentTableCount = (key: keyof BackupSummary): number => {
+    return Number(currentCounts.value?.[key] ?? 0)
+  }
+
+  const getBackupTableCount = (key: keyof BackupSummary): number => {
+    return Number(inspection.value?.counts?.[key] ?? 0)
+  }
+
+  const getCategoryTotal = (
+    cat: BackupCategoryMeta,
+    source: 'current' | 'backup' = 'current',
+  ): number => {
+    return cat.tables.reduce((acc, tbl) => {
+      const val = source === 'backup' ? getBackupTableCount(tbl.key) : getCurrentTableCount(tbl.key)
+      return acc + val
+    }, 0)
+  }
+
+  const filteredCategories = computed<BackupCategoryMeta[]>(() => {
+    const query = searchQuery.value.trim().toLowerCase()
+    const result: BackupCategoryMeta[] = []
+
+    for (const cat of BACKUP_CATEGORIES) {
+      const categoryMatches = query.length > 0 && cat.title.toLowerCase().includes(query)
+      const matchingTables = cat.tables.filter((tbl: BackupTableMeta) => {
+        const textMatch =
+          !query ||
+          categoryMatches ||
+          tbl.label.toLowerCase().includes(query) ||
+          tbl.key.toLowerCase().includes(query)
+        if (!textMatch) return false
+
+        if (hideEmptyTables.value) {
+          const curr = getCurrentTableCount(tbl.key)
+          const bkp = isComparingBackup.value ? getBackupTableCount(tbl.key) : 0
+          return curr > 0 || bkp > 0
+        }
+
+        return true
+      })
+
+      if (matchingTables.length > 0) {
+        result.push({
+          ...cat,
+          tables: matchingTables,
+        })
+      }
+    }
+
+    return result
+  })
+
+  const visibleTablesCount = computed(() =>
+    filteredCategories.value.reduce((acc, cat) => acc + cat.tables.length, 0),
+  )
+
+  const formatNumber = (value: number): string => value.toLocaleString('pt-BR')
 
   const loadCounts = async () => {
     try {
@@ -318,19 +154,37 @@
     fileInputRef.value?.click()
   }
 
-  const onFileChange = async (event: Event) => {
-    const input = event.target as HTMLInputElement
-    const file = input.files?.[0]
-    if (!file) return
-
+  const processSelectedFile = async (file: File) => {
     restoreResult.value = null
     inspection.value = await inspectBackupFile(file)
 
     if (!inspection.value.isValid) {
       toast.error(inspection.value.errorMessage || 'Arquivo inválido.')
     } else {
-      toast.info('Arquivo analisado com sucesso! Verifique os dados abaixo antes de confirmar.')
+      toast.info('Arquivo analisado! Confira o comparativo abaixo antes de confirmar.')
     }
+  }
+
+  const onFileChange = async (event: Event) => {
+    const input = event.target as HTMLInputElement
+    const file = input.files?.[0]
+    if (!file) return
+    await processSelectedFile(file)
+  }
+
+  const onDragOver = () => {
+    isDragOver.value = true
+  }
+
+  const onDragLeave = () => {
+    isDragOver.value = false
+  }
+
+  const onDropFile = async (event: DragEvent) => {
+    isDragOver.value = false
+    const file = event.dataTransfer?.files?.[0]
+    if (!file) return
+    await processSelectedFile(file)
   }
 
   const handleRestoreConfirm = async () => {
@@ -361,62 +215,63 @@
   <div>
     <UiPageHeader
       :back-to="APP_ROUTES.admin.index"
-      subtitle="Exporte cópias de segurança e restaure demandas, usuários e históricos"
+      subtitle="Exporte cópias de segurança completas e restaure registros com segurança"
       title="Backup & Restauração"
-    />
+    >
+      <template #actions>
+        <UiButton
+          color="secondary"
+          :loading="isFetchingCounts"
+          prepend-icon="refresh"
+          size="sm"
+          variant="soft"
+          @click="loadCounts"
+        >
+          Atualizar Totais
+        </UiButton>
+      </template>
+    </UiPageHeader>
 
     <UiContainer>
-      <UiRow>
-        <!-- Card 1: Geração de Backup -->
+      <!-- Faixa 1: Ações Principais (Acima da Dobra) -->
+      <UiRow class="mb-6">
+        <!-- Card Esquerdo: Exportar Backup -->
         <UiCol cols="12" md="6">
-          <UiCard class="h-100" variant="outline">
+          <UiCard class="h-100 d-flex flex-column" variant="outline">
             <template #header>
-              <div class="d-flex align-center ga-2">
-                <UiIcon color="primary" name="backup" size="24" />
-                <span class="font-weight-bold text-subtitle-1">Exportar Backup</span>
+              <div class="d-flex align-center justify-space-between w-100 ga-2">
+                <div class="d-flex align-center ga-2">
+                  <UiIcon color="primary" name="backup" size="22" />
+                  <span class="font-weight-bold text-subtitle-1">Exportar Backup</span>
+                </div>
+                <UiChip color="primary" size="xs" variant="soft">JSON Completo</UiChip>
               </div>
             </template>
 
-            <UiAlert class="mb-4" color="info" size="sm" variant="soft">
-              Gera um arquivo <code>.json</code> completo contendo todas as demandas gerais,
-              demandas IIRGD, cidadãos, usuários e históricos de alteração.
-            </UiAlert>
+            <p class="text-body-2 text-medium-emphasis mb-4">
+              Gera um arquivo <code>.json</code> com todas as demandas, ETPs, TRs, empenhos,
+              catálogo, IIRGD, eleições, escola, usuários e logs de auditoria.
+            </p>
 
-            <div class="mb-4">
-              <div class="d-flex align-center justify-space-between mb-2">
-                <div class="text-caption font-weight-bold text-medium-emphasis text-uppercase">
-                  Registros atuais no banco
-                </div>
-                <UiChip v-if="currentCounts" color="primary" size="xs" variant="soft">
-                  {{ totalTablesCount }} tabelas ({{ totalCurrentRecords }} registros)
-                </UiChip>
+            <!-- KPIs Compactos -->
+            <div class="backup-kpi-grid mb-4">
+              <div class="backup-kpi-tile">
+                <span class="text-caption text-medium-emphasis">Tabelas Monitoradas</span>
+                <span class="text-h6 font-weight-bold tabular-nums text-primary">
+                  {{ totalTablesCount }}
+                </span>
               </div>
-
-              <div v-if="isFetchingCounts && !currentCounts" class="d-flex justify-center py-4">
-                <UiProgressCircular color="primary" indeterminate size="28" width="2" />
-              </div>
-
-              <div v-else-if="currentCounts" class="d-flex flex-column ga-3">
-                <div v-for="cat in BACKUP_CATEGORIES" :key="cat.title" class="border rounded pa-2">
-                  <div
-                    class="text-caption font-weight-bold text-medium-emphasis mb-1 d-flex align-center ga-1"
-                  >
-                    <UiIcon :name="cat.icon" size="14" />
-                    <span>{{ cat.title }}</span>
-                  </div>
-                  <div class="d-flex flex-column ga-1">
-                    <div
-                      v-for="tbl in cat.tables"
-                      :key="tbl.key"
-                      class="d-flex justify-space-between align-center text-body-2 py-1 px-1 border-bottom"
-                    >
-                      <span>{{ tbl.label }}:</span>
-                      <UiChip :color="tbl.color" size="xs" variant="solid">
-                        {{ currentCounts[tbl.key] ?? 0 }} {{ tbl.suffix }}
-                      </UiChip>
-                    </div>
-                  </div>
-                </div>
+              <div class="backup-kpi-tile">
+                <span class="text-caption text-medium-emphasis">Registros no Banco</span>
+                <span
+                  v-if="isFetchingCounts && !currentCounts"
+                  class="d-inline-flex align-center mt-1"
+                >
+                  <UiProgressCircular color="primary" indeterminate size="18" width="2" />
+                </span>
+                <span v-else class="text-h6 font-weight-bold tabular-nums">
+                  {{ formatNumber(totalCurrentRecords) }}
+                </span>
               </div>
             </div>
 
@@ -424,6 +279,7 @@
               <UiButton
                 block
                 color="primary"
+                data-testid="btn-generate-backup"
                 :loading="isGenerating"
                 prepend-icon="download"
                 variant="solid"
@@ -435,20 +291,26 @@
           </UiCard>
         </UiCol>
 
-        <!-- Card 2: Restauração de Backup -->
+        <!-- Card Direito: Restaurar Backup -->
         <UiCol cols="12" md="6">
-          <UiCard class="h-100" variant="outline">
+          <UiCard class="h-100 d-flex flex-column" variant="outline">
             <template #header>
-              <div class="d-flex align-center ga-2">
-                <UiIcon color="warning" name="restore" size="24" />
-                <span class="font-weight-bold text-subtitle-1">Restaurar Backup</span>
+              <div class="d-flex align-center justify-space-between w-100 ga-2">
+                <div class="d-flex align-center ga-2">
+                  <UiIcon color="warning" name="restore" size="22" />
+                  <span class="font-weight-bold text-subtitle-1">Restaurar Backup</span>
+                </div>
+                <UiButton
+                  v-if="inspection"
+                  color="default"
+                  size="xs"
+                  variant="ghost"
+                  @click="resetRestore"
+                >
+                  Limpar seleção
+                </UiButton>
               </div>
             </template>
-
-            <UiAlert class="mb-4" color="warning" size="sm" variant="soft">
-              A restauração mescla os dados do arquivo no banco (upsert). Registros com o mesmo
-              identificador serão atualizados com os dados do arquivo.
-            </UiAlert>
 
             <!-- Input oculto de arquivo -->
             <input
@@ -459,123 +321,237 @@
               @change="onFileChange"
             />
 
-            <div v-if="!inspection" class="text-center py-6 border-dashed rounded-lg mb-4">
-              <UiIcon class="mb-2 text-medium-emphasis" name="database" size="36" />
+            <!-- Dropzone Drag & Drop -->
+            <div
+              v-if="!inspection"
+              class="backup-dropzone rounded-lg text-center pa-5"
+              :class="{ 'backup-dropzone--active': isDragOver }"
+              data-testid="backup-dropzone"
+              @click="triggerFileInput"
+              @dragleave.prevent="onDragLeave"
+              @dragover.prevent="onDragOver"
+              @drop.prevent="onDropFile"
+            >
+              <UiIcon
+                class="mb-2"
+                :color="isDragOver ? 'primary' : 'secondary'"
+                name="upload"
+                size="32"
+              />
               <div class="text-body-2 font-weight-medium mb-1">
-                Selecione um arquivo de backup para restaurar
+                Arraste um arquivo <code>.json</code> aqui ou clique para selecionar
               </div>
-              <div class="text-caption text-medium-emphasis mb-4">Arquivos com extensão .json</div>
+              <div class="text-caption text-medium-emphasis mb-3">
+                A restauração mescla os dados no banco (upsert) preservando integridade.
+              </div>
               <UiButton
                 color="primary"
                 prepend-icon="upload"
+                size="sm"
                 variant="soft"
-                @click="triggerFileInput"
+                @click.stop="triggerFileInput"
               >
                 Selecionar Arquivo (.json)
               </UiButton>
             </div>
 
-            <!-- Preview do arquivo inspecionado -->
-            <div v-else-if="inspection.isValid" class="mb-4">
-              <div class="d-flex align-center justify-space-between mb-2">
-                <span class="text-subtitle-2 font-weight-bold"
-                  >Arquivo pronto para restauração</span
-                >
-                <UiButton color="default" size="xs" variant="ghost" @click="resetRestore"
-                  >Trocar arquivo</UiButton
-                >
-              </div>
-
-              <UiCard class="pa-3 mb-3 bg-surface-variant text-high-emphasis" variant="soft">
-                <div class="text-caption mb-1">
-                  <strong>Gerado em:</strong>
-                  {{
-                    inspection.timestamp
-                      ? new Date(inspection.timestamp).toLocaleString('pt-BR')
-                      : '-'
-                  }}
-                </div>
-                <div class="text-caption mb-1">
-                  <strong>Responsável:</strong> {{ inspection.generatedBy || 'Sistema' }}
-                </div>
-                <div class="text-caption">
-                  <strong>Versão do Schema:</strong> {{ inspection.version || '1.0' }}
-                </div>
-              </UiCard>
-
-              <div class="d-flex align-center justify-space-between mb-2">
-                <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
-                  Registros a serem restaurados
-                </div>
-                <UiChip color="primary" label size="xs" variant="outlined">
-                  Total: {{ totalInspectionRecords }} registros
-                </UiChip>
-              </div>
-
-              <div class="d-flex flex-column ga-3">
-                <div
-                  v-for="cat in BACKUP_CATEGORIES"
-                  :key="cat.title"
-                  class="rounded pa-2 bg-surface"
-                  style="border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity))"
-                >
-                  <div class="d-flex align-center ga-1 mb-2">
-                    <UiIcon class="text-medium-emphasis" :name="cat.icon" size="16" />
-                    <span class="text-caption font-weight-bold">{{ cat.title }}</span>
+            <!-- Arquivo Válido Carregado -->
+            <div v-else-if="inspection.isValid" class="d-flex flex-column ga-3">
+              <div class="backup-meta-box rounded-lg pa-3">
+                <div class="d-flex align-center justify-space-between flex-wrap ga-2 mb-2">
+                  <div class="d-flex align-center ga-2">
+                    <UiIcon color="success" name="checkCircle" size="18" />
+                    <span class="text-body-2 font-weight-bold">Backup pronto para restauração</span>
                   </div>
-                  <div class="d-flex flex-wrap ga-1">
-                    <UiChip
-                      v-for="tbl in cat.tables"
-                      :key="tbl.key"
-                      :color="tbl.color"
-                      label
-                      size="xs"
-                      variant="soft"
-                    >
-                      {{ tbl.label }}: {{ inspection.counts[tbl.key] || 0 }}
-                    </UiChip>
+                  <UiChip color="warning" size="xs" variant="soft">
+                    {{ formatNumber(totalInspectionRecords) }} registros
+                  </UiChip>
+                </div>
+
+                <div class="backup-meta-grid text-caption text-medium-emphasis">
+                  <div>
+                    <strong>Gerado em:</strong>
+                    {{
+                      inspection.timestamp
+                        ? new Date(inspection.timestamp).toLocaleString('pt-BR')
+                        : '-'
+                    }}
                   </div>
+                  <div><strong>Responsável:</strong> {{ inspection.generatedBy || 'Sistema' }}</div>
+                  <div><strong>Schema:</strong> v{{ inspection.version || '1.0' }}</div>
                 </div>
               </div>
+
+              <UiAlert color="warning" size="sm" variant="soft">
+                Confira a comparação <strong>Banco Atual → Backup</strong> nos módulos abaixo antes
+                de confirmar.
+              </UiAlert>
             </div>
 
             <!-- Arquivo Inválido -->
-            <div v-else class="mb-4">
+            <div v-else class="d-flex flex-column ga-3">
               <UiAlert color="error" size="sm" variant="soft">
                 {{ inspection.errorMessage }}
               </UiAlert>
-              <div class="mt-2 text-center">
-                <UiButton color="default" size="sm" variant="ghost" @click="resetRestore"
-                  >Tentar outro arquivo</UiButton
-                >
+              <div class="text-center">
+                <UiButton color="primary" size="sm" variant="soft" @click="triggerFileInput">
+                  Selecionar outro arquivo
+                </UiButton>
               </div>
             </div>
 
             <!-- Resultado de restauração -->
-            <UiAlert v-if="restoreResult" class="mt-4" color="success" size="sm" variant="soft">
-              <div class="font-weight-bold mb-1">Restauração concluída com sucesso!</div>
+            <UiAlert
+              v-if="restoreResult"
+              class="mt-3"
+              color="success"
+              data-testid="alert-restore-success"
+              size="sm"
+              variant="soft"
+            >
+              <div class="font-weight-bold">Restauração concluída com sucesso!</div>
               <div class="text-caption">
-                {{ totalRestoredRecords }} registros processados com sucesso em
+                {{ formatNumber(totalRestoredRecords) }} registros processados em
                 {{ totalTablesCount }} tabelas do sistema.
               </div>
             </UiAlert>
 
-            <template #actions>
-              <UiButton
-                v-if="inspection && inspection.isValid"
-                block
-                color="warning"
-                :loading="isRestoring"
-                prepend-icon="restore"
-                variant="solid"
-                @click="isConfirmModalOpen = true"
-              >
-                Confirmar Restauração do Backup
-              </UiButton>
+            <template v-if="inspection && inspection.isValid" #actions>
+              <div class="d-flex ga-2 w-100">
+                <UiButton color="secondary" size="sm" variant="soft" @click="triggerFileInput">
+                  Trocar arquivo
+                </UiButton>
+                <UiButton
+                  class="flex-grow-1"
+                  color="warning"
+                  data-testid="btn-confirm-restore"
+                  :loading="isRestoring"
+                  prepend-icon="restore"
+                  variant="solid"
+                  @click="isConfirmModalOpen = true"
+                >
+                  Confirmar Restauração
+                </UiButton>
+              </div>
             </template>
           </UiCard>
         </UiCol>
       </UiRow>
+
+      <!-- Faixa 2: Inventário Unificado das 39 Tabelas por Módulo -->
+      <UiCard variant="outline">
+        <template #header>
+          <div class="d-flex flex-wrap align-center justify-space-between w-100 ga-3">
+            <div class="d-flex align-center flex-wrap ga-2">
+              <UiIcon color="primary" name="database" size="20" />
+              <span class="font-weight-bold text-subtitle-1">Inventário do Banco de Dados</span>
+              <UiChip color="primary" size="xs" variant="soft">
+                {{ visibleTablesCount }}/{{ totalTablesCount }} tabelas
+              </UiChip>
+              <UiChip v-if="isComparingBackup" color="warning" size="xs" variant="soft">
+                Modo Comparação: Banco Atual → Backup
+              </UiChip>
+            </div>
+
+            <div class="d-flex align-center flex-wrap ga-3">
+              <div class="backup-search-field">
+                <UiInput
+                  v-model="searchQuery"
+                  clearable
+                  data-testid="input-search-tables"
+                  density="compact"
+                  hide-details
+                  placeholder="Filtrar tabela ou módulo..."
+                  prepend-inner-icon="search"
+                />
+              </div>
+              <UiSwitch
+                v-model="hideEmptyTables"
+                color="primary"
+                data-testid="switch-hide-empty"
+                hide-details
+                label="Ocultar vazias"
+              />
+            </div>
+          </div>
+        </template>
+
+        <div v-if="isFetchingCounts && !currentCounts" class="d-flex justify-center py-8">
+          <UiProgressCircular color="primary" indeterminate size="32" width="3" />
+        </div>
+
+        <div
+          v-else-if="filteredCategories.length === 0"
+          class="text-center py-8 text-medium-emphasis"
+        >
+          <UiIcon class="mb-2" name="search" size="28" />
+          <div class="text-body-2">Nenhuma tabela encontrada com os filtros atuais.</div>
+        </div>
+
+        <UiRow v-else>
+          <UiCol v-for="cat in filteredCategories" :key="cat.title" cols="12" lg="4" md="6">
+            <div class="backup-module-card rounded-lg h-100 d-flex flex-column">
+              <!-- Cabeçalho do Módulo -->
+              <div
+                class="backup-module-card__header pa-3 d-flex align-center justify-space-between ga-2"
+              >
+                <div class="d-flex align-center ga-2 min-width-0">
+                  <UiIcon :color="cat.color" :name="cat.icon" size="18" />
+                  <span class="font-weight-bold text-body-2 text-truncate">{{ cat.title }}</span>
+                </div>
+                <div class="d-flex align-center ga-1 flex-shrink-0">
+                  <UiChip :color="cat.color" size="xs" variant="soft">
+                    {{ formatNumber(getCategoryTotal(cat, 'current')) }}
+                    <template v-if="isComparingBackup">
+                      → {{ formatNumber(getCategoryTotal(cat, 'backup')) }}
+                    </template>
+                  </UiChip>
+                </div>
+              </div>
+
+              <!-- Lista de Tabelas do Módulo -->
+              <div class="backup-module-card__body pa-2 flex-grow-1">
+                <div
+                  v-for="tbl in cat.tables"
+                  :key="tbl.key"
+                  class="backup-table-row d-flex align-center justify-space-between ga-2 px-2 py-1"
+                  :class="{
+                    'backup-table-row--diff':
+                      isComparingBackup &&
+                      getBackupTableCount(tbl.key) !== getCurrentTableCount(tbl.key),
+                  }"
+                >
+                  <span class="text-caption text-truncate" :title="tbl.label">
+                    {{ tbl.label }}
+                  </span>
+
+                  <div class="d-flex align-center ga-1 flex-shrink-0 tabular-nums">
+                    <span
+                      class="backup-count-pill"
+                      :class="{ 'backup-count-pill--zero': getCurrentTableCount(tbl.key) === 0 }"
+                    >
+                      {{ formatNumber(getCurrentTableCount(tbl.key)) }}
+                    </span>
+
+                    <template v-if="isComparingBackup">
+                      <UiIcon color="grey" name="chevronRight" size="12" />
+                      <span
+                        class="backup-count-pill backup-count-pill--backup"
+                        :class="{
+                          'backup-count-pill--changed':
+                            getBackupTableCount(tbl.key) !== getCurrentTableCount(tbl.key),
+                        }"
+                      >
+                        {{ formatNumber(getBackupTableCount(tbl.key)) }}
+                      </span>
+                    </template>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </UiCol>
+        </UiRow>
+      </UiCard>
     </UiContainer>
 
     <!-- Modal de Confirmação de Restauração -->
@@ -586,7 +562,10 @@
           mesclados e atualizados conforme o conteúdo do backup.
         </UiAlert>
         <p class="text-body-2 text-medium-emphasis">
-          Esta operação não pode ser desfeita após a confirmação.
+          Esta operação processará
+          <strong>{{ formatNumber(totalInspectionRecords) }} registros</strong> em até
+          <strong>{{ totalTablesCount }} tabelas</strong> e não pode ser desfeita após a
+          confirmação.
         </p>
       </div>
 
@@ -606,10 +585,103 @@
 </template>
 
 <style scoped>
-  .border-dashed {
-    border: 2px dashed rgba(var(--v-border-color), 0.3);
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
-  .border-bottom {
+
+  .backup-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .backup-kpi-tile {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background-color: rgba(var(--v-theme-on-surface), 0.03);
+    border: 1px solid rgba(var(--v-border-color), 0.14);
+  }
+
+  .backup-dropzone {
+    border: 2px dashed rgba(var(--v-border-color), 0.3);
+    background-color: rgba(var(--v-theme-on-surface), 0.02);
+    cursor: pointer;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .backup-dropzone:hover,
+  .backup-dropzone--active {
+    border-color: rgb(var(--v-theme-primary));
+    background-color: rgba(var(--v-theme-primary), 0.06);
+  }
+
+  .backup-meta-box {
+    background-color: rgba(var(--v-theme-on-surface), 0.03);
+    border: 1px solid rgba(var(--v-border-color), 0.14);
+  }
+
+  .backup-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 4px 12px;
+  }
+
+  .backup-search-field {
+    width: 240px;
+    max-width: 100%;
+  }
+
+  .backup-module-card {
+    border: 1px solid rgba(var(--v-border-color), 0.16);
+    background-color: rgb(var(--v-theme-surface));
+    overflow: hidden;
+  }
+
+  .backup-module-card__header {
+    background-color: rgba(var(--v-theme-on-surface), 0.03);
     border-bottom: 1px solid rgba(var(--v-border-color), 0.12);
+  }
+
+  .backup-table-row {
+    border-radius: 6px;
+    transition: background-color 0.12s ease;
+  }
+
+  .backup-table-row:hover {
+    background-color: rgba(var(--v-theme-on-surface), 0.035);
+  }
+
+  .backup-table-row--diff {
+    background-color: rgba(var(--v-theme-warning), 0.08);
+  }
+
+  .backup-count-pill {
+    display: inline-block;
+    min-width: 28px;
+    padding: 1px 7px;
+    border-radius: 9999px;
+    text-align: right;
+    font-size: 0.72rem;
+    font-weight: 600;
+    background-color: rgba(var(--v-theme-on-surface), 0.06);
+  }
+
+  .backup-count-pill--zero {
+    opacity: 0.45;
+  }
+
+  .backup-count-pill--backup {
+    background-color: rgba(var(--v-theme-primary), 0.12);
+    color: rgb(var(--v-theme-primary));
+  }
+
+  .backup-count-pill--changed {
+    background-color: rgba(var(--v-theme-warning), 0.22);
+    color: rgb(var(--v-theme-warning));
+    font-weight: 700;
   }
 </style>

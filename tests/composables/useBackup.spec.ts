@@ -598,13 +598,16 @@ describe('Backup & Restore Schema Contract (all public tables)', () => {
     expect(missingRestoreCols).toEqual([])
   })
 
-  it('lists every public table in app/pages/admin/backup.vue BACKUP_CATEGORIES', () => {
+  it('lists every public table in app/constants/backup-categories.ts BACKUP_CATEGORIES', () => {
     const tables = parsePublicTablesFromDatabaseTypes()
-    const backupPageSrc = fs.readFileSync(path.join(rootDir, 'app/pages/admin/backup.vue'), 'utf8')
+    const backupCategoriesSrc = fs.readFileSync(
+      path.join(rootDir, 'app/constants/backup-categories.ts'),
+      'utf8',
+    )
 
     const missingInUi = tables
       .map((t) => t.name)
-      .filter((name) => !backupPageSrc.includes(`key: '${name}'`))
+      .filter((name) => !backupCategoriesSrc.includes(`key: '${name}'`))
 
     expect(missingInUi).toEqual([])
   })
