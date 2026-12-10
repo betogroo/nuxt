@@ -1314,4 +1314,83 @@ describe('Demand Items Page', () => {
       )
     })
   })
+
+  describe('Guided Workspace (Proposal 1)', () => {
+    it('computes missingPlanningFields and recommends completing planning when fields are missing', () => {
+      mockDemandData.value = {
+        id: 'demand-123',
+        name: 'Demanda Planejamento Incompleto',
+        status: 'planning',
+        process_number: '058.001/2026',
+        internal_process_number: null,
+        id_pca: null,
+        type: 'consumption',
+        modality: 'dispensation',
+        contract_number: null,
+        siafem_number: null,
+      }
+      mockDemandProducts.value = []
+
+      const wrapper = shallowMount(DemandItemsPage)
+      const vm = wrapper.vm as unknown as {
+        missingPlanningFields: string[]
+        nextStepGuidance: {
+          key: string
+          type: string
+          title: string
+          description: string
+        } | null
+      }
+
+      expect(vm.missingPlanningFields).toEqual([
+        'Processo Interno',
+        'ID PCA',
+        'Nº Contratação',
+        'Nº SIAFEM',
+      ])
+      expect(vm.nextStepGuidance?.key).toBe('complete-planning')
+      expect(vm.nextStepGuidance?.type).toBe('warning')
+      expect(vm.nextStepGuidance?.description).toContain('ID PCA')
+    })
+
+    it('recommends adding first item when planning is complete but no items exist', () => {
+      mockDemandData.value = {
+        id: 'demand-123',
+        name: 'Demanda Sem Itens',
+        status: 'planning',
+        process_number: '058.001/2026',
+        internal_process_number: 'INT-01',
+        id_pca: 'PCA-01',
+        type: 'consumption',
+        modality: 'dispensation',
+        contract_number: '00001/2026',
+        siafem_number: '2026NE00001',
+      }
+      mockDemandProducts.value = []
+
+      const wrapper = shallowMount(DemandItemsPage)
+      const vm = wrapper.vm as unknown as {
+        nextStepGuidance: { key: string; type: string; actionLabel: string } | null
+      }
+
+      expect(vm.nextStepGuidance?.key).toBe('add-first-item')
+      expect(vm.nextStepGuidance?.type).toBe('info')
+      expect(vm.nextStepGuidance?.actionLabel).toBe('Adicionar Item')
+    })
+
+    it('hides nextStepGuidance when demand is completed or cancelled', () => {
+      mockDemandData.value = {
+        id: 'demand-123',
+        name: 'Demanda Concluída',
+        status: 'completed',
+      }
+
+      const wrapper = shallowMount(DemandItemsPage)
+      const vm = wrapper.vm as unknown as {
+        nextStepGuidance: unknown
+      }
+
+      expect(vm.nextStepGuidance).toBeNull()
+    })
+  })
 })
