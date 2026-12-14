@@ -117,6 +117,31 @@
     )
   })
 
+  type CommitmentTab = 'financial' | 'items'
+  const userSelectedTab = ref(false)
+  const activeTab = ref<CommitmentTab>('financial')
+
+  watch(
+    () => commitment.value?.status,
+    (status) => {
+      if (!status || userSelectedTab.value) return
+      activeTab.value = [
+        'delivered',
+        'bank_order_issued',
+        'commitment_published',
+        'completed',
+      ].includes(status)
+        ? 'financial'
+        : 'items'
+    },
+    { immediate: true },
+  )
+
+  const selectTab = (tab: CommitmentTab) => {
+    userSelectedTab.value = true
+    activeTab.value = tab
+  }
+
   const ordinaryLiquidations = computed(() => liquidations.value.filter(isOrdinaryLiquidationNote))
   const irLiquidations = computed(() => liquidations.value.filter((nl) => nl.is_ir_retention))
   const totalIrRetentionAmount = computed(() =>
@@ -660,76 +685,35 @@
 
 <template>
   <div>
-    <!-- Navegação Superior -->
-    <div class="d-flex flex-wrap justify-space-between align-center mb-4 ga-2">
-      <div class="d-flex flex-wrap align-center ga-2">
+    <!-- Breadcrumb Compacto -->
+    <div class="d-flex flex-wrap align-center ga-2 mb-3 text-caption text-medium-emphasis">
+      <UiButton
+        prepend-icon="arrowLeft"
+        size="xs"
+        :to="APP_ROUTES.commitments.index"
+        variant="ghost"
+      >
+        Notas de Empenho
+      </UiButton>
+      <template v-if="commitment?.demand_id">
+        <span>/</span>
         <UiButton
-          color="secondary"
-          prepend-icon="back"
-          size="sm"
-          :to="APP_ROUTES.commitments.index"
-          variant="soft"
-        >
-          Todas as Notas de Empenho
-        </UiButton>
-        <UiButton
-          v-if="commitment?.demand_id"
           color="primary"
           prepend-icon="folder"
-          size="sm"
+          size="xs"
           :to="APP_ROUTES.demands.detail(commitment.demand_id)"
           variant="ghost"
         >
-          Abrir Demanda
+          Demanda
           <template v-if="commitment.demands?.internal_process_number">
             ({{ commitment.demands.internal_process_number }})
           </template>
         </UiButton>
-      </div>
-
-      <div class="d-flex align-center ga-2">
-        <UiButton
-          v-if="commitment"
-          color="primary"
-          data-testid="btn-generate-publication"
-          prepend-icon="fileText"
-          size="sm"
-          variant="soft"
-          @click="openPublicationModal"
-        >
-          Gerar Publicação
-        </UiButton>
-        <UiButton
-          v-if="commitment"
-          color="primary"
-          prepend-icon="receipt"
-          size="sm"
-          variant="solid"
-          @click="openExtractModal"
-        >
-          Gerar Extrato
-        </UiButton>
-        <UiButton
-          v-if="commitment && !isConcluded && commitment.status !== 'cancelled'"
-          color="error"
-          prepend-icon="closeCircle"
-          size="sm"
-          variant="solid"
-          @click="isCancelModalOpen = true"
-        >
-          Cancelar Empenho
-        </UiButton>
-        <UiButton
-          color="primary"
-          :loading="pending"
-          prepend-icon="refresh"
-          size="sm"
-          variant="soft"
-          @click="() => refresh()"
-        >
-          Atualizar Dados
-        </UiButton>
-      </div>
+      </template>
+      <template v-if="commitment">
+        <span>/</span>
+        <span class="font-weight-bold text-high-emphasis">{{ commitment.commitment_number }}</span>
+      </template>
     </div>
 
     <!-- Alerta de Erro de Busca -->
@@ -761,112 +745,197 @@
     </UiCard>
 
     <template v-else>
-      <!-- Card Principal de Cabeçalho da NE -->
-      <UiCard class="pa-5 mb-6" elevation="1" variant="outline">
-        <div class="d-flex flex-wrap justify-space-between align-start ga-4">
-          <div>
-            <div class="d-flex flex-wrap align-center ga-3">
-              <span class="text-overline text-primary font-weight-bold">NOTA DE EMPENHO</span>
-              <UiChip
-                :color="getDemandItemExecutionStatusColor(commitment.status)"
-                :prepend-icon="getDemandItemExecutionStatusIcon(commitment.status)"
-                size="sm"
-                variant="soft"
-              >
+      <!-- Cockpit Unificado: Identificação + Valor + Ações + Metadados + Stepper 8 Etapas -->
+      <UiCard class="pa-4 mb-4" elevation="1" variant="outline">
+        <!-- Linha 1: Número da NE, Status, Valor, Data de Emissão e Ações -->
+        <div class="d-flex flex-wrap justify-space-between align-center ga-3 mb-3">
+          <div class="d-flex flex-wrap align-center ga-2">
+            <h1 class="text-h5 font-weight-bold text-primary ma-0">
+              {{ commitment.commitment_number }}
+            </h1>
+            <UiCopyButton
+              color="primary"
+              size="xs"
+              success-message="Número da NE copiado!"
+              tooltip="Copiar número da Nota de Empenho"
+              :value="commitment.commitment_number"
+            />
+            <UiChip
+              :color="
+                commitment.status === 'cancelled' || commitment.status === 'error'
+                  ? 'error'
+                  : isConcluded
+                    ? 'success'
+                    : getDemandItemExecutionStatusColor(commitment.status)
+              "
+              data-testid="badge-current-logistics-step"
+              :prepend-icon="getDemandItemExecutionStatusIcon(commitment.status)"
+              size="xs"
+              :variant="isConcluded ? 'solid' : 'soft'"
+            >
+              <template v-if="commitment.status === 'cancelled'">Cancelado</template>
+              <template v-else-if="commitment.status === 'error'">Erro na Execução</template>
+              <template v-else-if="isConcluded">
+                Etapa 8/8 · Empenho Publicado (Concluído)
+              </template>
+              <template v-else>
+                Etapa {{ currentStepIndex + 1 }}/{{ DEMAND_ITEM_EXECUTION_FLOW.length }} ·
                 {{ formatDemandItemExecutionStatus(commitment.status) }}
-              </UiChip>
-            </div>
-
-            <div class="d-flex align-center ga-2 mt-1">
-              <h1 class="text-h4 font-weight-bold text-primary">
-                {{ commitment.commitment_number }}
-              </h1>
-              <UiCopyButton
-                color="primary"
-                size="sm"
-                success-message="Número da NE copiado!"
-                tooltip="Copiar número da Nota de Empenho"
-                :value="commitment.commitment_number"
-              />
-            </div>
-
-            <div class="d-flex flex-wrap ga-4 mt-3 text-body-2 text-grey-darken-2">
-              <div v-if="commitment.demands">
-                <strong>Demanda:</strong>
-                <NuxtLink
-                  class="text-decoration-none text-primary font-weight-medium ml-1"
-                  :to="APP_ROUTES.demands.detail(commitment.demand_id)"
-                >
-                  {{ commitment.demands.name }}
-                </NuxtLink>
-              </div>
-              <div v-if="commitment.suppliers" class="d-inline-flex align-center flex-wrap ga-1">
-                <strong>Fornecedor:</strong>
-                <span class="ml-1 font-weight-medium">{{ commitment.suppliers.company_name }}</span>
-                <span class="text-caption text-grey">
-                  ({{ formatCnpj(commitment.suppliers.cnpj) }})
-                </span>
-                <UiChip v-if="isSupplierSimplesOptant" color="info" size="xs" variant="soft">
-                  Simples Nacional
-                </UiChip>
-              </div>
-              <div v-if="commitment.expense_natures">
-                <strong>Natureza de Despesa:</strong>
-                <span class="ml-1 font-weight-medium">
-                  {{ commitment.expense_natures.name }}
-                </span>
-              </div>
-            </div>
+              </template>
+            </UiChip>
           </div>
 
-          <div class="text-right">
-            <div class="text-caption text-uppercase font-weight-bold text-grey">
-              Valor Total do Empenho ({{ items.length }} item(ns))
-            </div>
-            <div
-              class="text-h4 font-weight-bold mt-1"
-              :class="
-                commitment.status === 'cancelled'
-                  ? 'text-decoration-line-through text-error'
-                  : 'text-success'
-              "
-            >
-              {{ formatCurrency(totalAmount) }}
-            </div>
-            <div
-              v-if="commitment.status === 'cancelled'"
-              class="text-caption text-error font-weight-bold mt-1"
-            >
-              (Empenho Cancelado / Estornado)
-            </div>
-            <div class="d-inline-flex align-center justify-end ga-1 text-caption text-grey mt-1">
-              <span>Data de Emissão: {{ formatDate(commitment.issue_date) }}</span>
-              <UiActionButton
-                action="edit"
-                data-testid="btn-edit-commitment-issue-date"
-                tooltip="Editar data de emissão da NE"
-                @click="openEditIssueDateModal"
-              />
+          <div class="d-flex flex-wrap align-center ga-3 ml-auto">
+            <!-- Valor Total e Data de Emissão Compactos -->
+            <div class="d-flex align-center ga-3 pr-2 commitment-value-pill">
+              <div class="text-right" style="line-height: 1.2">
+                <div
+                  class="text-subtitle-1 font-weight-bold tabular-nums"
+                  :class="
+                    commitment.status === 'cancelled'
+                      ? 'text-decoration-line-through text-error'
+                      : 'text-success'
+                  "
+                >
+                  {{ formatCurrency(totalAmount) }}
+                </div>
+                <div
+                  v-if="commitment.status === 'cancelled'"
+                  class="text-caption text-error font-weight-bold"
+                >
+                  (Empenho Cancelado / Estornado)
+                </div>
+                <div class="d-inline-flex align-center ga-1 text-caption text-medium-emphasis">
+                  <span>Emissão: {{ formatDate(commitment.issue_date) }}</span>
+                  <UiActionButton
+                    action="edit"
+                    data-testid="btn-edit-commitment-issue-date"
+                    tooltip="Editar data de emissão da NE"
+                    @click="openEditIssueDateModal"
+                  />
+                </div>
+              </div>
             </div>
 
-            <div v-if="!isConcluded && commitment.status !== 'cancelled'" class="mt-3">
+            <!-- Ações Limpas (Zero Botões Duplicados) -->
+            <div class="d-flex align-center flex-wrap ga-2">
               <UiButton
-                color="error"
-                prepend-icon="closeCircle"
+                color="primary"
+                prepend-icon="receipt"
                 size="sm"
-                variant="outlined"
-                @click="isCancelModalOpen = true"
+                variant="outline"
+                @click="openExtractModal"
               >
-                Cancelar Empenho
+                Gerar Extrato
               </UiButton>
+              <UiButton
+                :color="commitment.status === 'bank_order_issued' ? 'success' : 'primary'"
+                data-testid="btn-generate-publication"
+                prepend-icon="fileText"
+                size="sm"
+                :variant="commitment.status === 'bank_order_issued' ? 'solid' : 'soft'"
+                @click="openPublicationModal"
+              >
+                Gerar Publicação
+              </UiButton>
+
+              <UiMenu>
+                <template #activator="{ props: menuProps }">
+                  <UiButton
+                    v-bind="menuProps"
+                    append-icon="chevronDown"
+                    color="default"
+                    data-testid="btn-commitment-actions-menu"
+                    size="sm"
+                    variant="outline"
+                  >
+                    Ações
+                  </UiButton>
+                </template>
+                <UiCard elevation="4" min-width="230" rounded="lg">
+                  <UiList nav size="sm">
+                    <UiListItem
+                      v-if="commitment.status !== 'cancelled'"
+                      prepend-icon="edit"
+                      subtitle="Alterar estágio manualmente"
+                      title="Atualizar Etapa Logística"
+                      @click="openLogisticsStatusModal()"
+                    />
+                    <UiListItem
+                      :loading="pending"
+                      prepend-icon="refresh"
+                      subtitle="Recarregar informações da NE"
+                      title="Atualizar Dados"
+                      @click="() => refresh()"
+                    />
+                    <template v-if="!isConcluded && commitment.status !== 'cancelled'">
+                      <UiDivider class="my-1" />
+                      <UiListItem
+                        data-testid="menu-item-cancel-commitment"
+                        prepend-icon="closeCircle"
+                        subtitle="Registrar NE de cancelamento"
+                        title="Cancelar Empenho"
+                        @click="isCancelModalOpen = true"
+                      />
+                    </template>
+                  </UiList>
+                </UiCard>
+              </UiMenu>
             </div>
+          </div>
+        </div>
+
+        <!-- Linha 2: 3 Micro-Tiles de Metadados (Demanda · Fornecedor · Natureza) -->
+        <div class="commitment-meta-grid mb-3">
+          <div class="commitment-meta-tile">
+            <span class="text-caption text-medium-emphasis">Demanda</span>
+            <NuxtLink
+              v-if="commitment.demands"
+              class="text-body-2 font-weight-bold text-primary text-decoration-none text-truncate"
+              :to="APP_ROUTES.demands.detail(commitment.demand_id)"
+            >
+              {{ commitment.demands.name }}
+            </NuxtLink>
+            <span v-else class="text-body-2 text-medium-emphasis">-</span>
+          </div>
+
+          <div class="commitment-meta-tile">
+            <div class="d-flex align-center justify-space-between ga-1">
+              <span class="text-caption text-medium-emphasis">Fornecedor</span>
+              <UiChip v-if="isSupplierSimplesOptant" color="info" size="xs" variant="soft">
+                Simples Nacional
+              </UiChip>
+            </div>
+            <span
+              v-if="commitment.suppliers"
+              class="text-body-2 font-weight-bold text-truncate"
+              :title="commitment.suppliers.company_name"
+            >
+              {{ commitment.suppliers.company_name }}
+            </span>
+            <span v-if="commitment.suppliers" class="text-caption text-medium-emphasis">
+              {{ formatCnpj(commitment.suppliers.cnpj) }}
+            </span>
+          </div>
+
+          <div class="commitment-meta-tile">
+            <span class="text-caption text-medium-emphasis">Natureza de Despesa</span>
+            <span
+              class="text-body-2 font-weight-bold text-truncate"
+              :title="commitment.expense_natures?.name || '-'"
+            >
+              {{ commitment.expense_natures?.name || '-' }}
+            </span>
+            <span class="text-caption text-medium-emphasis">
+              {{ items.length }} {{ items.length === 1 ? 'item vinculado' : 'itens vinculados' }}
+            </span>
           </div>
         </div>
 
         <!-- Alerta de Erro se aplicável -->
         <UiAlert
           v-if="commitment.status === 'error'"
-          class="mt-4"
+          class="mb-3"
           icon="alertCircle"
           type="error"
           variant="soft"
@@ -880,7 +949,7 @@
         <!-- Alerta de Cancelamento se aplicável -->
         <UiAlert
           v-if="commitment.status === 'cancelled'"
-          class="mt-4"
+          class="mb-3"
           icon="closeCircle"
           type="error"
           variant="tonal"
@@ -919,70 +988,9 @@
             <strong>Motivo registrado:</strong> {{ commitment.observation }}
           </div>
         </UiAlert>
-      </UiCard>
 
-      <!-- Stepper Logístico e Financeiro da NE -->
-      <UiCard class="pa-5 mb-6" elevation="1" variant="outline">
-        <div class="d-flex flex-wrap justify-space-between align-center mb-4 ga-2">
-          <div>
-            <div class="d-flex align-center flex-wrap ga-2">
-              <div class="text-subtitle-1 font-weight-bold">
-                1. Fluxo Logístico e Entrega da Mercadoria
-              </div>
-              <UiChip
-                :color="
-                  commitment.status === 'cancelled' || commitment.status === 'error'
-                    ? 'error'
-                    : isConcluded
-                      ? 'success'
-                      : getDemandItemExecutionStatusColor(commitment.status)
-                "
-                data-testid="badge-current-logistics-step"
-                size="xs"
-                :variant="isConcluded ? 'solid' : 'soft'"
-              >
-                <template v-if="commitment.status === 'cancelled'">Cancelado</template>
-                <template v-else-if="commitment.status === 'error'">Erro na Execução</template>
-                <template v-else-if="isConcluded">
-                  Etapa 8/8 · Empenho Publicado (Concluído)
-                </template>
-                <template v-else>
-                  Etapa {{ currentStepIndex + 1 }}/{{ DEMAND_ITEM_EXECUTION_FLOW.length }} ·
-                  {{ formatDemandItemExecutionStatus(commitment.status) }}
-                </template>
-              </UiChip>
-            </div>
-            <div class="text-caption text-grey-darken-1">
-              O status logístico abaixo é aplicado de forma unificada a todos os itens desta Nota de
-              Empenho.
-            </div>
-          </div>
-
-          <div v-if="commitment.status !== 'cancelled'" class="d-flex align-center ga-2">
-            <UiButton
-              v-if="!isConcluded"
-              color="error"
-              prepend-icon="closeCircle"
-              size="sm"
-              variant="soft"
-              @click="isCancelModalOpen = true"
-            >
-              Cancelar Empenho
-            </UiButton>
-            <UiButton
-              color="primary"
-              prepend-icon="edit"
-              size="sm"
-              variant="soft"
-              @click="openLogisticsStatusModal"
-            >
-              Atualizar Etapa Logística
-            </UiButton>
-          </div>
-        </div>
-
-        <!-- Linha do Tempo de Etapas (Stepper Horizontal em Linha Única) -->
-        <div class="commitment-stepper-scroll">
+        <!-- Linha 3: Stepper Horizontal de 8 Etapas (Integrado) -->
+        <div class="commitment-stepper-scroll pt-2 border-top">
           <div class="commitment-stepper" data-testid="commitment-logistics-stepper">
             <button
               v-for="(stepKey, idx) in DEMAND_ITEM_EXECUTION_FLOW"
@@ -1051,7 +1059,7 @@
 
         <UiAlert
           v-if="isConcluded"
-          class="mt-4"
+          class="mt-3"
           data-testid="alert-ne-cycle-concluded"
           icon="checkCircle"
           type="success"
@@ -1062,7 +1070,7 @@
         </UiAlert>
         <UiAlert
           v-else-if="commitment.status === 'bank_order_issued'"
-          class="mt-4"
+          class="mt-3"
           data-testid="alert-ne-awaiting-publication"
           icon="info"
           type="info"
@@ -1072,63 +1080,68 @@
           <strong>Gerar Publicação</strong> ou na etapa <strong>8. Empenho Publicado</strong>.
         </UiAlert>
 
-        <div v-if="commitment.observation" class="mt-3 text-caption text-grey-darken-2">
+        <div v-if="commitment.observation" class="mt-2 text-caption text-medium-emphasis">
           <strong>Observações da NE:</strong> {{ commitment.observation }}
         </div>
       </UiCard>
 
-      <!-- Seção 2: Execução Financeira (NL -> PD -> OB) -->
-      <UiCard class="pa-5 mb-6" elevation="1" variant="outline">
-        <div class="d-flex flex-wrap justify-space-between align-center mb-4 ga-2">
-          <div>
-            <div class="text-subtitle-1 font-weight-bold">
-              2. Execução Financeira (Liquidação, Desembolso e Ordem Bancária)
-            </div>
-            <div class="text-caption text-grey-darken-1">
-              Após a entrega definitiva da mercadoria, o financeiro emite as Notas de Liquidação
-              (mínimo 2 normais), o Programa de Desembolso e, ao registrar a Ordem Bancária, o
-              status avança para OB Emitida, liberando a publicação final do empenho.
-            </div>
-          </div>
-          <div class="d-flex align-center ga-2 flex-wrap">
-            <UiButton
-              color="secondary"
-              :disabled="!hasAnyFinancialDoc"
-              prepend-icon="download"
-              size="sm"
-              tooltip="Baixar lista de NLs, PD e OB em formato CSV"
-              variant="soft"
-              @click="handleExportFinancialDocsCsv"
+      <!-- Abas em Pílulas: Execução Financeira | Itens da NE -->
+      <div class="d-flex flex-wrap align-center justify-space-between ga-2 mb-3">
+        <div class="commitment-tabs" data-testid="commitment-workspace-tabs" role="tablist">
+          <button
+            class="commitment-tab"
+            :class="{ 'commitment-tab--active': activeTab === 'financial' }"
+            data-testid="tab-commitment-financial"
+            role="tab"
+            type="button"
+            @click="selectTab('financial')"
+          >
+            <UiIcon name="cash" size="16" />
+            <span>Execução Financeira (NL · PD · OB)</span>
+            <span
+              class="commitment-tab__badge"
+              :class="{
+                'commitment-tab__badge--success': hasBankOrder,
+                'commitment-tab__badge--warning':
+                  !canManageFinancialDocs && commitment.status !== 'cancelled',
+              }"
             >
-              Baixar CSV (NL, PD, OB)
-            </UiButton>
-            <UiChip
-              :color="
-                commitment.status === 'cancelled'
-                  ? 'error'
-                  : hasBankOrder
-                    ? 'success'
-                    : canManageFinancialDocs
-                      ? 'primary'
-                      : 'warning'
-              "
-              size="sm"
-              variant="soft"
-            >
-              <template v-if="commitment.status === 'cancelled'"
-                >Cancelado (Sem Desembolso)</template
-              >
-              <template v-else-if="hasBankOrder"
-                >Execução Financeira Concluída (OB Emitida)</template
-              >
-              <template v-else-if="canManageFinancialDocs">
-                Liberado para Lançamentos Financeiros
-              </template>
-              <template v-else>Aguardando Entrega da Mercadoria</template>
-            </UiChip>
-          </div>
+              <template v-if="commitment.status === 'cancelled'">Bloqueado</template>
+              <template v-else-if="hasBankOrder">OB Emitida</template>
+              <template v-else-if="canManageFinancialDocs">Liberado</template>
+              <template v-else>Aguardando</template>
+            </span>
+          </button>
+
+          <button
+            class="commitment-tab"
+            :class="{ 'commitment-tab--active': activeTab === 'items' }"
+            data-testid="tab-commitment-items"
+            role="tab"
+            type="button"
+            @click="selectTab('items')"
+          >
+            <UiIcon name="recordsList" size="16" />
+            <span>Itens da NE</span>
+            <span class="commitment-tab__badge tabular-nums">{{ items.length }}</span>
+          </button>
         </div>
 
+        <UiButton
+          color="secondary"
+          :disabled="!hasAnyFinancialDoc"
+          prepend-icon="download"
+          size="xs"
+          tooltip="Baixar lista de NLs, PD e OB em formato CSV"
+          variant="soft"
+          @click="handleExportFinancialDocsCsv"
+        >
+          Baixar CSV (NL, PD, OB)
+        </UiButton>
+      </div>
+
+      <!-- ABA 1: Execução Financeira (NL -> PD -> OB) -->
+      <UiCard v-show="activeTab === 'financial'" class="pa-4" elevation="1" variant="outline">
         <UiAlert
           v-if="commitment.status === 'cancelled'"
           class="mb-4"
@@ -1146,24 +1159,22 @@
           type="info"
           variant="soft"
         >
-          Para cadastrar as <strong>Notas de Liquidação (NL)</strong>, o
-          <strong>Programa de Desembolso (PD)</strong> e a <strong>Ordem Bancária (OB)</strong>,
-          avance a etapa logística acima até <strong>Entregue</strong> ou
-          <strong>Empenho Publicado</strong>.
+          Para cadastrar <strong>NL</strong>, <strong>PD</strong> e <strong>OB</strong>, avance a
+          etapa logística acima até <strong>6. Entregue</strong>.
         </UiAlert>
 
-        <UiRow>
-          <!-- Passo Financeiro 2.1: Notas de Liquidação (1:N, mín. 2 normais) -->
+        <UiRow dense>
+          <!-- Passo Financeiro 1: Notas de Liquidação (1:N, mín. 2 normais) -->
           <UiCol cols="12" md="4">
-            <UiCard class="pa-4 h-100" variant="outline">
+            <UiCard class="pa-3 h-100 d-flex flex-column" variant="outline">
               <div class="d-flex justify-space-between align-center mb-2">
-                <div class="font-weight-bold text-body-1 d-flex align-center ga-1">
+                <div class="font-weight-bold text-body-2 d-flex align-center ga-1">
                   <UiIcon
                     :color="hasMinLiquidations ? 'success' : 'primary'"
                     name="document"
-                    size="18"
+                    size="16"
                   />
-                  2.1. Notas de Liquidação (NL)
+                  1. Notas de Liquidação (NL)
                 </div>
                 <div class="d-flex align-center ga-1">
                   <UiChip
@@ -1178,16 +1189,15 @@
                   </UiChip>
                 </div>
               </div>
-              <div class="text-caption text-grey mb-3">
-                Padrão <code>2026NL00000</code>. São necessárias no mínimo 2 NLs ordinárias por Nota
-                de Empenho (além da NL de Retenção de IR, quando aplicável).
+              <div class="text-caption text-medium-emphasis mb-3">
+                Padrão <code>2026NL00000</code> · Mínimo 2 NLs ordinárias.
               </div>
 
               <div v-if="liquidations.length === 0" class="text-caption text-grey py-3 text-center">
                 Nenhuma Nota de Liquidação cadastrada.
               </div>
 
-              <div v-else class="d-flex flex-column ga-2 mb-3">
+              <div v-else class="d-flex flex-column ga-2 mb-3 flex-grow-1">
                 <div
                   v-for="nl in liquidations"
                   :key="nl.id"
@@ -1252,6 +1262,7 @@
               <UiButton
                 v-if="commitment.status !== 'cancelled'"
                 block
+                class="mt-auto"
                 color="primary"
                 :disabled="!canManageFinancialDocs || hasBankOrder"
                 prepend-icon="add"
@@ -1264,17 +1275,17 @@
             </UiCard>
           </UiCol>
 
-          <!-- Passo Financeiro 2.2: Programa de Desembolso (PD - 1:1) -->
+          <!-- Passo Financeiro 2: Programa de Desembolso (PD - 1:1) -->
           <UiCol cols="12" md="4">
-            <UiCard class="pa-4 h-100" variant="outline">
+            <UiCard class="pa-3 h-100 d-flex flex-column" variant="outline">
               <div class="d-flex justify-space-between align-center mb-2">
-                <div class="font-weight-bold text-body-1 d-flex align-center ga-1">
+                <div class="font-weight-bold text-body-2 d-flex align-center ga-1">
                   <UiIcon
                     :color="hasDisbursementProgram ? 'success' : 'primary'"
                     name="calendar"
-                    size="18"
+                    size="16"
                   />
-                  2.2. Programa de Desembolso (PD)
+                  2. Programa de Desembolso (PD)
                 </div>
                 <UiChip
                   :color="
@@ -1300,9 +1311,8 @@
                   }}
                 </UiChip>
               </div>
-              <div class="text-caption text-grey mb-3">
-                Padrão <code>2026PD00000</code>. Requer ao menos 2 NLs ordinárias. Ao registrar a
-                data de pagamento da PD, informe o número da OB.
+              <div class="text-caption text-medium-emphasis mb-3">
+                Padrão <code>2026PD00000</code> · Requer mín. 2 NLs ordinárias.
               </div>
 
               <div v-if="commitment.disbursement_program_number" class="pa-3 rounded border mb-3">
@@ -1361,7 +1371,7 @@
                   {{ commitment.disbursement_program_observation }}
                 </div>
               </div>
-              <div v-else class="text-caption text-grey py-3 text-center">
+              <div v-else class="text-caption text-grey py-3 text-center flex-grow-1">
                 {{
                   commitment.status === 'cancelled'
                     ? 'Não aplicável para empenho cancelado.'
@@ -1371,6 +1381,7 @@
 
               <UiButton
                 block
+                class="mt-auto"
                 color="info"
                 :disabled="
                   commitment.status === 'cancelled' ||
@@ -1394,13 +1405,13 @@
             </UiCard>
           </UiCol>
 
-          <!-- Passo Financeiro 2.3: Ordem Bancária (OB - 1:1) -->
+          <!-- Passo Financeiro 3: Ordem Bancária (OB - 1:1) -->
           <UiCol cols="12" md="4">
-            <UiCard class="pa-4 h-100" variant="outline">
+            <UiCard class="pa-3 h-100 d-flex flex-column" variant="outline">
               <div class="d-flex justify-space-between align-center mb-2">
-                <div class="font-weight-bold text-body-1 d-flex align-center ga-1">
-                  <UiIcon :color="hasBankOrder ? 'success' : 'primary'" name="cash" size="18" />
-                  2.3. Ordem Bancária (OB)
+                <div class="font-weight-bold text-body-2 d-flex align-center ga-1">
+                  <UiIcon :color="hasBankOrder ? 'success' : 'primary'" name="cash" size="16" />
+                  3. Ordem Bancária (OB)
                 </div>
                 <UiChip
                   :color="
@@ -1417,14 +1428,14 @@
                     commitment.status === 'cancelled'
                       ? 'Bloqueado'
                       : hasBankOrder
-                        ? 'Concluído'
+                        ? 'Emitida'
                         : 'Pendente'
                   }}
                 </UiChip>
               </div>
-              <div class="text-caption text-grey mb-3">
-                Padrão <code>2026OB00000</code> ou <code>2026OBC0000</code>. Informada ao registrar
-                a data de pagamento da PD, encerrando a Nota de Empenho e todos os seus itens.
+              <div class="text-caption text-medium-emphasis mb-3">
+                Padrão <code>2026OB00000</code> · Avança para <strong>OB Emitida</strong> e libera a
+                publicação.
               </div>
 
               <div v-if="commitment.bank_order_number" class="pa-3 rounded border mb-3">
@@ -1447,6 +1458,7 @@
                     </div>
                   </div>
                   <UiButton
+                    v-if="!isConcluded"
                     color="error"
                     icon="delete"
                     :loading="isDeletingOb"
@@ -1469,7 +1481,7 @@
                   {{ commitment.bank_order_observation }}
                 </div>
               </div>
-              <div v-else class="text-caption text-grey py-3 text-center">
+              <div v-else class="text-caption text-grey py-3 text-center flex-grow-1">
                 {{
                   commitment.status === 'cancelled'
                     ? 'Não aplicável para empenho cancelado.'
@@ -1479,6 +1491,7 @@
 
               <UiButton
                 block
+                class="mt-auto"
                 color="success"
                 :disabled="
                   commitment.status === 'cancelled' ||
@@ -1496,7 +1509,7 @@
                     ? 'Bloqueado (Empenho Cancelado)'
                     : commitment.bank_order_number
                       ? 'Atualizar Ordem Bancária'
-                      : 'Registrar OB e Concluir Item(ns)'
+                      : 'Registrar Ordem Bancária (OB)'
                 }}
               </UiButton>
             </UiCard>
@@ -1504,19 +1517,18 @@
         </UiRow>
       </UiCard>
 
-      <!-- Seção 3: Itens Vinculados a esta Nota de Empenho -->
-      <UiCard elevation="1" variant="outline">
-        <div class="pa-4 border-b d-flex justify-space-between align-center">
+      <!-- ABA 2: Itens Vinculados a esta Nota de Empenho -->
+      <UiCard v-show="activeTab === 'items'" elevation="1" variant="outline">
+        <div class="pa-3 border-b d-flex justify-space-between align-center">
           <div>
-            <div class="text-subtitle-1 font-weight-bold">
-              3. Itens da Demanda cobertos pela NE {{ commitment.commitment_number }}
+            <div class="text-subtitle-2 font-weight-bold">
+              Itens cobertos pela NE {{ commitment.commitment_number }}
             </div>
-            <div class="text-caption text-grey">
-              Todos os itens abaixo compartilham o mesmo ciclo logístico e são concluídos ao emitir
-              a Ordem Bancária.
+            <div class="text-caption text-medium-emphasis">
+              Todos os itens abaixo compartilham o mesmo ciclo logístico e financeiro desta NE.
             </div>
           </div>
-          <UiChip color="primary" size="sm" variant="soft"> {{ items.length }} item(ns) </UiChip>
+          <UiChip color="primary" size="xs" variant="soft"> {{ items.length }} item(ns) </UiChip>
         </div>
 
         <UiTable :headers="itemsTableHeaders" :items="items">
@@ -1938,6 +1950,93 @@
 </template>
 
 <style scoped>
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .commitment-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  @media (max-width: 840px) {
+    .commitment-meta-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .commitment-meta-tile {
+    display: flex;
+    flex-direction: column;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background-color: rgba(var(--v-theme-on-surface), 0.025);
+    border: 1px solid rgba(var(--v-border-color), 0.12);
+  }
+
+  .commitment-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 10px;
+    background-color: rgba(var(--v-theme-on-surface), 0.04);
+    border: 1px solid rgba(var(--v-border-color), 0.14);
+  }
+
+  .commitment-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 14px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: rgba(var(--v-theme-on-surface), 0.72);
+    font-size: 0.84rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+
+  .commitment-tab:hover {
+    background-color: rgba(var(--v-theme-on-surface), 0.06);
+    color: rgb(var(--v-theme-on-surface));
+  }
+
+  .commitment-tab--active {
+    background-color: rgb(var(--v-theme-surface));
+    color: rgb(var(--v-theme-primary));
+    font-weight: 700;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+
+  .commitment-tab__badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 7px;
+    border-radius: 9999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background-color: rgba(var(--v-theme-on-surface), 0.08);
+  }
+
+  .commitment-tab__badge--success {
+    background-color: rgba(var(--v-theme-success), 0.16);
+    color: rgb(var(--v-theme-success));
+  }
+
+  .commitment-tab__badge--warning {
+    background-color: rgba(var(--v-theme-warning), 0.2);
+    color: rgb(var(--v-theme-warning));
+  }
+
   .commitment-stepper-scroll {
     overflow-x: auto;
     padding: 8px 2px 4px;

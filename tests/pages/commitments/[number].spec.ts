@@ -159,6 +159,19 @@ const stubs = {
   UiRow: { template: '<div class="ui-row"><slot /></div>' },
   UiCol: { template: '<div class="ui-col"><slot /></div>' },
   UiCard: { template: '<div class="ui-card"><slot /></div>' },
+  UiMenu: { template: '<div class="ui-menu"><slot name="activator" :props="{}" /><slot /></div>' },
+  UiList: { template: '<div class="ui-list"><slot /></div>' },
+  UiListItem: {
+    template: '<button class="ui-list-item" @click="$emit(\'click\')">{{ title }}</button>',
+    props: ['title', 'subtitle', 'prependIcon', 'loading', 'disabled'],
+    emits: ['click'],
+  },
+  UiDivider: { template: '<hr class="ui-divider" />' },
+  UiActionButton: {
+    template: '<button class="ui-action-btn" @click="$emit(\'click\')" />',
+    props: ['action', 'tooltip'],
+    emits: ['click'],
+  },
   UiButton: {
     template:
       '<button class="ui-button" :disabled="disabled" :data-icon="icon" :data-tooltip="tooltip"><slot /></button>',
@@ -320,7 +333,7 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
     expect(text).toContain('2026PD00010')
     expect(text).toContain('Caneta Esferográfica Azul')
     expect(text).toContain('#4')
-    expect(text).toContain('Registrar OB e Concluir Item(ns)')
+    expect(text).toContain('Registrar Ordem Bancária (OB)')
   })
 
   it('renders copy buttons for NE, NLs and PD', () => {
@@ -464,10 +477,10 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
     expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('excluído com sucesso!'))
   })
 
-  it('allows removing OB with confirmation dialog without reverting status', async () => {
+  it('allows removing OB with confirmation dialog when status is bank_order_issued', async () => {
     mockDetailData.value.commitment.bank_order_number = '2026OB00050'
     mockDetailData.value.commitment.bank_order_issued_at = '2026-04-15'
-    mockDetailData.value.commitment.status = 'completed'
+    mockDetailData.value.commitment.status = 'bank_order_issued'
     mockRemoveBankOrder.mockResolvedValue(undefined)
 
     const wrapper = mount(CommitmentDetailPage, {
@@ -874,5 +887,28 @@ describe('CommitmentDetailPage (/commitments/[number])', () => {
 
     expect(wrapper.find('[data-testid="alert-ne-awaiting-publication"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="alert-ne-cycle-concluded"]').exists()).toBe(false)
+  })
+
+  it('defaults to items tab before delivery and financial tab from delivered onwards, allowing manual switch', async () => {
+    mockDetailData.value.commitment.status = 'shipped'
+    const shippedWrapper = mount(CommitmentDetailPage, {
+      global: { stubs },
+    })
+    expect(shippedWrapper.find('[data-testid="tab-commitment-items"]').classes()).toContain(
+      'commitment-tab--active',
+    )
+
+    await shippedWrapper.find('[data-testid="tab-commitment-financial"]').trigger('click')
+    expect(shippedWrapper.find('[data-testid="tab-commitment-financial"]').classes()).toContain(
+      'commitment-tab--active',
+    )
+
+    mockDetailData.value.commitment.status = 'delivered'
+    const deliveredWrapper = mount(CommitmentDetailPage, {
+      global: { stubs },
+    })
+    expect(deliveredWrapper.find('[data-testid="tab-commitment-financial"]').classes()).toContain(
+      'commitment-tab--active',
+    )
   })
 })
