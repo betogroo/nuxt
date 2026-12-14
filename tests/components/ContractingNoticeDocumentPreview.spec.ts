@@ -23,7 +23,17 @@ describe('ContractingNoticeDocumentPreview', () => {
       noticeNumber: '90015/2026',
       issueDate: '2026-12-14',
       demand,
-      products: [{ id: 'p1', quantity: 2, reference_price: 50 }],
+      products: [
+        {
+          id: 'p1',
+          sort_order: 1,
+          quantity: 2,
+          reference_price: 50,
+          product_name_snapshot: 'Detergente Líquido',
+          bid_interval: 0.25,
+          bid_interval_type: 'monetary',
+        },
+      ],
       sectionsData: {
         session_date: '20/05/2026',
         contracting_email: 'compras@policiacivil.sp.gov.br',
@@ -43,6 +53,12 @@ describe('ContractingNoticeDocumentPreview', () => {
     expect(wrapper.text()).toContain('Aviso de Contratação Direta Nº 90015/2026')
     expect(wrapper.text()).toContain('058.00012345/2026-99')
     expect(wrapper.find('[data-testid="contracting-notice-preview-section-0"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="contracting-notice-preview-section-5"]').text()).toContain(
+      'Detergente Líquido',
+    )
+    expect(wrapper.find('[data-testid="contracting-notice-preview-section-5"]').text()).toContain(
+      'Intervalo entre lances',
+    )
     expect(wrapper.find('[data-testid="contracting-notice-preview-section-14"]').exists()).toBe(
       true,
     )

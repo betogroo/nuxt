@@ -84,9 +84,9 @@ export const CONTRACTING_NOTICE_SECTIONS: ContractingNoticeSectionDefinition[] =
     number: 5,
     key: 'bidding_phase',
     title: '5. Fase de Lances',
-    sourceType: 'hybrid',
+    sourceType: 'demand_data',
     description:
-      'Regras da disputa eletrônica, lance por valor unitário, intervalo mínimo de diferença e encerramento automático.',
+      'Regras da disputa eletrônica, lance por valor unitário, tabela automática de intervalos mínimos entre lances por item (monetário ou percentual) e encerramento automático.',
   },
   {
     number: 6,

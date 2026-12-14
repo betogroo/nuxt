@@ -58,11 +58,6 @@ export const CONTRACTING_NOTICE_TEMPLATE_VARIABLES: ContractingNoticeTemplateVar
     description: 'Parágrafo opcional para itens abertos à ampla concorrência',
   },
   {
-    token: '{{intervalo_minimo_lances}}',
-    label: 'Intervalo Mínimo de Lances',
-    description: 'Intervalo mínimo de diferença de valores entre os lances (ex.: R$ 0,01)',
-  },
-  {
     token: '{{clausula_amostras}}',
     label: 'Cláusula de Amostras',
     description: 'Subitem 6.10 facultativo sobre apresentação prévia de amostras',
@@ -148,7 +143,10 @@ export const DEFAULT_CONTRACTING_NOTICE_SECTION_TEMPLATES: Record<string, string
     '5.2. O lance deverá ser ofertado pelo valor unitário do item.',
     '5.3. O fornecedor somente poderá oferecer lance de valor inferior ao último lance por ele próprio registrado no sistema.',
     '5.4. Será admitida a oferta de lances intermediários (lances iguais ou superiores ao menor lance da disputa, desde que inferiores ao último lance ofertado pelo próprio fornecedor).',
-    '5.5. O intervalo mínimo de diferença de valores entre os lances será de {{intervalo_minimo_lances}}, incidindo tanto sobre os lances intermediários quanto sobre o lance que cobrir a melhor oferta da sessão.',
+    '5.5. O intervalo mínimo de diferença de valores ou percentuais entre os lances, que incidirá tanto em relação aos lances intermediários quanto em relação ao lance que cobrir a melhor oferta da sessão, deverá observar os valores e tipos definidos individualmente para cada item, conforme tabela abaixo:',
+  ].join('\n\n'),
+
+  bidding_phase__after_table: [
     '5.6. Durante o envio de lances, os fornecedores serão informados, em tempo real, do menor lance registrado, mantendo-se o sigilo da identidade dos proponentes.',
     '5.7. O encerramento da fase de lances ocorrerá de forma automática e pontual no horário final fixado neste Aviso, sem prorrogação e sem a incidência de tempo aleatório (art. 12 do Decreto Estadual nº 68.304/2024).',
   ].join('\n\n'),

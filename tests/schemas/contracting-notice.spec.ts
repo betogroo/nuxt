@@ -51,7 +51,6 @@ describe('contracting-notice schemas', () => {
     const parsed = contractingNoticeSectionsDataSchema.parse({})
     expect(parsed.bidding_start_time).toBe('08h00')
     expect(parsed.bidding_end_time).toBe('14h00')
-    expect(parsed.min_bid_interval).toBe('R$ 0,01')
     expect(parsed.include_sample_clause).toBe(false)
     expect(parsed.qualification_deadline_hours).toBe('2')
     expect(parsed.commitment_withdrawal_days).toBe('5')

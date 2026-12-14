@@ -246,8 +246,8 @@
           "
           v-model="draftTemplates[`${sec.key}__after_table`]"
           class="mt-3"
-          hint="Texto exibido logo após o Quadro Informativo Geral (Preâmbulo)"
-          label="Texto Pós-Tabela (Preâmbulo)"
+          hint="Texto exibido logo após a tabela desta seção"
+          label="Texto Pós-Tabela"
           rows="4"
         />
       </UiCard>

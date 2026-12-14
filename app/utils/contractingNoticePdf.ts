@@ -69,15 +69,25 @@ export async function exportContractingNoticePdf(
     }
 
     if (sec.table) {
+      const isTwoColumnSummary = sec.table.headers.length === 2
       autoTable(doc, {
         startY: y,
         margin: { left: PDF_MARGIN_X_MM, right: PDF_MARGIN_X_MM },
         head: [sec.table.headers],
-        body: sec.table.rows.length > 0 ? sec.table.rows : [['Sem registros', '-']],
+        body:
+          sec.table.rows.length > 0
+            ? sec.table.rows
+            : [sec.table.headers.map((_, idx) => (idx === 0 ? 'Sem registros' : '-'))],
         styles: { fontSize: 8.5, cellPadding: 2.5, valign: 'top' },
-        columnStyles: {
-          0: { fontStyle: 'bold', cellWidth: 55 },
-        },
+        columnStyles: isTwoColumnSummary
+          ? {
+              0: { fontStyle: 'bold', cellWidth: 55 },
+            }
+          : {
+              0: { halign: 'center', fontStyle: 'bold', cellWidth: 16 },
+              2: { halign: 'right', cellWidth: 36 },
+              3: { halign: 'center', cellWidth: 38 },
+            },
         headStyles: { fillColor: [30, 58, 95], textColor: [255, 255, 255], fontStyle: 'bold' },
       })
       const docWithAutoTable = doc as unknown as { lastAutoTable?: { finalY?: number } }

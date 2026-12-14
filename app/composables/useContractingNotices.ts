@@ -80,7 +80,9 @@ export const useContractingNotices = () => {
     const [{ data: productsData, error: productsErr }, { data: trData }] = await Promise.all([
       supabase
         .from('demand_products')
-        .select('id, quantity, reference_price')
+        .select(
+          'id, sort_order, quantity, reference_price, product_name_snapshot, bid_interval, bid_interval_type, product:products(name)',
+        )
         .eq('demand_id', typedNotice.demand_id)
         .order('sort_order', { ascending: true })
         .order('created_at', { ascending: true }),

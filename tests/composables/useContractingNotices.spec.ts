@@ -234,7 +234,6 @@ describe('useContractingNotices', () => {
         bidding_end_time: '14h00',
         me_epp_preference: 'SIM – Exclusivo ME/EPP (Art. 48, I, da LC nº 123/2006)',
         open_competition_items: '',
-        min_bid_interval: 'R$ 0,01',
         include_sample_clause: false,
         qualification_deadline_hours: '2',
         commitment_withdrawal_days: '5',

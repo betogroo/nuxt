@@ -13,6 +13,14 @@ import {
   type ContractingNoticeSectionsData,
 } from '~/schemas/forms/contracting-notice'
 import { numberToPtBrCurrencyWords } from '~/utils/currencyWords'
+import {
+  areAllBidIntervalsConfigured,
+  formatBidIntervalValue,
+  formatReferencePriceValue,
+  generateBidIntervalsTableHtml,
+  generateBidIntervalsTableText,
+  type DemandBidIntervalItem,
+} from '~/utils/demandBidIntervalsTable'
 import { formatCurrency } from '~/utils/formatters'
 import { escapeHtml } from '~/utils/reportHtml'
 
@@ -28,15 +36,15 @@ export interface ContractingNoticeDemandInfo {
   dispute_date?: string | null
 }
 
-export interface ContractingNoticeProductItem {
-  id: string
+export interface ContractingNoticeProductItem extends DemandBidIntervalItem {
   quantity: number
-  reference_price: number | null
 }
 
 export interface ContractingNoticeTableData {
   headers: string[]
   rows: string[][]
+  rawHtml?: string
+  rawPlainText?: string
 }
 
 export interface ResolvedContractingNoticeSection {
@@ -103,7 +111,6 @@ export function parseContractingNoticeSectionsData(raw: unknown): ContractingNot
     bidding_end_time: '14h00',
     me_epp_preference: ME_EPP_PREFERENCE_OPTIONS[0].value,
     open_competition_items: '',
-    min_bid_interval: 'R$ 0,01',
     include_sample_clause: false,
     qualification_deadline_hours: '2',
     commitment_withdrawal_days: '5',
@@ -173,7 +180,6 @@ export function buildResolvedContractingNoticeSections(
     horario_fim_lances: endTimeDisplay,
     preferencia_me_epp: meEppDisplay,
     clausula_ampla_concorrencia: openCompetitionClause,
-    intervalo_minimo_lances: data.min_bid_interval.trim() || 'R$ 0,01',
     clausula_amostras: sampleClause,
     prazo_habilitacao_horas: data.qualification_deadline_hours.trim() || '2',
     prazo_retirada_empenho_dias: data.commitment_withdrawal_days.trim() || '5',
@@ -219,6 +225,15 @@ export function buildResolvedContractingNoticeSections(
     ['Instrumento Contratual', CONTRACTING_NOTICE_INSTITUTIONAL_DEFAULTS.contractualInstrument],
   ]
 
+  const bidIntervalsTableRows: string[][] = products.map((item, idx) => [
+    String(idx + 1),
+    item.product_name_snapshot || item.product?.name || 'Produto não identificado',
+    formatReferencePriceValue(item.reference_price),
+    formatBidIntervalValue(item),
+  ])
+  const bidIntervalsTableHtml = generateBidIntervalsTableHtml(products)
+  const bidIntervalsTablePlainText = generateBidIntervalsTableText(products)
+
   return CONTRACTING_NOTICE_SECTIONS.map((def): ResolvedContractingNoticeSection => {
     switch (def.key) {
       case 'general_info':
@@ -248,8 +263,15 @@ export function buildResolvedContractingNoticeSections(
       case 'bidding_phase':
         return {
           ...def,
-          isComplete: Boolean(data.min_bid_interval.trim()),
+          isComplete: areAllBidIntervalsConfigured(products),
           paragraphs: resolveTemplateParagraphs(def.key),
+          table: {
+            headers: ['Item', 'Nome', 'Valor de Referência', 'Intervalo entre lances'],
+            rows: bidIntervalsTableRows,
+            rawHtml: bidIntervalsTableHtml,
+            rawPlainText: bidIntervalsTablePlainText,
+          },
+          afterTableParagraphs: resolveTemplateParagraphs('bidding_phase__after_table'),
         }
 
       case 'qualification':
@@ -331,14 +353,18 @@ export function generateContractingNoticeDocumentHtml(
         .join('')
       let tableHtml = ''
       if (sec.table) {
-        const headers = sec.table.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')
-        const rows = sec.table.rows
-          .map(
-            (r) =>
-              `<tr>${r.map((c, idx) => `<td${idx === 0 ? ' class="field-col"' : ''}>${escapeHtml(c).replace(/\n/g, '<br />')}</td>`).join('')}</tr>`,
-          )
-          .join('')
-        tableHtml = `<table><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table>`
+        if (sec.table.rawHtml) {
+          tableHtml = `<div style="margin: 10px 0 14px 0;">${sec.table.rawHtml}</div>`
+        } else {
+          const headers = sec.table.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')
+          const rows = sec.table.rows
+            .map(
+              (r) =>
+                `<tr>${r.map((c, idx) => `<td${idx === 0 ? ' class="field-col"' : ''}>${escapeHtml(c).replace(/\n/g, '<br />')}</td>`).join('')}</tr>`,
+            )
+            .join('')
+          tableHtml = `<table><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table>`
+        }
       }
       const afterHtml = (sec.afterTableParagraphs || [])
         .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br />')}</p>`)
@@ -420,9 +446,13 @@ export function generateContractingNoticePlainText(
     lines.push(sec.title)
     lines.push(...sec.paragraphs)
     if (sec.table) {
-      lines.push(sec.table.headers.join(' | '))
-      for (const row of sec.table.rows) {
-        lines.push(row.join(' | '))
+      if (sec.table.rawPlainText) {
+        lines.push(sec.table.rawPlainText)
+      } else {
+        lines.push(sec.table.headers.join(' | '))
+        for (const row of sec.table.rows) {
+          lines.push(row.join(' | '))
+        }
       }
     }
     if (sec.afterTableParagraphs) {

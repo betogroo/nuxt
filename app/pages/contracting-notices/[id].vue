@@ -26,6 +26,7 @@
     parseContractingNoticeSectionsData,
   } from '~/utils/contractingNoticeDocument'
   import { exportContractingNoticePdf } from '~/utils/contractingNoticePdf'
+  import { getPendingBidIntervalItems } from '~/utils/demandBidIntervalsTable'
   import { formatDemandStatus, getDemandStatusColor } from '~/utils/demandStatus'
   import { formatDate, getTodayDateString } from '~/utils/formatters'
   import { printHtmlViaIframe } from '~/utils/reportHtml'
@@ -68,6 +69,7 @@
 
   const notice = computed(() => detail.value?.notice || null)
   const demandProducts = computed(() => detail.value?.products || [])
+  const pendingBidIntervalItems = computed(() => getPendingBidIntervalItems(demandProducts.value))
 
   useHead(() => ({
     title: notice.value
@@ -413,8 +415,9 @@
         <UiCard class="pa-5 mb-6" elevation="1" variant="outline">
           <div class="text-subtitle-1 font-weight-bold mb-1">Dados Solicitados ao Usuário</div>
           <div class="text-caption text-grey mb-4">
-            Estes campos alimentam automaticamente o Quadro Informativo Geral, as seções 3, 5, 6, 7,
-            10, 11, 12 e Assinatura.
+            Estes campos alimentam automaticamente o Quadro Informativo Geral, as seções 3, 6, 7,
+            10, 11, 12 e Assinatura. A tabela de intervalos entre lances (Seção 5) é gerada
+            automaticamente a partir dos itens da demanda.
           </div>
 
           <UiRow>
@@ -464,15 +467,7 @@
               />
             </UiCol>
 
-            <UiCol cols="12" md="4">
-              <UiInput
-                v-model="sectionsForm.min_bid_interval"
-                :disabled="!canEdit"
-                label="Intervalo Mínimo entre Lances (Seção 5.5) *"
-                placeholder="R$ 0,01"
-              />
-            </UiCol>
-            <UiCol cols="12" md="4">
+            <UiCol cols="12" md="6">
               <UiInput
                 v-model="sectionsForm.qualification_deadline_hours"
                 :disabled="!canEdit"
@@ -481,7 +476,7 @@
                 placeholder="2"
               />
             </UiCol>
-            <UiCol cols="12" md="4">
+            <UiCol cols="12" md="6">
               <UiInput
                 v-model="sectionsForm.commitment_withdrawal_days"
                 :disabled="!canEdit"
@@ -608,9 +603,34 @@
                 {{ p }}
               </p>
               <div v-if="sec.table" class="text-caption text-primary mt-2">
-                [Quadro Informativo Geral: {{ sec.table.rows.length }} linha(s) gerada(s)
-                automaticamente]
+                {{
+                  sec.key === 'bidding_phase'
+                    ? `[Tabela de Intervalos entre Lances: ${sec.table.rows.length} item(ns) gerado(s) automaticamente]`
+                    : `[Quadro Informativo Geral: ${sec.table.rows.length} linha(s) gerada(s) automaticamente]`
+                }}
               </div>
+              <UiAlert
+                v-if="sec.key === 'bidding_phase' && pendingBidIntervalItems.length > 0"
+                class="mt-2"
+                data-testid="contracting-notice-pending-intervals-alert"
+                type="warning"
+                variant="soft"
+              >
+                <div class="text-caption">
+                  <strong>
+                    {{ pendingBidIntervalItems.length }} item(ns) sem intervalo mínimo de lances
+                    configurado:
+                  </strong>
+                  {{
+                    pendingBidIntervalItems
+                      .map(
+                        (item) =>
+                          `Item ${item.sort_order || '-'} (${item.product_name_snapshot || item.product?.name || 'Produto'})`,
+                      )
+                      .join(', ')
+                  }}. Configure o tipo e valor do intervalo na demanda antes de finalizar o Aviso.
+                </div>
+              </UiAlert>
               <p
                 v-for="(p, aIdx) in sec.afterTableParagraphs || []"
                 :key="`after-${aIdx}`"

@@ -48,7 +48,6 @@ export const contractingNoticeSectionsDataSchema = z.object({
   bidding_end_time: z.string().trim().default('14h00'),
   me_epp_preference: z.string().trim().default(ME_EPP_PREFERENCE_OPTIONS[0].value),
   open_competition_items: z.string().trim().default(''),
-  min_bid_interval: z.string().trim().default('R$ 0,01'),
   include_sample_clause: z.boolean().default(false),
   qualification_deadline_hours: z.string().trim().default('2'),
   commitment_withdrawal_days: z.string().trim().default('5'),
