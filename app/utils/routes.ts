@@ -39,6 +39,11 @@ export const APP_ROUTES = {
     detail: (id: string) => `/trs/${id}`,
   },
 
+  contractingNotices: {
+    index: '/contracting-notices',
+    detail: (id: string) => `/contracting-notices/${id}`,
+  },
+
   suppliers: {
     index: '/suppliers',
     detail: (id: string) => `/suppliers/${id}`,
@@ -66,6 +71,7 @@ export const APP_ROUTES = {
     settings: '/admin/settings',
     etpTemplate: '/admin/etp-template',
     trTemplate: '/admin/tr-template',
+    contractingNoticeTemplate: '/admin/contracting-notice-template',
   },
 
   iirgd: {

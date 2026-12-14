@@ -50,6 +50,7 @@ describe('useBackup Composable', () => {
       demand_commitment_liquidations: 5,
       demand_etps: 5,
       demand_trs: 5,
+      demand_contracting_notices: 5,
       demand_products: 5,
       demand_product_bids: 5,
       demand_responsibles: 5,

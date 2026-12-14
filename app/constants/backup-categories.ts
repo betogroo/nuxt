@@ -35,6 +35,12 @@ export const BACKUP_CATEGORIES: BackupCategoryMeta[] = [
         color: 'primary',
       },
       {
+        key: 'demand_contracting_notices',
+        label: 'Avisos de Contratação Direta',
+        suffix: 'avisos',
+        color: 'primary',
+      },
+      {
         key: 'demand_commitments',
         label: 'Notas de Empenho (NE)',
         suffix: 'empenhos',

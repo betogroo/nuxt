@@ -15,6 +15,7 @@ export const SYSTEM_SETTING_KEYS = {
   DEMAND_BATCH_SUBFOLDERS: 'demand_batch_subfolders',
   ETP_DEFAULT_TEMPLATE: 'etp_default_template',
   TR_DEFAULT_TEMPLATE: 'tr_default_template',
+  CONTRACTING_NOTICE_DEFAULT_TEMPLATE: 'contracting_notice_default_template',
 } as const
 
 const becCatalogUrl = ref<string>(DEFAULT_BEC_CATALOG_URL)
@@ -22,6 +23,7 @@ const irRetentionRate = ref<number>(DEFAULT_IR_RETENTION_RATE)
 const demandBatchSubfolders = ref<string[]>([...DEFAULT_DEMAND_BATCH_SUBFOLDERS])
 const etpDefaultTemplate = ref<Record<string, string>>({})
 const trDefaultTemplate = ref<Record<string, string>>({})
+const contractingNoticeDefaultTemplate = ref<Record<string, string>>({})
 const productClassAnnualCeilings = ref<Record<string, number>>({
   ...DEFAULT_PRODUCT_CLASS_ANNUAL_CEILINGS,
 })
@@ -531,6 +533,64 @@ export const useSystemSettings = () => {
     return await saveTrDefaultTemplate({})
   }
 
+  const fetchContractingNoticeDefaultTemplate = async (): Promise<Record<string, string>> => {
+    try {
+      const supabase = useSupabaseClient<Database>()
+      const { data, error } = await supabase
+        .from('system_settings')
+        .select('value')
+        .eq('key', SYSTEM_SETTING_KEYS.CONTRACTING_NOTICE_DEFAULT_TEMPLATE)
+        .maybeSingle()
+
+      if (error) {
+        console.error('Erro ao buscar minuta padrão do Aviso de Contratação:', error)
+        return contractingNoticeDefaultTemplate.value
+      }
+
+      contractingNoticeDefaultTemplate.value = parseEtpDefaultTemplate(data?.value)
+      return contractingNoticeDefaultTemplate.value
+    } catch (err) {
+      console.error('Erro inesperado ao buscar minuta padrão do Aviso de Contratação:', err)
+      return contractingNoticeDefaultTemplate.value
+    }
+  }
+
+  const saveContractingNoticeDefaultTemplate = async (
+    templates: Record<string, string>,
+  ): Promise<Record<string, string>> => {
+    const supabase = useSupabaseClient<Database>()
+    const user = useSupabaseUser()
+    const { logAction } = useLogger()
+
+    const cleaned: Record<string, string> = {}
+    for (const [k, v] of Object.entries(templates)) {
+      if (typeof v === 'string' && v.trim().length > 0) {
+        cleaned[k] = v.trim()
+      }
+    }
+
+    const { error } = await supabase.from('system_settings').upsert({
+      key: SYSTEM_SETTING_KEYS.CONTRACTING_NOTICE_DEFAULT_TEMPLATE,
+      value: JSON.stringify(cleaned),
+      description: 'Minuta padrão customizada do Aviso de Contratação Direta',
+      updated_by: user.value?.id || null,
+    })
+
+    if (error) throw error
+
+    contractingNoticeDefaultTemplate.value = cleaned
+    await logAction(
+      'UPDATE_CONTRACTING_NOTICE_TEMPLATE',
+      `Atualizou a minuta padrão do Aviso de Contratação (${Object.keys(cleaned).length} seção(ões) customizada(s))`,
+    )
+
+    return cleaned
+  }
+
+  const resetContractingNoticeDefaultTemplate = async (): Promise<Record<string, string>> => {
+    return await saveContractingNoticeDefaultTemplate({})
+  }
+
   return {
     becCatalogUrl,
     fetchBecCatalogUrl,
@@ -553,6 +613,10 @@ export const useSystemSettings = () => {
     fetchTrDefaultTemplate,
     saveTrDefaultTemplate,
     resetTrDefaultTemplate,
+    contractingNoticeDefaultTemplate,
+    fetchContractingNoticeDefaultTemplate,
+    saveContractingNoticeDefaultTemplate,
+    resetContractingNoticeDefaultTemplate,
     productClassAnnualCeilings,
     fetchProductClassAnnualCeilings,
     upsertProductClassAnnualCeiling,

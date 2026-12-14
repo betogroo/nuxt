@@ -18,6 +18,7 @@ export interface BackupSummary {
   demand_commitment_liquidations?: number
   demand_etps?: number
   demand_trs?: number
+  demand_contracting_notices?: number
   demand_products: number
   demand_product_bids: number
   demand_responsibles: number
@@ -71,6 +72,7 @@ export interface BackupData {
   demand_commitment_liquidations?: Record<string, unknown>[]
   demand_etps?: Record<string, unknown>[]
   demand_trs?: Record<string, unknown>[]
+  demand_contracting_notices?: Record<string, unknown>[]
   demand_products?: Record<string, unknown>[]
   demand_product_bids?: Record<string, unknown>[]
   demand_responsibles?: Record<string, unknown>[]

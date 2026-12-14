@@ -1,31 +1,44 @@
 <script setup lang="ts">
+  import { computed } from 'vue'
+  import type { DemandContractingNoticeRow } from '~/composables/useContractingNotices'
   import type { DemandEtpRow } from '~/composables/useEtps'
   import type { DemandTrRow } from '~/composables/useTrs'
   import { formatDate } from '~/utils/formatters'
   import { APP_ROUTES } from '~/utils/routes'
 
-  defineProps<{
+  const props = defineProps<{
     demand: {
+      modality?: 'dispensation' | 'bidding' | string | null
       dfd_number?: string | null
       reserve_note_number?: string | null
       risk_matrix_number?: string | null
     } | null
     demandEtp: DemandEtpRow | null
     demandTr: DemandTrRow | null
+    demandContractingNotice?: DemandContractingNoticeRow | null
     productsCount: number
     canWorkOnDemand: boolean
   }>()
 
   const emit = defineEmits<{
-    (e: 'create-etp' | 'create-tr' | 'edit-bidding-docs' | 'open-tables-hub'): void
+    (
+      e:
+        | 'create-etp'
+        | 'create-tr'
+        | 'create-contracting-notice'
+        | 'edit-bidding-docs'
+        | 'open-tables-hub',
+    ): void
   }>()
+
+  const isBiddingModality = computed(() => props.demand?.modality === 'bidding')
 </script>
 
 <template>
   <div data-testid="demand-documents-tab">
-    <!-- Documentos com Gerador Próprio (ETP e TR) -->
+    <!-- Documentos com Gerador Próprio (ETP, TR e Aviso de Contratação / Edital) -->
     <UiRow class="mb-4">
-      <UiCol cols="12" md="6">
+      <UiCol cols="12" md="4">
         <UiCard class="pa-5 h-100" elevation="1" variant="outline">
           <div class="d-flex align-center justify-space-between mb-3 flex-wrap ga-2">
             <div class="d-flex align-center ga-2">
@@ -86,7 +99,7 @@
         </UiCard>
       </UiCol>
 
-      <UiCol cols="12" md="6">
+      <UiCol cols="12" md="4">
         <UiCard class="pa-5 h-100" elevation="1" variant="outline">
           <div class="d-flex align-center justify-space-between mb-3 flex-wrap ga-2">
             <div class="d-flex align-center ga-2">
@@ -143,6 +156,102 @@
               </UiButton>
               <span v-if="productsCount === 0" class="text-caption text-grey">
                 Adicione ao menos 1 produto para criar o TR
+              </span>
+            </div>
+          </div>
+        </UiCard>
+      </UiCol>
+
+      <UiCol cols="12" md="4">
+        <UiCard
+          v-if="isBiddingModality"
+          class="pa-5 h-100"
+          data-testid="demand-bidding-edital-card"
+          elevation="1"
+          variant="outline"
+        >
+          <div class="d-flex align-center justify-space-between mb-3 flex-wrap ga-2">
+            <div class="d-flex align-center ga-2">
+              <UiIcon color="blue-grey" name="document" size="22" />
+              <div>
+                <div class="text-subtitle-1 font-weight-bold">Edital de Licitação (Pregão)</div>
+                <div class="text-caption text-grey">
+                  Substitui o Aviso de Contratação na modalidade Pregão
+                </div>
+              </div>
+            </div>
+            <UiChip color="info" size="xs" variant="soft">Em breve</UiChip>
+          </div>
+          <p class="text-body-2 text-grey mt-2 mb-0">
+            Demandas de <strong>Pregão</strong> não possuem Aviso de Contratação Direta. O gerador
+            de <strong>Edital</strong> será desenvolvido futuramente.
+          </p>
+        </UiCard>
+
+        <UiCard
+          v-else
+          class="pa-5 h-100"
+          data-testid="demand-contracting-notice-card"
+          elevation="1"
+          variant="outline"
+        >
+          <div class="d-flex align-center justify-space-between mb-3 flex-wrap ga-2">
+            <div class="d-flex align-center ga-2">
+              <UiIcon color="teal" name="document" size="22" />
+              <div>
+                <div class="text-subtitle-1 font-weight-bold">Aviso de Contratação Direta</div>
+                <div class="text-caption text-grey">Documento gerador da Dispensa Eletrônica</div>
+              </div>
+            </div>
+            <UiChip
+              v-if="demandContractingNotice"
+              :color="demandContractingNotice.status === 'completed' ? 'success' : 'warning'"
+              size="xs"
+            >
+              {{ demandContractingNotice.status === 'completed' ? 'Finalizado' : 'Rascunho' }}
+            </UiChip>
+          </div>
+
+          <div
+            v-if="demandContractingNotice"
+            class="mt-2"
+            data-testid="demand-contracting-notice-number"
+          >
+            <div class="text-h6 font-weight-bold text-primary mb-1">
+              Aviso {{ demandContractingNotice.notice_number }}
+            </div>
+            <div v-if="demandContractingNotice.issue_date" class="text-caption text-grey mb-4">
+              Emitido em {{ formatDate(demandContractingNotice.issue_date) }}
+            </div>
+            <UiButton
+              color="primary"
+              data-testid="demand-contracting-notice-link"
+              prepend-icon="document"
+              size="sm"
+              :to="APP_ROUTES.contractingNotices.detail(demandContractingNotice.id)"
+            >
+              Abrir Aviso
+            </UiButton>
+          </div>
+
+          <div v-else class="mt-2" data-testid="demand-contracting-notice-number">
+            <p class="text-body-2 text-grey mb-3">
+              Nenhum Aviso de Contratação Direta vinculado a esta demanda.
+            </p>
+            <div v-if="canWorkOnDemand" class="d-flex flex-column align-start ga-1">
+              <UiButton
+                color="primary"
+                data-testid="btn-create-demand-contracting-notice"
+                :disabled="productsCount === 0"
+                prepend-icon="plus"
+                size="sm"
+                variant="outline"
+                @click="emit('create-contracting-notice')"
+              >
+                Criar Aviso
+              </UiButton>
+              <span v-if="productsCount === 0" class="text-caption text-grey">
+                Adicione ao menos 1 produto para criar o Aviso
               </span>
             </div>
           </div>

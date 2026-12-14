@@ -323,6 +323,26 @@ export function buildAdminModules(badges: AdminPendingBadges): AdminModule[] {
       keywords: ['tr', 'minuta', 'termo de referência', 'template', 'texto padrão'],
     },
     {
+      id: 'contracting-notice-template',
+      title: 'Minuta Padrão do Aviso de Contratação',
+      description:
+        'Edição dos textos padrão das seções, preâmbulo e anexos do Aviso de Contratação Direta.',
+      icon: 'document',
+      color: 'teal',
+      to: APP_ROUTES.admin.contractingNoticeTemplate,
+      category: 'governance',
+      categoryLabel: 'Governança & Segurança',
+      keywords: [
+        'aviso',
+        'contratação',
+        'dispensa',
+        'minuta',
+        'template',
+        'texto padrão',
+        'aviso de contratação direta',
+      ],
+    },
+    {
       id: 'logs',
       title: 'Trilha de Auditoria',
       description: 'Histórico detalhado de alterações, eventos e rastreabilidade operacional.',

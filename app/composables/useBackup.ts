@@ -38,6 +38,7 @@ export const useBackup = () => {
         { count: demandCommitmentLiquidationsCount },
         { count: demandEtpsCount },
         { count: demandTrsCount },
+        { count: demandContractingNoticesCount },
         { count: demandProductsCount },
         { count: demandBidsCount },
         { count: demandResponsiblesCount },
@@ -80,6 +81,7 @@ export const useBackup = () => {
           .select('id', { count: 'exact', head: true }),
         supabase.from('demand_etps').select('id', { count: 'exact', head: true }),
         supabase.from('demand_trs').select('id', { count: 'exact', head: true }),
+        supabase.from('demand_contracting_notices').select('id', { count: 'exact', head: true }),
         supabase.from('demand_products').select('id', { count: 'exact', head: true }),
         supabase.from('demand_product_bids').select('id', { count: 'exact', head: true }),
         supabase.from('demand_responsibles').select('id', { count: 'exact', head: true }),
@@ -122,6 +124,7 @@ export const useBackup = () => {
         demand_commitment_liquidations: demandCommitmentLiquidationsCount || 0,
         demand_etps: demandEtpsCount || 0,
         demand_trs: demandTrsCount || 0,
+        demand_contracting_notices: demandContractingNoticesCount || 0,
         demand_products: demandProductsCount || 0,
         demand_product_bids: demandBidsCount || 0,
         demand_responsibles: demandResponsiblesCount || 0,
@@ -227,6 +230,9 @@ export const useBackup = () => {
           : 0,
         demand_etps: Array.isArray(data.demand_etps) ? data.demand_etps.length : 0,
         demand_trs: Array.isArray(data.demand_trs) ? data.demand_trs.length : 0,
+        demand_contracting_notices: Array.isArray(data.demand_contracting_notices)
+          ? data.demand_contracting_notices.length
+          : 0,
         demand_products: Array.isArray(data.demand_products) ? data.demand_products.length : 0,
         demand_product_bids: Array.isArray(data.demand_product_bids)
           ? data.demand_product_bids.length

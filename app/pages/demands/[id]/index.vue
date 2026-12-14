@@ -1,8 +1,10 @@
 <script setup lang="ts">
   import DemandBiddingDocumentsFields from '~/components/demands/DemandBiddingDocumentsFields.vue'
   import DemandDocumentsTab from '~/components/demands/DemandDocumentsTab.vue'
+  import CreateContractingNoticeModal from '~/components/contracting-notices/CreateContractingNoticeModal.vue'
   import CreateEtpModal from '~/components/etps/CreateEtpModal.vue'
   import CreateTrModal from '~/components/trs/CreateTrModal.vue'
+  import { useContractingNotices } from '~/composables/useContractingNotices'
   import { useEtps } from '~/composables/useEtps'
   import { useTrs } from '~/composables/useTrs'
   import { useZodForm } from '~/composables/useZodForm'
@@ -140,12 +142,23 @@
     await refreshDemandTr()
   }
 
+  const { fetchContractingNoticeByDemandId } = useContractingNotices()
+  const { data: demandContractingNotice, refresh: refreshDemandContractingNotice } = useAsyncData(
+    () => `demand-contracting-notice-${demandId}`,
+    () => fetchContractingNoticeByDemandId(demandId),
+  )
+  const isCreateContractingNoticeModalOpen = ref(false)
+  const handleContractingNoticeCreated = async () => {
+    await refreshDemandContractingNotice()
+  }
+
   const filledDocumentsCount = computed(() => {
     let count = 0
     if (demand.value?.dfd_number) count += 1
     if (demand.value?.reserve_note_number) count += 1
     if (demandEtp.value) count += 1
     if (demandTr.value) count += 1
+    if (demand.value?.modality !== 'bidding' && demandContractingNotice.value) count += 1
     if (demand.value?.risk_matrix_number) count += 1
     return count
   })
@@ -2890,9 +2903,11 @@
         <DemandDocumentsTab
           :can-work-on-demand="canWorkOnDemand"
           :demand="demand || null"
+          :demand-contracting-notice="demandContractingNotice || null"
           :demand-etp="demandEtp || null"
           :demand-tr="demandTr || null"
           :products-count="items?.length || 0"
+          @create-contracting-notice="isCreateContractingNoticeModalOpen = true"
           @create-etp="isCreateEtpModalOpen = true"
           @create-tr="isCreateTrModalOpen = true"
           @edit-bidding-docs="openEditBiddingDocs"
@@ -4482,6 +4497,16 @@
       :demand-name="demand?.name || null"
       :products-count="items?.length || 0"
       @created="handleTrCreated"
+    />
+
+    <CreateContractingNoticeModal
+      v-model="isCreateContractingNoticeModalOpen"
+      :demand-id="demandId"
+      :demand-modality="demand?.modality || null"
+      :demand-name="demand?.name || null"
+      :products-count="items?.length || 0"
+      :suggested-notice-number="demand?.bidding_notice_number || null"
+      @created="handleContractingNoticeCreated"
     />
   </UiContainer>
 </template>

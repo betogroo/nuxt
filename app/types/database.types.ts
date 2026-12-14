@@ -632,6 +632,52 @@ export type Database = {
           },
         ]
       }
+      demand_contracting_notices: {
+        Row: {
+          id: string
+          notice_number: string
+          demand_id: string
+          status: string
+          sections_data: Json
+          issue_date: string
+          observation: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          notice_number: string
+          demand_id: string
+          status?: string
+          sections_data?: Json
+          issue_date?: string
+          observation?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          notice_number?: string
+          demand_id?: string
+          status?: string
+          sections_data?: Json
+          issue_date?: string
+          observation?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'demand_contracting_notices_demand_id_fkey'
+            columns: ['demand_id']
+            referencedRelation: 'demands'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       demands: {
         Row: {
           bidding_notice_number: string | null
