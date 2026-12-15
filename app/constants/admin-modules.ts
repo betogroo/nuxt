@@ -1,7 +1,27 @@
 import type { IconName } from '~/components/ui/icons'
 import { APP_ROUTES } from '~/utils/routes'
 
-export type AdminModuleCategory = 'catalog' | 'iirgd' | 'governance'
+export type AdminModuleCategory = 'catalog' | 'iirgd' | 'templates' | 'governance'
+
+export type AdminTabId = 'actions' | 'catalog' | 'iirgd_templates' | 'system'
+
+export interface AdminPendingItem {
+  id: string
+  title: string
+  count: number
+  unitLabel: { singular: string; plural: string }
+  icon: IconName
+  color: string
+  to: string
+}
+
+export const ADMIN_QUICK_ACCESS_IDS = [
+  'users',
+  'class-spending',
+  'system-settings',
+  'backup',
+  'logs',
+] as const
 
 export interface MetricCard {
   id: string
@@ -107,6 +127,67 @@ export function buildAdminMetricCards(
       highlight: totalPending > 0,
     },
   ]
+}
+
+export function buildAdminPendingItems(badges: AdminPendingBadges): AdminPendingItem[] {
+  const candidates: AdminPendingItem[] = [
+    {
+      id: 'units',
+      title: 'Unidades de Medida',
+      count: badges.pendingUnitsCount,
+      unitLabel: { singular: 'item', plural: 'itens' },
+      icon: 'balance',
+      color: 'warning',
+      to: APP_ROUTES.admin.units,
+    },
+    {
+      id: 'expense-natures',
+      title: 'Naturezas de Despesa',
+      count: badges.pendingExpenseNaturesCount,
+      unitLabel: { singular: 'item', plural: 'itens' },
+      icon: 'finances',
+      color: 'orange',
+      to: APP_ROUTES.admin.expenseNatures,
+    },
+    {
+      id: 'product-classes',
+      title: 'Classes de Produtos',
+      count: badges.pendingProductClassesCount,
+      unitLabel: { singular: 'item', plural: 'itens' },
+      icon: 'categories',
+      color: 'teal',
+      to: APP_ROUTES.admin.productClasses,
+    },
+    {
+      id: 'product-characteristics',
+      title: 'Características de Produtos',
+      count: badges.pendingCharacteristicKeysCount,
+      unitLabel: { singular: 'chave', plural: 'chaves' },
+      icon: 'categories',
+      color: 'teal',
+      to: APP_ROUTES.admin.productCharacteristics,
+    },
+    {
+      id: 'brands',
+      title: 'Marcas',
+      count: badges.pendingBrandsCount ?? 0,
+      unitLabel: { singular: 'marca', plural: 'marcas' },
+      icon: 'tag',
+      color: 'deep-purple',
+      to: APP_ROUTES.admin.brands,
+    },
+    {
+      id: 'iirgd-doc-types',
+      title: 'Documentos IIRGD',
+      count: badges.pendingIirgdDocumentTypesCount,
+      unitLabel: { singular: 'tipo', plural: 'tipos' },
+      icon: 'document',
+      color: 'deep-purple',
+      to: APP_ROUTES.admin.iirgdDocumentTypes,
+    },
+  ]
+
+  return candidates.filter((item) => item.count > 0)
 }
 
 export function buildAdminModules(badges: AdminPendingBadges): AdminModule[] {
@@ -307,8 +388,8 @@ export function buildAdminModules(badges: AdminPendingBadges): AdminModule[] {
       icon: 'document',
       color: 'primary',
       to: APP_ROUTES.admin.etpTemplate,
-      category: 'governance',
-      categoryLabel: 'Governança & Segurança',
+      category: 'templates',
+      categoryLabel: 'Minutas Padrão',
       keywords: ['etp', 'minuta', 'estudo técnico preliminar', 'template', 'texto padrão'],
     },
     {
@@ -318,8 +399,8 @@ export function buildAdminModules(badges: AdminPendingBadges): AdminModule[] {
       icon: 'document',
       color: 'indigo',
       to: APP_ROUTES.admin.trTemplate,
-      category: 'governance',
-      categoryLabel: 'Governança & Segurança',
+      category: 'templates',
+      categoryLabel: 'Minutas Padrão',
       keywords: ['tr', 'minuta', 'termo de referência', 'template', 'texto padrão'],
     },
     {
@@ -330,8 +411,8 @@ export function buildAdminModules(badges: AdminPendingBadges): AdminModule[] {
       icon: 'document',
       color: 'teal',
       to: APP_ROUTES.admin.contractingNoticeTemplate,
-      category: 'governance',
-      categoryLabel: 'Governança & Segurança',
+      category: 'templates',
+      categoryLabel: 'Minutas Padrão',
       keywords: [
         'aviso',
         'contratação',
