@@ -84,7 +84,7 @@ export const useBackup = () => {
         supabase.from('demand_contracting_notices').select('id', { count: 'exact', head: true }),
         supabase.from('demand_products').select('id', { count: 'exact', head: true }),
         supabase.from('demand_product_bids').select('id', { count: 'exact', head: true }),
-        supabase.from('demand_responsibles').select('id', { count: 'exact', head: true }),
+        supabase.from('demand_responsibles').select('demand_id', { count: 'exact', head: true }),
         supabase.from('demand_item_status_history').select('id', { count: 'exact', head: true }),
         supabase.from('iirgd_citizens').select('id', { count: 'exact', head: true }),
         supabase.from('iirgd_document_types').select('id', { count: 'exact', head: true }),

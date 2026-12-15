@@ -612,4 +612,41 @@ describe('Backup & Restore Schema Contract (all public tables)', () => {
 
     expect(missingInUi).toEqual([])
   })
+
+  it('fetchCurrentCounts selects an existing column for every table (including composite-key demand_responsibles)', () => {
+    const tables = parsePublicTablesFromDatabaseTypes()
+    const tableColsMap = new Map(tables.map((t) => [t.name, new Set(t.cols)]))
+    const useBackupSrc = fs.readFileSync(path.join(rootDir, 'app/composables/useBackup.ts'), 'utf8')
+
+    const queryRe =
+      /\.from\('([^']+)'\)\s*\.select\('([^']+)',\s*\{\s*count:\s*'exact',\s*head:\s*true\s*\}\)/g
+    const matches = [...useBackupSrc.matchAll(queryRe)]
+    expect(matches.length).toBeGreaterThanOrEqual(39)
+
+    const invalidSelects: string[] = []
+    for (const match of matches) {
+      const tableName = match[1]!
+      const selectedCol = match[2]!
+      if (selectedCol === '*') continue
+      const cols = tableColsMap.get(tableName)
+      if (!cols || !cols.has(selectedCol)) {
+        invalidSelects.push(`${tableName}.${selectedCol}`)
+      }
+    }
+
+    expect(invalidSelects).toEqual([])
+    expect(matches.some((m) => m[1] === 'demand_responsibles' && m[2] === 'demand_id')).toBe(true)
+  })
+
+  it('upserts demand_responsibles on conflict in restore_system_backup so ROW_COUNT is accurate', () => {
+    const { restoreSql } = getLatestBackupMigrationSql()
+    const blockStart = restoreSql.indexOf("IF v_data ? 'demand_responsibles'")
+    expect(blockStart).toBeGreaterThan(-1)
+    const blockEnd = restoreSql.indexOf('END IF;', blockStart)
+    const block = restoreSql.slice(blockStart, blockEnd)
+
+    expect(block).toContain('ON CONFLICT (demand_id, user_id) DO UPDATE SET')
+    expect(block).toContain('created_at = EXCLUDED.created_at')
+    expect(block).not.toContain('DO NOTHING')
+  })
 })
