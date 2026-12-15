@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { useAdminDashboard } from '../../app/composables/useAdminDashboard'
+import { getBackupHealth, useAdminDashboard } from '../../app/composables/useAdminDashboard'
 
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 
@@ -19,7 +19,43 @@ describe('useAdminDashboard', () => {
     expect(getLogColor('LOGIN')).toBe('primary')
   })
 
-  it('should fetch and structure dashboard metrics properly', async () => {
+  it('should evaluate backup health status accurately', () => {
+    const now = new Date('2026-12-15T12:00:00Z')
+
+    expect(getBackupHealth(null, 7, now)).toEqual({
+      status: 'never',
+      color: 'warning',
+      label: 'Nenhum backup registrado',
+    })
+
+    expect(getBackupHealth('invalid-date', 7, now)).toEqual({
+      status: 'never',
+      color: 'warning',
+      label: 'Nenhum backup registrado',
+    })
+
+    expect(getBackupHealth('2026-12-14T12:00:00Z', 7, now)).toEqual({
+      status: 'ok',
+      color: 'cyan',
+      label: 'Backup em dia',
+    })
+
+    expect(getBackupHealth('2026-12-01T12:00:00Z', 7, now)).toEqual({
+      status: 'stale',
+      color: 'warning',
+      label: 'Há mais de 7 dias',
+    })
+  })
+
+  it('should fetch and structure dashboard metrics including lastBackupLog', async () => {
+    const lastBackupMock = {
+      id: 'log-backup-1',
+      action: 'GENERATE_BACKUP',
+      description: 'Backup gerado',
+      created_at: '2026-12-14T10:00:00Z',
+      profiles: { name: 'Admin Principal' },
+    }
+
     const mockClient = {
       from: vi.fn((table: string) => {
         if (table === 'profiles') return { select: vi.fn().mockResolvedValue({ count: 12 }) }
@@ -51,6 +87,13 @@ describe('useAdminDashboard', () => {
               order: vi.fn().mockReturnValue({
                 limit: vi.fn().mockResolvedValue({ data: [] }),
               }),
+              eq: vi.fn().mockReturnValue({
+                order: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockReturnValue({
+                    maybeSingle: vi.fn().mockResolvedValue({ data: lastBackupMock }),
+                  }),
+                }),
+              }),
             }),
           }
         }
@@ -70,5 +113,6 @@ describe('useAdminDashboard', () => {
     expect(metrics.demandsCount).toBe(30)
     expect(metrics.iirgdDemandsCount).toBe(88)
     expect(metrics.suppliersCount).toBe(7)
+    expect(metrics.lastBackupLog).toEqual(lastBackupMock)
   })
 })

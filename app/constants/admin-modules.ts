@@ -19,7 +19,6 @@ export const ADMIN_QUICK_ACCESS_IDS = [
   'users',
   'class-spending',
   'system-settings',
-  'backup',
   'logs',
 ] as const
 

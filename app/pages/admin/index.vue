@@ -25,7 +25,7 @@
 
   useHead({ title: 'Painel de Administração - Geral' })
 
-  const { fetchDashboardMetrics, getLogColor } = useAdminDashboard()
+  const { fetchDashboardMetrics, getLogColor, getBackupHealth } = useAdminDashboard()
   const {
     data: metrics,
     pending,
@@ -107,6 +107,8 @@
   )
 
   const isSearching = computed<boolean>(() => searchQuery.value.trim().length > 0)
+
+  const backupHealth = computed(() => getBackupHealth(metrics.value?.lastBackupLog?.created_at))
 
   const searchResults = computed<AdminModule[]>(() => {
     const q = searchQuery.value.trim().toLowerCase()
@@ -208,7 +210,53 @@
         </UiCol>
       </UiRow>
 
-      <!-- 2. Modo Busca Global Instantânea -->
+      <!-- 2. Destaque de Backup & Restauração -->
+      <UiCard
+        v-if="!isSearching"
+        border
+        class="backup-spotlight-card mb-5"
+        :class="{ 'backup-spotlight-card--warning': backupHealth.status !== 'ok' }"
+        elevation="0"
+        rounded="xl"
+      >
+        <div class="d-flex flex-column flex-sm-row align-sm-center justify-space-between gap-4">
+          <div class="d-flex align-center gap-3 min-w-0">
+            <UiAvatar :color="backupHealth.color" rounded="lg" size="44" variant="soft">
+              <UiIcon name="backup" size="22" />
+            </UiAvatar>
+            <div class="min-w-0">
+              <div class="d-flex align-center gap-2 flex-wrap mb-1">
+                <span class="text-subtitle-1 font-weight-bold">Backup & Restauração</span>
+                <UiChip :color="backupHealth.color" label size="xs" variant="soft">
+                  {{ backupHealth.label }}
+                </UiChip>
+              </div>
+              <div class="text-body-2 text-medium-emphasis">
+                <template v-if="metrics.lastBackupLog">
+                  Último backup em {{ formatDateTime(metrics.lastBackupLog.created_at) }} por
+                  <strong>{{ metrics.lastBackupLog.profiles?.name || 'Sistema' }}</strong>
+                </template>
+                <template v-else>
+                  Gere cópias de segurança completas ou restaure dados do sistema com segurança.
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <UiButton
+            color="cyan"
+            prepend-icon="backup"
+            rounded="lg"
+            size="sm"
+            :to="APP_ROUTES.admin.backup"
+            variant="solid"
+          >
+            Acessar Backup & Restauração
+          </UiButton>
+        </div>
+      </UiCard>
+
+      <!-- 3. Modo Busca Global Instantânea -->
       <UiCard v-if="isSearching" border elevation="0" rounded="xl">
         <template #header>
           <div class="d-flex align-center justify-space-between w-100 gap-2 flex-wrap">
@@ -711,6 +759,24 @@
   .kpi-compact-card--highlight {
     border-color: rgba(var(--v-theme-warning), 0.45) !important;
     background-color: rgba(var(--v-theme-warning), 0.03) !important;
+  }
+
+  .backup-spotlight-card {
+    border-color: rgba(var(--v-theme-info), 0.35) !important;
+    background: linear-gradient(
+      90deg,
+      rgba(var(--v-theme-info), 0.05) 0%,
+      rgba(var(--v-theme-surface), 1) 65%
+    );
+  }
+
+  .backup-spotlight-card--warning {
+    border-color: rgba(var(--v-theme-warning), 0.45) !important;
+    background: linear-gradient(
+      90deg,
+      rgba(var(--v-theme-warning), 0.06) 0%,
+      rgba(var(--v-theme-surface), 1) 65%
+    );
   }
 
   .module-list-item {
