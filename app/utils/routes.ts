@@ -23,6 +23,11 @@ export const APP_ROUTES = {
       `/demands/${demandId}/suppliers/${supplierId}`,
   },
 
+  warehouseSheets: {
+    index: '/warehouse-sheets',
+    detail: (id: string) => `/warehouse-sheets/${id}`,
+  },
+
   commitments: {
     index: '/commitments',
     detail: (commitmentNumber: string) =>

@@ -23,6 +23,8 @@ export interface BackupSummary {
   demand_product_bids: number
   demand_responsibles: number
   demand_item_status_history?: number
+  warehouse_sheets?: number
+  warehouse_sheet_items?: number
   iirgd_document_types: number
   iirgd_citizens: number
   iirgd_demands: number
@@ -77,6 +79,8 @@ export interface BackupData {
   demand_product_bids?: Record<string, unknown>[]
   demand_responsibles?: Record<string, unknown>[]
   demand_item_status_history?: Record<string, unknown>[]
+  warehouse_sheets?: Record<string, unknown>[]
+  warehouse_sheet_items?: Record<string, unknown>[]
   iirgd_document_types?: Record<string, unknown>[]
   iirgd_citizens?: Record<string, unknown>[]
   iirgd_demands?: Record<string, unknown>[]

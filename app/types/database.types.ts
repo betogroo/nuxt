@@ -1834,6 +1834,128 @@ export type Database = {
           },
         ]
       }
+      warehouse_sheet_items: {
+        Row: {
+          created_at: string
+          id: string
+          notes: string | null
+          previous_year_quantity: number
+          product_id: string
+          requested_quantity: number | null
+          sheet_id: string
+          sort_order: number
+          transferred_at: string | null
+          transferred_by: string | null
+          transferred_demand_id: string | null
+          unit_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          notes?: string | null
+          previous_year_quantity?: number
+          product_id: string
+          requested_quantity?: number | null
+          sheet_id: string
+          sort_order?: number
+          transferred_at?: string | null
+          transferred_by?: string | null
+          transferred_demand_id?: string | null
+          unit_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          notes?: string | null
+          previous_year_quantity?: number
+          product_id?: string
+          requested_quantity?: number | null
+          sheet_id?: string
+          sort_order?: number
+          transferred_at?: string | null
+          transferred_by?: string | null
+          transferred_demand_id?: string | null
+          unit_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'warehouse_sheet_items_product_id_fkey'
+            columns: ['product_id']
+            referencedRelation: 'products'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'warehouse_sheet_items_sheet_id_fkey'
+            columns: ['sheet_id']
+            referencedRelation: 'warehouse_sheets'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'warehouse_sheet_items_transferred_by_fkey'
+            columns: ['transferred_by']
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'warehouse_sheet_items_transferred_demand_id_fkey'
+            columns: ['transferred_demand_id']
+            referencedRelation: 'demands'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'warehouse_sheet_items_unit_id_fkey'
+            columns: ['unit_id']
+            referencedRelation: 'measurement_units'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      warehouse_sheets: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          expense_nature_ids: string[]
+          id: string
+          reference_year: number
+          target_year: number
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          expense_nature_ids?: string[]
+          id?: string
+          reference_year: number
+          target_year: number
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          expense_nature_ids?: string[]
+          id?: string
+          reference_year?: number
+          target_year?: number
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'warehouse_sheets_created_by_fkey'
+            columns: ['created_by']
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never

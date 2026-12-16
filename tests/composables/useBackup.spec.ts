@@ -55,6 +55,8 @@ describe('useBackup Composable', () => {
       demand_product_bids: 5,
       demand_responsibles: 5,
       demand_item_status_history: 5,
+      warehouse_sheets: 5,
+      warehouse_sheet_items: 5,
       iirgd_citizens: 5,
       iirgd_document_types: 5,
       iirgd_demands: 5,

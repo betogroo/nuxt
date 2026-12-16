@@ -43,6 +43,8 @@ export const useBackup = () => {
         { count: demandBidsCount },
         { count: demandResponsiblesCount },
         { count: demandItemHistoryCount },
+        { count: warehouseSheetsCount },
+        { count: warehouseSheetItemsCount },
         { count: citizensCount },
         { count: docTypesCount },
         { count: iirgdDemandsCount },
@@ -86,6 +88,8 @@ export const useBackup = () => {
         supabase.from('demand_product_bids').select('id', { count: 'exact', head: true }),
         supabase.from('demand_responsibles').select('id', { count: 'exact', head: true }),
         supabase.from('demand_item_status_history').select('id', { count: 'exact', head: true }),
+        supabase.from('warehouse_sheets').select('id', { count: 'exact', head: true }),
+        supabase.from('warehouse_sheet_items').select('id', { count: 'exact', head: true }),
         supabase.from('iirgd_citizens').select('id', { count: 'exact', head: true }),
         supabase.from('iirgd_document_types').select('id', { count: 'exact', head: true }),
         supabase.from('iirgd_demands').select('id', { count: 'exact', head: true }),
@@ -129,6 +133,8 @@ export const useBackup = () => {
         demand_product_bids: demandBidsCount || 0,
         demand_responsibles: demandResponsiblesCount || 0,
         demand_item_status_history: demandItemHistoryCount || 0,
+        warehouse_sheets: warehouseSheetsCount || 0,
+        warehouse_sheet_items: warehouseSheetItemsCount || 0,
         iirgd_citizens: citizensCount || 0,
         iirgd_document_types: docTypesCount || 0,
         iirgd_demands: iirgdDemandsCount || 0,
@@ -242,6 +248,10 @@ export const useBackup = () => {
           : 0,
         demand_item_status_history: Array.isArray(data.demand_item_status_history)
           ? data.demand_item_status_history.length
+          : 0,
+        warehouse_sheets: Array.isArray(data.warehouse_sheets) ? data.warehouse_sheets.length : 0,
+        warehouse_sheet_items: Array.isArray(data.warehouse_sheet_items)
+          ? data.warehouse_sheet_items.length
           : 0,
         iirgd_citizens: Array.isArray(data.iirgd_citizens) ? data.iirgd_citizens.length : 0,
         iirgd_document_types: Array.isArray(data.iirgd_document_types)

@@ -71,6 +71,18 @@ export const BACKUP_CATEGORIES: BackupCategoryMeta[] = [
         suffix: 'histórico',
         color: 'primary',
       },
+      {
+        key: 'warehouse_sheets',
+        label: 'Planilhas de Almoxarifado',
+        suffix: 'planilhas',
+        color: 'primary',
+      },
+      {
+        key: 'warehouse_sheet_items',
+        label: 'Itens de Planilhas de Almoxarifado',
+        suffix: 'itens',
+        color: 'primary',
+      },
     ],
   },
   {

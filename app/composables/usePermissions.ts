@@ -147,6 +147,12 @@ export function usePermissions() {
    */
   const canDeleteSchoolIncident = (): boolean => isAdminRole(profile.value?.role)
 
+  /**
+   * Determina se o usuário pode gerenciar planilhas de levantamento para o almoxarifado.
+   * Regra: admin ou uge.
+   */
+  const canManageWarehouseSheets = computed(() => canAccessUgeRole(profile.value?.role))
+
   return {
     isAdmin,
     isIirgdUser,
@@ -166,5 +172,6 @@ export function usePermissions() {
     canCreateSchoolIncident,
     canViewSchoolIncident,
     canDeleteSchoolIncident,
+    canManageWarehouseSheets,
   }
 }
