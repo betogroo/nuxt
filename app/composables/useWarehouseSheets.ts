@@ -151,6 +151,46 @@ export function isWarehouseSheetItemReadOnly(
   return Boolean(item?.transferred_demand_id)
 }
 
+const TRANSFER_ELIGIBLE_DEMAND_STATUSES = new Set<string>([
+  'planning',
+  'quotation',
+  'bidding_notice',
+])
+
+export function isDemandEligibleForTransfer(
+  demand: { status?: string | null; deleted_at?: string | null } | null | undefined,
+): boolean {
+  if (!demand) return false
+  if (demand.deleted_at) return false
+  if (!demand.status) return false
+  return TRANSFER_ELIGIBLE_DEMAND_STATUSES.has(demand.status)
+}
+
+export interface ParsedWarehouseQuantity {
+  valid: boolean
+  value: number | null
+}
+
+/**
+ * Normalizes a user-typed quantity input (accepts empty string, integer, or decimal with dot/comma).
+ */
+export function parseWarehouseQuantityInput(
+  rawValue: string | number | null | undefined,
+): ParsedWarehouseQuantity {
+  if (rawValue === null || rawValue === undefined) {
+    return { valid: true, value: null }
+  }
+  const normalized = String(rawValue).trim().replace(',', '.')
+  if (normalized === '') {
+    return { valid: true, value: null }
+  }
+  const parsed = Number(normalized)
+  if (Number.isNaN(parsed) || !Number.isFinite(parsed) || parsed < 0) {
+    return { valid: false, value: null }
+  }
+  return { valid: true, value: parsed }
+}
+
 export interface CreateWarehouseSheetInput {
   title: string
   reference_year: number
@@ -545,6 +585,19 @@ export const useWarehouseSheets = () => {
     if (validItems.length === 0) {
       throw new Error(
         'Selecione pelo menos um item ainda não transportado com quantidade a comprar maior que zero.',
+      )
+    }
+
+    const { data: targetDemand, error: targetDemandError } = await supabase
+      .from('demands')
+      .select('id, status, deleted_at')
+      .eq('id', params.demandId)
+      .maybeSingle()
+
+    if (targetDemandError) throw targetDemandError
+    if (!isDemandEligibleForTransfer(targetDemand)) {
+      throw new Error(
+        'Não é possível transportar itens para demandas que já estão em disputa, homologação, concluídas ou canceladas.',
       )
     }
 

@@ -1,7 +1,9 @@
 <script setup lang="ts">
   import WarehouseSheetTransferModal from '~/components/warehouse-sheets/WarehouseSheetTransferModal.vue'
   import {
+    isDemandEligibleForTransfer,
     isWarehouseSheetItemReadOnly,
+    parseWarehouseQuantityInput,
     type CreateDemandForTransferInput,
     type WarehouseCatalogProduct,
     type WarehouseSheetDetail,
@@ -46,6 +48,25 @@
   const isAddingProduct = ref(false)
   const isRefreshingPrevQty = ref(false)
   const savingItemIds = ref<Set<string>>(new Set())
+  const recentlySavedIds = ref<Set<string>>(new Set())
+  const quantityDrafts = ref<Record<string, string>>({})
+  const notesDrafts = ref<Record<string, string>>({})
+  const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+  const clearItemDebounce = (key: string) => {
+    const existing = debounceTimers.get(key)
+    if (existing) {
+      clearTimeout(existing)
+      debounceTimers.delete(key)
+    }
+  }
+
+  onBeforeUnmount(() => {
+    for (const timer of debounceTimers.values()) {
+      clearTimeout(timer)
+    }
+    debounceTimers.clear()
+  })
 
   const transferModal = useFormModal()
   const editModal = useFormModal()
@@ -76,6 +97,27 @@
 
   const sheet = computed<WarehouseSheetDetail | null>(() => loadedPayload.value?.sheet || null)
 
+  watch(
+    () => sheet.value?.items,
+    (items) => {
+      if (!items) return
+      const nextQty: Record<string, string> = { ...quantityDrafts.value }
+      const nextNotes: Record<string, string> = { ...notesDrafts.value }
+      for (const item of items) {
+        if (!savingItemIds.value.has(item.id)) {
+          nextQty[item.id] =
+            item.requested_quantity !== null && item.requested_quantity !== undefined
+              ? String(item.requested_quantity)
+              : ''
+          nextNotes[item.id] = item.notes ?? ''
+        }
+      }
+      quantityDrafts.value = nextQty
+      notesDrafts.value = nextNotes
+    },
+    { immediate: true },
+  )
+
   useHead({
     title: computed(() =>
       sheet.value ? `${sheet.value.title} - Planilha Almoxarifado` : 'Planilha Almoxarifado',
@@ -98,7 +140,7 @@
 
   const editableExistingDemands = computed<DemandRow[]>(() =>
     (loadedPayload.value?.demands || []).filter(
-      (d) => !d.deleted_at && d.status !== 'cancelled' && canEditDemand(d),
+      (d) => isDemandEligibleForTransfer(d) && canEditDemand(d),
     ),
   )
 
@@ -152,7 +194,6 @@
 
   const {
     selectedIds,
-    selectedCount,
     isAllPageSelected,
     isSomePageSelected,
     toggleSelectRow,
@@ -160,15 +201,43 @@
     clearSelection,
   } = useRowSelection<WarehouseSheetItemWithRelations>(transferablePageItems)
 
+  const readyToTransferItems = computed<WarehouseSheetItemWithRelations[]>(() =>
+    (sheet.value?.items || []).filter(
+      (item) => !isWarehouseSheetItemReadOnly(item) && Number(item.requested_quantity) > 0,
+    ),
+  )
+
   const selectedItemsForTransfer = computed<WarehouseSheetItemWithRelations[]>(() => {
     const idSet = new Set(selectedIds.value)
-    return (sheet.value?.items || []).filter(
-      (item) =>
-        idSet.has(item.id) &&
-        !isWarehouseSheetItemReadOnly(item) &&
-        Number(item.requested_quantity) > 0,
-    )
+    return readyToTransferItems.value.filter((item) => idSet.has(item.id))
   })
+
+  const selectedCount = computed<number>(() => selectedItemsForTransfer.value.length)
+
+  const transferTargetItems = ref<WarehouseSheetItemWithRelations[]>([])
+
+  const openTransferFromHeader = () => {
+    const items =
+      selectedCount.value > 0 ? selectedItemsForTransfer.value : readyToTransferItems.value
+    if (items.length === 0) {
+      toast.warning('Preencha a quantidade a comprar em pelo menos um item antes de transportar.')
+      return
+    }
+    transferTargetItems.value = items
+    transferModal.openAdd()
+  }
+
+  const openTransferForSelected = () => {
+    if (selectedItemsForTransfer.value.length === 0) return
+    transferTargetItems.value = selectedItemsForTransfer.value
+    transferModal.openAdd()
+  }
+
+  const openTransferForSingleItem = (item: WarehouseSheetItemWithRelations) => {
+    if (isWarehouseSheetItemReadOnly(item) || !(Number(item.requested_quantity) > 0)) return
+    transferTargetItems.value = [item]
+    transferModal.openAdd()
+  }
 
   const totalItemsCount = computed(() => sheet.value?.items.length || 0)
   const filledItemsCount = computed(
@@ -228,16 +297,29 @@
     }
   }
 
+  const markItemSaved = (itemId: string) => {
+    recentlySavedIds.value = new Set(recentlySavedIds.value).add(itemId)
+    setTimeout(() => {
+      const next = new Set(recentlySavedIds.value)
+      next.delete(itemId)
+      recentlySavedIds.value = next
+    }, 2000)
+  }
+
   const saveItemField = async (
     item: WarehouseSheetItemWithRelations,
     patch: { requested_quantity?: number | null; unit_id?: string | null; notes?: string | null },
   ) => {
     if (isWarehouseSheetItemReadOnly(item)) return
-    savingItemIds.value.add(item.id)
+    const nextSaving = new Set(savingItemIds.value)
+    nextSaving.add(item.id)
+    savingItemIds.value = nextSaving
     try {
       await updateSheetItem(item, patch)
       if (patch.requested_quantity !== undefined) {
         item.requested_quantity = patch.requested_quantity
+        quantityDrafts.value[item.id] =
+          patch.requested_quantity !== null ? String(patch.requested_quantity) : ''
         if (!patch.requested_quantity || patch.requested_quantity <= 0) {
           if (selectedIds.value.includes(item.id)) {
             toggleSelectRow(item.id)
@@ -251,27 +333,66 @@
       }
       if (patch.notes !== undefined) {
         item.notes = patch.notes
+        notesDrafts.value[item.id] = patch.notes ?? ''
       }
+      markItemSaved(item.id)
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : 'Erro ao salvar item.')
       await refresh()
     } finally {
-      savingItemIds.value.delete(item.id)
+      const doneSaving = new Set(savingItemIds.value)
+      doneSaving.delete(item.id)
+      savingItemIds.value = doneSaving
     }
   }
 
-  const handleQuantityChange = async (
-    item: WarehouseSheetItemWithRelations,
-    rawValue: string | number | null,
-  ) => {
-    const str = rawValue === null || rawValue === undefined ? '' : String(rawValue).trim()
-    const nextQty = str === '' ? null : Number(str)
-    if (nextQty !== null && (Number.isNaN(nextQty) || nextQty < 0)) {
+  const commitQuantity = async (item: WarehouseSheetItemWithRelations) => {
+    clearItemDebounce(`qty:${item.id}`)
+    const parsed = parseWarehouseQuantityInput(quantityDrafts.value[item.id])
+    if (!parsed.valid) {
       toast.warning('Informe uma quantidade válida maior ou igual a zero.')
+      quantityDrafts.value[item.id] =
+        item.requested_quantity !== null && item.requested_quantity !== undefined
+          ? String(item.requested_quantity)
+          : ''
       return
     }
-    if (nextQty === item.requested_quantity) return
-    await saveItemField(item, { requested_quantity: nextQty })
+    const currentVal =
+      item.requested_quantity !== null && item.requested_quantity !== undefined
+        ? Number(item.requested_quantity)
+        : null
+    if (parsed.value === currentVal) return
+    await saveItemField(item, { requested_quantity: parsed.value })
+  }
+
+  const handleQuantityInput = (item: WarehouseSheetItemWithRelations, val: unknown) => {
+    quantityDrafts.value[item.id] = val === null || val === undefined ? '' : String(val)
+    clearItemDebounce(`qty:${item.id}`)
+    debounceTimers.set(
+      `qty:${item.id}`,
+      setTimeout(() => {
+        commitQuantity(item)
+      }, 600),
+    )
+  }
+
+  const commitNotes = async (item: WarehouseSheetItemWithRelations) => {
+    clearItemDebounce(`notes:${item.id}`)
+    const nextNotes = (notesDrafts.value[item.id] || '').trim() || null
+    const currentNotes = item.notes?.trim() || null
+    if (nextNotes === currentNotes) return
+    await saveItemField(item, { notes: nextNotes })
+  }
+
+  const handleNotesInput = (item: WarehouseSheetItemWithRelations, val: unknown) => {
+    notesDrafts.value[item.id] = val === null || val === undefined ? '' : String(val)
+    clearItemDebounce(`notes:${item.id}`)
+    debounceTimers.set(
+      `notes:${item.id}`,
+      setTimeout(() => {
+        commitNotes(item)
+      }, 800),
+    )
   }
 
   const handleRemoveItem = async (item: WarehouseSheetItemWithRelations) => {
@@ -356,10 +477,11 @@
     await transferModal.executeSave(async () => {
       const count = await transferItemsToExistingDemand({
         sheetId: sheet.value!.id,
-        items: selectedItemsForTransfer.value,
+        items: transferTargetItems.value,
         demandId,
       })
       clearSelection()
+      transferTargetItems.value = []
       transferModal.close()
       toast.success(`${count} item(ns) transportado(s) para o processo selecionado!`)
       await refresh()
@@ -371,10 +493,11 @@
     await transferModal.executeSave(async () => {
       const { transferredCount } = await transferItemsToNewDemand({
         sheetId: sheet.value!.id,
-        items: selectedItemsForTransfer.value,
+        items: transferTargetItems.value,
         demand: demandPayload,
       })
       clearSelection()
+      transferTargetItems.value = []
       transferModal.close()
       toast.success(`Novo processo criado com ${transferredCount} item(ns) transportado(s)!`)
       await refresh()
@@ -431,6 +554,22 @@
             @click="handlePrint"
           >
             Imprimir Planilha
+          </UiButton>
+          <UiButton
+            color="success"
+            :disabled="readyToTransferItems.length === 0"
+            prepend-icon="transfer"
+            size="sm"
+            variant="solid"
+            @click="openTransferFromHeader"
+          >
+            {{
+              selectedCount > 0
+                ? `Transportar Selecionados (${selectedCount})`
+                : readyToTransferItems.length > 0
+                  ? `Transportar para Processo (${readyToTransferItems.length})`
+                  : 'Transportar para Processo'
+            }}
           </UiButton>
         </div>
       </template>
@@ -565,7 +704,7 @@
                 prepend-icon="transfer"
                 size="sm"
                 variant="solid"
-                @click="transferModal.openAdd()"
+                @click="openTransferForSelected"
               >
                 Transportar para Processo ({{ selectedCount }})
               </UiButton>
@@ -696,21 +835,18 @@
                     </span>
                     <UiInput
                       v-else
+                      :append-inner-icon="recentlySavedIds.has(item.id) ? 'check' : undefined"
                       density="compact"
                       hide-details
+                      :loading="savingItemIds.has(item.id)"
                       min="0"
-                      :model-value="item.requested_quantity ?? ''"
+                      :model-value="quantityDrafts[item.id] ?? ''"
                       placeholder="Definir qtd."
                       size="sm"
                       type="number"
-                      @blur="
-                        (e: FocusEvent) =>
-                          handleQuantityChange(item, (e.target as HTMLInputElement)?.value)
-                      "
-                      @keyup.enter="
-                        (e: KeyboardEvent) =>
-                          handleQuantityChange(item, (e.target as HTMLInputElement)?.value)
-                      "
+                      @blur="commitQuantity(item)"
+                      @keyup.enter="commitQuantity(item)"
+                      @update:model-value="(val) => handleQuantityInput(item, val)"
                     />
                   </td>
 
@@ -725,15 +861,12 @@
                       v-else
                       density="compact"
                       hide-details
-                      :model-value="item.notes ?? ''"
+                      :model-value="notesDrafts[item.id] ?? ''"
                       placeholder="Obs..."
                       size="sm"
-                      @blur="
-                        (e: FocusEvent) => {
-                          const val = (e.target as HTMLInputElement)?.value || null
-                          if (val !== (item.notes || null)) saveItemField(item, { notes: val })
-                        }
-                      "
+                      @blur="commitNotes(item)"
+                      @keyup.enter="commitNotes(item)"
+                      @update:model-value="(val) => handleNotesInput(item, val)"
                     />
                   </td>
 
@@ -753,15 +886,16 @@
                         }}
                       </UiButton>
                     </template>
-                    <UiChip
+                    <UiButton
                       v-else-if="Number(item.requested_quantity) > 0"
-                      color="info"
-                      label
+                      color="primary"
+                      prepend-icon="transfer"
                       size="xs"
                       variant="soft"
+                      @click="openTransferForSingleItem(item)"
                     >
-                      Pronto p/ transportar
-                    </UiChip>
+                      Transportar
+                    </UiButton>
                     <UiChip v-else color="default" label size="xs" variant="soft">
                       Aguardando qtd.
                     </UiChip>
@@ -847,7 +981,7 @@
       :error="transferModal.error.value"
       :existing-demands="editableExistingDemands"
       :loading="transferModal.isSaving.value"
-      :selected-items="selectedItemsForTransfer"
+      :selected-items="transferTargetItems"
       :target-year="sheet.target_year"
       @transfer-existing="handleTransferToExisting"
       @transfer-new="handleTransferToNew"

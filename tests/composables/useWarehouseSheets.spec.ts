@@ -2,8 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import {
   calculateProductPurchasedStatsByYear,
+  isDemandEligibleForTransfer,
   isDemandItemEffectivelyPurchased,
   isWarehouseSheetItemReadOnly,
+  parseWarehouseQuantityInput,
   useWarehouseSheets,
   type PurchasedDemandSource,
   type WarehouseSheetItemWithRelations,
@@ -157,6 +159,31 @@ describe('useWarehouseSheets pure helpers', () => {
     expect(isWarehouseSheetItemReadOnly({ transferred_demand_id: null })).toBe(false)
     expect(isWarehouseSheetItemReadOnly({ transferred_demand_id: 'dem-123' })).toBe(true)
   })
+
+  it('allows transfer only for pre-dispute demand statuses (planning, quotation, bidding_notice)', () => {
+    expect(isDemandEligibleForTransfer({ status: 'planning', deleted_at: null })).toBe(true)
+    expect(isDemandEligibleForTransfer({ status: 'quotation', deleted_at: null })).toBe(true)
+    expect(isDemandEligibleForTransfer({ status: 'bidding_notice', deleted_at: null })).toBe(true)
+    expect(isDemandEligibleForTransfer({ status: 'dispute', deleted_at: null })).toBe(false)
+    expect(isDemandEligibleForTransfer({ status: 'homologation', deleted_at: null })).toBe(false)
+    expect(isDemandEligibleForTransfer({ status: 'completed', deleted_at: null })).toBe(false)
+    expect(isDemandEligibleForTransfer({ status: 'cancelled', deleted_at: null })).toBe(false)
+    expect(
+      isDemandEligibleForTransfer({ status: 'planning', deleted_at: '2026-12-01T00:00:00Z' }),
+    ).toBe(false)
+    expect(isDemandEligibleForTransfer(null)).toBe(false)
+  })
+
+  it('parses warehouse quantity inputs accurately (empty, integers, decimals, invalid)', () => {
+    expect(parseWarehouseQuantityInput('')).toEqual({ valid: true, value: null })
+    expect(parseWarehouseQuantityInput('   ')).toEqual({ valid: true, value: null })
+    expect(parseWarehouseQuantityInput(null)).toEqual({ valid: true, value: null })
+    expect(parseWarehouseQuantityInput('150')).toEqual({ valid: true, value: 150 })
+    expect(parseWarehouseQuantityInput('12,5')).toEqual({ valid: true, value: 12.5 })
+    expect(parseWarehouseQuantityInput('0')).toEqual({ valid: true, value: 0 })
+    expect(parseWarehouseQuantityInput('-5')).toEqual({ valid: false, value: null })
+    expect(parseWarehouseQuantityInput('abc')).toEqual({ valid: false, value: null })
+  })
 })
 
 describe('useWarehouseSheets actions', () => {
@@ -184,6 +211,18 @@ describe('useWarehouseSheets actions', () => {
     const updateMock = vi.fn().mockReturnValue({ eq: updateEqMock })
 
     fromMock.mockImplementation((table: string) => {
+      if (table === 'demands') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { id: 'demand-target', status: 'planning', deleted_at: null },
+                error: null,
+              }),
+            }),
+          }),
+        }
+      }
       if (table === 'measurement_units') {
         return {
           select: vi.fn().mockReturnValue({
@@ -274,6 +313,18 @@ describe('useWarehouseSheets actions', () => {
     createDemandMock.mockResolvedValue({ id: 'new-demand-id', name: 'Novo Processo 2027' })
     const updateEqMock = vi.fn().mockResolvedValue({ error: null })
     fromMock.mockImplementation((table: string) => {
+      if (table === 'demands') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { id: 'new-demand-id', status: 'planning', deleted_at: null },
+                error: null,
+              }),
+            }),
+          }),
+        }
+      }
       if (table === 'measurement_units') {
         return {
           select: vi.fn().mockReturnValue({
@@ -355,5 +406,48 @@ describe('useWarehouseSheets actions', () => {
       'Planilha de almoxarifado atualizada: sheet-1',
       'user-1',
     )
+  })
+
+  it('blocks transferring items to a demand already in dispute/homologation/completed', async () => {
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'demands') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { id: 'demand-homolog', status: 'homologation', deleted_at: null },
+                error: null,
+              }),
+            }),
+          }),
+        }
+      }
+      return {}
+    })
+
+    const { transferItemsToExistingDemand } = useWarehouseSheets()
+    await expect(
+      transferItemsToExistingDemand({
+        sheetId: 'sheet-1',
+        demandId: 'demand-homolog',
+        items: [
+          {
+            id: 'item-1',
+            sheet_id: 'sheet-1',
+            product_id: 'prod-1',
+            unit_id: 'unit-cx',
+            previous_year_quantity: 10,
+            requested_quantity: 5,
+            notes: null,
+            sort_order: 1,
+            transferred_demand_id: null,
+            transferred_at: null,
+            transferred_by: null,
+            created_at: '2026-12-16T00:00:00Z',
+            updated_at: '2026-12-16T00:00:00Z',
+          },
+        ],
+      }),
+    ).rejects.toThrow('já estão em disputa, homologação, concluídas ou canceladas')
   })
 })
