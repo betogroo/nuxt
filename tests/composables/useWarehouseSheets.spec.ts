@@ -328,4 +328,32 @@ describe('useWarehouseSheets actions', () => {
     )
     expect(res).toEqual({ demandId: 'new-demand-id', transferredCount: 1 })
   })
+
+  it('updates sheet metadata (title and description) and logs action', async () => {
+    const eqMock = vi.fn().mockResolvedValue({ error: null })
+    const updateMock = vi.fn().mockReturnValue({ eq: eqMock })
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'warehouse_sheets') {
+        return { update: updateMock }
+      }
+      return {}
+    })
+
+    const { updateSheetMetadata } = useWarehouseSheets()
+    await updateSheetMetadata('sheet-1', {
+      title: '  Levantamento Revisado 2027  ',
+      description: '  Ajustado pelo almoxarifado  ',
+    })
+
+    expect(updateMock).toHaveBeenCalledWith({
+      title: 'Levantamento Revisado 2027',
+      description: 'Ajustado pelo almoxarifado',
+    })
+    expect(eqMock).toHaveBeenCalledWith('id', 'sheet-1')
+    expect(logActionMock).toHaveBeenCalledWith(
+      'UPDATE_WAREHOUSE_SHEET',
+      'Planilha de almoxarifado atualizada: sheet-1',
+      'user-1',
+    )
+  })
 })

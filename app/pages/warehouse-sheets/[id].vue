@@ -10,6 +10,7 @@
   import type { DemandRow } from '~/composables/useDemands'
   import type { ExpenseNatureRow } from '~/composables/useExpenseNatures'
   import type { UnitRow } from '~/composables/useMeasurementUnits'
+  import { warehouseSheetEditSchema } from '~/schemas/forms/warehouse-sheet'
 
   definePageMeta({
     middleware: ['uge'],
@@ -23,6 +24,7 @@
   const {
     fetchSheetById,
     fetchCatalogProducts,
+    updateSheetMetadata,
     addSheetItem,
     addMissingProductsFromNatures,
     updateSheetItem,
@@ -46,6 +48,9 @@
   const savingItemIds = ref<Set<string>>(new Set())
 
   const transferModal = useFormModal()
+  const editModal = useFormModal()
+  const editTitle = ref('')
+  const editDescription = ref('')
 
   const {
     data: loadedPayload,
@@ -316,6 +321,36 @@
     toast.success('Planilha exportada em CSV!')
   }
 
+  const openEditModal = () => {
+    if (!sheet.value) return
+    editTitle.value = sheet.value.title
+    editDescription.value = sheet.value.description || ''
+    editModal.openAdd()
+  }
+
+  const handleSaveEdit = async () => {
+    if (!sheet.value) return
+    const parsed = warehouseSheetEditSchema.safeParse({
+      title: editTitle.value,
+      description: editDescription.value,
+    })
+
+    if (!parsed.success) {
+      editModal.error.value = parsed.error.issues[0]?.message || 'Verifique os campos obrigatórios.'
+      return
+    }
+
+    await editModal.executeSave(async () => {
+      await updateSheetMetadata(sheet.value!.id, {
+        title: parsed.data.title,
+        description: parsed.data.description,
+      })
+      editModal.close()
+      toast.success('Levantamento atualizado com sucesso!')
+      await refresh()
+    })
+  }
+
   const handleTransferToExisting = async (demandId: string) => {
     if (!sheet.value) return
     await transferModal.executeSave(async () => {
@@ -360,6 +395,15 @@
     >
       <template v-if="sheet" #actions>
         <div class="d-flex align-center gap-2 flex-wrap">
+          <UiButton
+            color="default"
+            prepend-icon="edit"
+            size="sm"
+            variant="outline"
+            @click="openEditModal"
+          >
+            Editar Nome
+          </UiButton>
           <UiButton
             color="default"
             :loading="isRefreshingPrevQty"
@@ -740,6 +784,61 @@
         </UiCard>
       </template>
     </UiContainer>
+
+    <!-- Modal de Edição do Levantamento -->
+    <UiModal
+      v-model="editModal.isOpen.value"
+      max-width="520px"
+      :persistent="editModal.isSaving.value"
+      title="Editar Levantamento"
+    >
+      <div class="d-flex flex-column gap-4">
+        <UiAlert
+          v-if="editModal.error.value"
+          color="error"
+          icon="alert"
+          rounded="lg"
+          size="sm"
+          variant="soft"
+        >
+          {{ editModal.error.value }}
+        </UiAlert>
+
+        <UiInput
+          v-model="editTitle"
+          label="Nome / Título do Levantamento"
+          placeholder="Ex: Levantamento Material de Consumo — Compras 2027"
+        />
+
+        <UiTextarea
+          v-model="editDescription"
+          label="Instruções para o Almoxarifado (Opcional)"
+          placeholder="Ex: Considerar estoque atual e previsão de consumo..."
+          rows="2"
+        />
+      </div>
+
+      <template #actions>
+        <UiSpacer />
+        <UiButton
+          color="default"
+          :disabled="editModal.isSaving.value"
+          variant="ghost"
+          @click="editModal.close()"
+        >
+          Cancelar
+        </UiButton>
+        <UiButton
+          color="primary"
+          :loading="editModal.isSaving.value"
+          prepend-icon="save"
+          variant="solid"
+          @click="handleSaveEdit"
+        >
+          Salvar Alterações
+        </UiButton>
+      </template>
+    </UiModal>
 
     <!-- Modal de Transporte para Processo -->
     <WarehouseSheetTransferModal

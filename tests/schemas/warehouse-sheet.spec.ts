@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { warehouseSheetFormSchema } from '~/schemas/forms/warehouse-sheet'
+import { warehouseSheetEditSchema, warehouseSheetFormSchema } from '~/schemas/forms/warehouse-sheet'
 
 describe('warehouseSheetFormSchema', () => {
   it('accepts valid warehouse sheet payload with one or more expense natures', () => {
@@ -38,5 +38,22 @@ describe('warehouseSheetFormSchema', () => {
       expense_nature_ids: ['339030'],
     })
     expect(invalidYear.success).toBe(false)
+  })
+
+  it('validates edit payload with warehouseSheetEditSchema', () => {
+    const valid = warehouseSheetEditSchema.safeParse({
+      title: '  Novo Nome do Levantamento 2027  ',
+      description: 'Observação atualizada',
+    })
+    expect(valid.success).toBe(true)
+    if (valid.success) {
+      expect(valid.data.title).toBe('Novo Nome do Levantamento 2027')
+    }
+
+    const emptyTitle = warehouseSheetEditSchema.safeParse({
+      title: '  ',
+      description: '',
+    })
+    expect(emptyTitle.success).toBe(false)
   })
 })

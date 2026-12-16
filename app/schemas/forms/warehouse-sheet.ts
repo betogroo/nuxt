@@ -18,3 +18,10 @@ export const warehouseSheetFormSchema = z.object({
 })
 
 export type WarehouseSheetFormValues = z.infer<typeof warehouseSheetFormSchema>
+
+export const warehouseSheetEditSchema = warehouseSheetFormSchema.pick({
+  title: true,
+  description: true,
+})
+
+export type WarehouseSheetEditValues = z.infer<typeof warehouseSheetEditSchema>

@@ -4,7 +4,10 @@
     WarehouseSheetWithSummary,
   } from '~/composables/useWarehouseSheets'
   import type { ExpenseNatureRow } from '~/composables/useExpenseNatures'
-  import { warehouseSheetFormSchema } from '~/schemas/forms/warehouse-sheet'
+  import {
+    warehouseSheetEditSchema,
+    warehouseSheetFormSchema,
+  } from '~/schemas/forms/warehouse-sheet'
   import { formatDate } from '~/utils/formatters'
 
   definePageMeta({
@@ -23,14 +26,19 @@
 
   const router = useRouter()
   const toast = useToast()
-  const { fetchSheets, createSheet, deleteSheet, fetchSheetById } = useWarehouseSheets()
+  const { fetchSheets, createSheet, updateSheetMetadata, deleteSheet, fetchSheetById } =
+    useWarehouseSheets()
   const { fetchExpenseNatures } = useExpenseNatures()
   const { printWarehouseSheet } = useWarehouseSheetReports()
 
   const searchQuery = ref('')
   const selectedTargetYear = ref<number | null>(null)
   const createModal = useFormModal()
+  const editModal = useFormModal<WarehouseSheetWithSummary>()
   const deleteModal = useFormModal<WarehouseSheetWithSummary>()
+
+  const editTitle = ref('')
+  const editDescription = ref('')
 
   const currentYear = new Date().getFullYear()
   const formTitle = ref(`Levantamento Almoxarifado — Compras ${currentYear + 1}`)
@@ -184,6 +192,37 @@
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : 'Erro ao imprimir planilha.')
     }
+  }
+
+  const openEditModal = (sheet: WarehouseSheetWithSummary) => {
+    editTitle.value = sheet.title
+    editDescription.value = sheet.description || ''
+    editModal.openForTarget(sheet)
+  }
+
+  const handleSaveEdit = async () => {
+    const target = editModal.target.value
+    if (!target) return
+
+    const parsed = warehouseSheetEditSchema.safeParse({
+      title: editTitle.value,
+      description: editDescription.value,
+    })
+
+    if (!parsed.success) {
+      editModal.error.value = parsed.error.issues[0]?.message || 'Verifique os campos obrigatórios.'
+      return
+    }
+
+    await editModal.executeSave(async () => {
+      await updateSheetMetadata(target.id, {
+        title: parsed.data.title,
+        description: parsed.data.description,
+      })
+      editModal.close()
+      toast.success('Levantamento atualizado com sucesso!')
+      await refresh()
+    })
   }
 
   const handleConfirmDelete = async () => {
@@ -352,6 +391,15 @@
             <template #actions>
               <UiButton
                 color="default"
+                prepend-icon="edit"
+                size="xs"
+                variant="ghost"
+                @click="openEditModal(sheet)"
+              >
+                Editar
+              </UiButton>
+              <UiButton
+                color="default"
                 prepend-icon="printer"
                 size="xs"
                 variant="ghost"
@@ -480,6 +528,61 @@
           @click="handleCreateSheet"
         >
           Criar Planilha
+        </UiButton>
+      </template>
+    </UiModal>
+
+    <!-- Modal: Editar Levantamento -->
+    <UiModal
+      v-model="editModal.isOpen.value"
+      max-width="520px"
+      :persistent="editModal.isSaving.value"
+      title="Editar Levantamento"
+    >
+      <div class="d-flex flex-column gap-4">
+        <UiAlert
+          v-if="editModal.error.value"
+          color="error"
+          icon="alert"
+          rounded="lg"
+          size="sm"
+          variant="soft"
+        >
+          {{ editModal.error.value }}
+        </UiAlert>
+
+        <UiInput
+          v-model="editTitle"
+          label="Nome / Título do Levantamento"
+          placeholder="Ex: Levantamento Material de Consumo — Compras 2027"
+        />
+
+        <UiTextarea
+          v-model="editDescription"
+          label="Instruções para o Almoxarifado (Opcional)"
+          placeholder="Ex: Considerar estoque atual e previsão de consumo..."
+          rows="2"
+        />
+      </div>
+
+      <template #actions>
+        <UiSpacer />
+        <UiButton
+          color="default"
+          :disabled="editModal.isSaving.value"
+          variant="ghost"
+          @click="editModal.close()"
+        >
+          Cancelar
+        </UiButton>
+        <UiButton
+          color="primary"
+          :loading="editModal.isSaving.value"
+          prepend-icon="save"
+          variant="solid"
+          @click="handleSaveEdit"
+        >
+          Salvar Alterações
         </UiButton>
       </template>
     </UiModal>
