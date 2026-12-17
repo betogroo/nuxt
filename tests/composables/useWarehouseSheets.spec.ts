@@ -1,13 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import {
+  addMissingExpenseNature,
   calculateProductPurchasedStatsByYear,
   isDemandEligibleForTransfer,
   isDemandItemEffectivelyPurchased,
   isWarehouseSheetItemReadOnly,
   parseWarehouseQuantityInput,
+  reconcileSheetExpenseNatures,
+  removeOrphanedExpenseNature,
   useWarehouseSheets,
   type PurchasedDemandSource,
+  type WarehouseSheetDetail,
   type WarehouseSheetItemWithRelations,
 } from '~/composables/useWarehouseSheets'
 
@@ -183,6 +187,59 @@ describe('useWarehouseSheets pure helpers', () => {
     expect(parseWarehouseQuantityInput('0')).toEqual({ valid: true, value: 0 })
     expect(parseWarehouseQuantityInput('-5')).toEqual({ valid: false, value: null })
     expect(parseWarehouseQuantityInput('abc')).toEqual({ valid: false, value: null })
+  })
+
+  it('prunes orphaned expense nature only when no remaining item uses it', () => {
+    expect(removeOrphanedExpenseNature(['339030', '449052'], '449052', ['339030'])).toEqual({
+      nextNatureIds: ['339030'],
+      wasRemoved: true,
+    })
+
+    expect(
+      removeOrphanedExpenseNature(['339030', '449052'], '449052', ['339030', '449052']),
+    ).toEqual({
+      nextNatureIds: ['339030', '449052'],
+      wasRemoved: false,
+    })
+
+    expect(removeOrphanedExpenseNature(['339030'], '999999', [])).toEqual({
+      nextNatureIds: ['339030'],
+      wasRemoved: false,
+    })
+  })
+
+  it('adds missing expense nature only when not yet listed on the sheet', () => {
+    expect(addMissingExpenseNature(['339030'], '449052')).toEqual({
+      nextNatureIds: ['339030', '449052'],
+      wasAdded: true,
+    })
+
+    expect(addMissingExpenseNature(['339030', '449052'], '449052')).toEqual({
+      nextNatureIds: ['339030', '449052'],
+      wasAdded: false,
+    })
+
+    expect(addMissingExpenseNature(['339030'], null)).toEqual({
+      nextNatureIds: ['339030'],
+      wasAdded: false,
+    })
+  })
+
+  it('reconciles sheet expense natures against actual items on recalculate', () => {
+    expect(reconcileSheetExpenseNatures(['339030', '449052'], ['339030', '339039'])).toEqual({
+      nextNatureIds: ['339030', '339039'],
+      changed: true,
+    })
+
+    expect(reconcileSheetExpenseNatures(['339030', '449052'], ['339030', '449052'])).toEqual({
+      nextNatureIds: ['339030', '449052'],
+      changed: false,
+    })
+
+    expect(reconcileSheetExpenseNatures(['339030'], [])).toEqual({
+      nextNatureIds: ['339030'],
+      changed: false,
+    })
   })
 })
 
@@ -449,5 +506,216 @@ describe('useWarehouseSheets actions', () => {
         ],
       }),
     ).rejects.toThrow('já estão em disputa, homologação, concluídas ou canceladas')
+  })
+
+  it('removes orphaned expense nature from warehouse_sheets when deleting last item of that nature', async () => {
+    const deleteEqMock = vi.fn().mockResolvedValue({ error: null })
+    const sheetUpdateEqMock = vi.fn().mockResolvedValue({ error: null })
+    const sheetUpdateMock = vi.fn().mockReturnValue({ eq: sheetUpdateEqMock })
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'warehouse_sheet_items') {
+        return {
+          delete: vi.fn().mockReturnValue({ eq: deleteEqMock }),
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockResolvedValue({
+              data: [{ product: { expense_nature_id: '339030' } }],
+              error: null,
+            }),
+          }),
+        }
+      }
+      if (table === 'warehouse_sheets') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { expense_nature_ids: ['339030', '449052'] },
+                error: null,
+              }),
+            }),
+          }),
+          update: sheetUpdateMock,
+        }
+      }
+      return {}
+    })
+
+    const { removeSheetItem } = useWarehouseSheets()
+    const res = await removeSheetItem({
+      id: 'item-last-449052',
+      sheet_id: 'sheet-1',
+      transferred_demand_id: null,
+      product: { expense_nature_id: '449052' },
+    })
+
+    expect(deleteEqMock).toHaveBeenCalledWith('id', 'item-last-449052')
+    expect(sheetUpdateMock).toHaveBeenCalledWith({ expense_nature_ids: ['339030'] })
+    expect(sheetUpdateEqMock).toHaveBeenCalledWith('id', 'sheet-1')
+    expect(res).toEqual({ removedExpenseNatureId: '449052' })
+  })
+
+  it('keeps expense nature on warehouse_sheets when other items of the same nature remain', async () => {
+    const deleteEqMock = vi.fn().mockResolvedValue({ error: null })
+    const sheetUpdateMock = vi.fn()
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'warehouse_sheet_items') {
+        return {
+          delete: vi.fn().mockReturnValue({ eq: deleteEqMock }),
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockResolvedValue({
+              data: [
+                { product: { expense_nature_id: '339030' } },
+                { product: { expense_nature_id: '449052' } },
+              ],
+              error: null,
+            }),
+          }),
+        }
+      }
+      if (table === 'warehouse_sheets') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { expense_nature_ids: ['339030', '449052'] },
+                error: null,
+              }),
+            }),
+          }),
+          update: sheetUpdateMock,
+        }
+      }
+      return {}
+    })
+
+    const { removeSheetItem } = useWarehouseSheets()
+    const res = await removeSheetItem({
+      id: 'item-one-of-two-449052',
+      sheet_id: 'sheet-1',
+      transferred_demand_id: null,
+      product: { expense_nature_id: '449052' },
+    })
+
+    expect(sheetUpdateMock).not.toHaveBeenCalled()
+    expect(res).toEqual({ removedExpenseNatureId: null })
+  })
+
+  it('adds missing expense nature to warehouse_sheets when adding a product from a new nature', async () => {
+    const sheetUpdateEqMock = vi.fn().mockResolvedValue({ error: null })
+    const sheetUpdateMock = vi.fn().mockReturnValue({ eq: sheetUpdateEqMock })
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'demands') {
+        return {
+          select: vi.fn().mockReturnValue({
+            is: vi.fn().mockReturnValue({
+              neq: vi.fn().mockReturnValue({
+                order: vi.fn().mockResolvedValue({ data: [], error: null }),
+              }),
+            }),
+          }),
+        }
+      }
+      if (table === 'warehouse_sheet_items') {
+        return {
+          insert: vi.fn().mockResolvedValue({ error: null }),
+        }
+      }
+      if (table === 'warehouse_sheets') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { expense_nature_ids: ['339030'] },
+                error: null,
+              }),
+            }),
+          }),
+          update: sheetUpdateMock,
+        }
+      }
+      return {}
+    })
+
+    const { addSheetItem } = useWarehouseSheets()
+    const res = await addSheetItem({
+      sheetId: 'sheet-1',
+      productId: 'prod-new-nature',
+      referenceYear: 2025,
+      expenseNatureId: '449052',
+      fallbackUnitId: 'unit-un',
+    })
+
+    expect(sheetUpdateMock).toHaveBeenCalledWith({ expense_nature_ids: ['339030', '449052'] })
+    expect(sheetUpdateEqMock).toHaveBeenCalledWith('id', 'sheet-1')
+    expect(res).toEqual({ addedExpenseNatureId: '449052' })
+  })
+
+  it('reconciles expense natures on warehouse_sheets when refreshing previous year quantities', async () => {
+    const sheetUpdateEqMock = vi.fn().mockResolvedValue({ error: null })
+    const sheetUpdateMock = vi.fn().mockReturnValue({ eq: sheetUpdateEqMock })
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'demands') {
+        return {
+          select: vi.fn().mockReturnValue({
+            is: vi.fn().mockReturnValue({
+              neq: vi.fn().mockReturnValue({
+                order: vi.fn().mockResolvedValue({ data: [], error: null }),
+              }),
+            }),
+          }),
+        }
+      }
+      if (table === 'warehouse_sheets') {
+        return { update: sheetUpdateMock }
+      }
+      return {}
+    })
+
+    const mockSheet: WarehouseSheetDetail = {
+      id: 'sheet-1',
+      title: 'Planilha Teste',
+      description: null,
+      reference_year: 2025,
+      target_year: 2026,
+      expense_nature_ids: ['339030', '449052'],
+      created_by: 'user-1',
+      created_at: '2026-12-16T00:00:00Z',
+      updated_at: '2026-12-16T00:00:00Z',
+      items: [
+        {
+          id: 'item-1',
+          sheet_id: 'sheet-1',
+          product_id: 'prod-1',
+          unit_id: 'unit-un',
+          previous_year_quantity: 0,
+          requested_quantity: null,
+          notes: null,
+          sort_order: 1,
+          transferred_demand_id: null,
+          transferred_at: null,
+          transferred_by: null,
+          created_at: '2026-12-16T00:00:00Z',
+          updated_at: '2026-12-16T00:00:00Z',
+          product: {
+            id: 'prod-1',
+            name: 'Item A',
+            cat_mat: null,
+            cat_bec: null,
+            expense_nature_id: '339039',
+          },
+        },
+      ],
+    }
+
+    const { refreshPreviousYearQuantities } = useWarehouseSheets()
+    const res = await refreshPreviousYearQuantities(mockSheet)
+
+    expect(sheetUpdateMock).toHaveBeenCalledWith({ expense_nature_ids: ['339039'] })
+    expect(sheetUpdateEqMock).toHaveBeenCalledWith('id', 'sheet-1')
+    expect(res).toEqual({ updatedItemsCount: 0, naturesSynced: true })
   })
 })

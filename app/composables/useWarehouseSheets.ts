@@ -191,6 +191,83 @@ export function parseWarehouseQuantityInput(
   return { valid: true, value: parsed }
 }
 
+/**
+ * Removes `removedNatureId` from `currentNatureIds` if no remaining item uses that nature.
+ */
+export function removeOrphanedExpenseNature(
+  currentNatureIds: string[],
+  removedNatureId: string | null | undefined,
+  remainingItemNatureIds: Array<string | null | undefined>,
+): { nextNatureIds: string[]; wasRemoved: boolean } {
+  const normalizedRemoved = removedNatureId?.trim()
+  if (!normalizedRemoved || !currentNatureIds.includes(normalizedRemoved)) {
+    return { nextNatureIds: [...currentNatureIds], wasRemoved: false }
+  }
+
+  const stillUsed = remainingItemNatureIds.some((id) => id?.trim() === normalizedRemoved)
+  if (stillUsed) {
+    return { nextNatureIds: [...currentNatureIds], wasRemoved: false }
+  }
+
+  return {
+    nextNatureIds: currentNatureIds.filter((id) => id !== normalizedRemoved),
+    wasRemoved: true,
+  }
+}
+
+/**
+ * Appends `addedNatureId` to `currentNatureIds` if it is non-empty and not yet present.
+ */
+export function addMissingExpenseNature(
+  currentNatureIds: string[],
+  addedNatureId: string | null | undefined,
+): { nextNatureIds: string[]; wasAdded: boolean } {
+  const normalizedAdded = addedNatureId?.trim()
+  if (!normalizedAdded || currentNatureIds.includes(normalizedAdded)) {
+    return { nextNatureIds: [...currentNatureIds], wasAdded: false }
+  }
+
+  return {
+    nextNatureIds: [...currentNatureIds, normalizedAdded],
+    wasAdded: true,
+  }
+}
+
+/**
+ * Reconciles `currentNatureIds` against the actual `itemNatureIds` present on the sheet.
+ * Preserves existing order for kept natures and appends any newly discovered natures.
+ * If the sheet has no items, keeps `currentNatureIds` untouched.
+ */
+export function reconcileSheetExpenseNatures(
+  currentNatureIds: string[],
+  itemNatureIds: Array<string | null | undefined>,
+): { nextNatureIds: string[]; changed: boolean } {
+  if (itemNatureIds.length === 0) {
+    return { nextNatureIds: [...currentNatureIds], changed: false }
+  }
+
+  const presentSet = new Set<string>()
+  const orderedPresent: string[] = []
+  for (const rawId of itemNatureIds) {
+    const trimmed = rawId?.trim()
+    if (trimmed && !presentSet.has(trimmed)) {
+      presentSet.add(trimmed)
+      orderedPresent.push(trimmed)
+    }
+  }
+
+  const kept = currentNatureIds.filter((id) => presentSet.has(id))
+  const keptSet = new Set(kept)
+  const added = orderedPresent.filter((id) => !keptSet.has(id))
+  const nextNatureIds = [...kept, ...added]
+
+  const changed =
+    nextNatureIds.length !== currentNatureIds.length ||
+    nextNatureIds.some((id, idx) => id !== currentNatureIds[idx])
+
+  return { nextNatureIds, changed }
+}
+
 export interface CreateWarehouseSheetInput {
   title: string
   reference_year: number
@@ -414,9 +491,10 @@ export const useWarehouseSheets = () => {
     sheetId: string
     productId: string
     referenceYear: number
+    expenseNatureId?: string | null
     fallbackUnitId?: string | null
     currentMaxSortOrder?: number
-  }): Promise<void> => {
+  }): Promise<{ addedExpenseNatureId: string | null }> => {
     const stats = await fetchPurchasedStatsForYear(params.referenceYear)
     const stat = stats.get(params.productId)
 
@@ -445,6 +523,42 @@ export const useWarehouseSheets = () => {
       }
       throw error
     }
+
+    let natureId = params.expenseNatureId?.trim() || null
+    if (!natureId) {
+      const { data: prodRow } = await supabase
+        .from('products')
+        .select('expense_nature_id')
+        .eq('id', params.productId)
+        .maybeSingle()
+      natureId = prodRow?.expense_nature_id?.trim() || null
+    }
+
+    if (!natureId) {
+      return { addedExpenseNatureId: null }
+    }
+
+    const { data: sheetRow, error: sheetFetchError } = await supabase
+      .from('warehouse_sheets')
+      .select('expense_nature_ids')
+      .eq('id', params.sheetId)
+      .maybeSingle()
+
+    if (sheetFetchError) throw sheetFetchError
+
+    const currentNatures = sheetRow?.expense_nature_ids || []
+    const { nextNatureIds, wasAdded } = addMissingExpenseNature(currentNatures, natureId)
+
+    if (wasAdded) {
+      const { error: updateSheetError } = await supabase
+        .from('warehouse_sheets')
+        .update({ expense_nature_ids: nextNatureIds })
+        .eq('id', params.sheetId)
+      if (updateSheetError) throw updateSheetError
+      return { addedExpenseNatureId: natureId }
+    }
+
+    return { addedExpenseNatureId: null }
   }
 
   const addMissingProductsFromNatures = async (params: {
@@ -522,21 +636,70 @@ export const useWarehouseSheets = () => {
   }
 
   const removeSheetItem = async (
-    item: Pick<WarehouseSheetItemRow, 'id' | 'transferred_demand_id'>,
-  ): Promise<void> => {
+    item: Pick<WarehouseSheetItemRow, 'id' | 'transferred_demand_id'> & {
+      sheet_id?: string
+      product?: { expense_nature_id?: string | null } | null
+    },
+  ): Promise<{ removedExpenseNatureId: string | null }> => {
     if (isWarehouseSheetItemReadOnly(item)) {
       throw new Error('Itens já transportados para um processo não podem ser removidos.')
     }
 
     const { error } = await supabase.from('warehouse_sheet_items').delete().eq('id', item.id)
     if (error) throw error
+
+    const removedNatureId = item.product?.expense_nature_id?.trim() || null
+    if (!item.sheet_id || !removedNatureId) {
+      return { removedExpenseNatureId: null }
+    }
+
+    const [sheetRes, remainingRes] = await Promise.all([
+      supabase
+        .from('warehouse_sheets')
+        .select('expense_nature_ids')
+        .eq('id', item.sheet_id)
+        .maybeSingle(),
+      supabase
+        .from('warehouse_sheet_items')
+        .select('product:products(expense_nature_id)')
+        .eq('sheet_id', item.sheet_id),
+    ])
+
+    if (sheetRes.error) throw sheetRes.error
+    if (remainingRes.error) throw remainingRes.error
+
+    const currentNatures = sheetRes.data?.expense_nature_ids || []
+    const remainingNatures = (
+      (remainingRes.data || []) as unknown as Array<{
+        product?: { expense_nature_id?: string | null } | null
+      }>
+    ).map((row) => row.product?.expense_nature_id || null)
+
+    const { nextNatureIds, wasRemoved } = removeOrphanedExpenseNature(
+      currentNatures,
+      removedNatureId,
+      remainingNatures,
+    )
+
+    if (wasRemoved) {
+      const { error: updateSheetError } = await supabase
+        .from('warehouse_sheets')
+        .update({ expense_nature_ids: nextNatureIds })
+        .eq('id', item.sheet_id)
+      if (updateSheetError) throw updateSheetError
+      return { removedExpenseNatureId: removedNatureId }
+    }
+
+    return { removedExpenseNatureId: null }
   }
 
-  const refreshPreviousYearQuantities = async (sheet: WarehouseSheetDetail): Promise<number> => {
+  const refreshPreviousYearQuantities = async (
+    sheet: WarehouseSheetDetail,
+  ): Promise<{ updatedItemsCount: number; naturesSynced: boolean }> => {
     const stats = await fetchPurchasedStatsForYear(sheet.reference_year)
     const editableItems = sheet.items.filter((item) => !isWarehouseSheetItemReadOnly(item))
 
-    let updatedCount = 0
+    let updatedItemsCount = 0
     for (const item of editableItems) {
       const nextQty = stats.get(item.product_id)?.quantity || 0
       if (Number(item.previous_year_quantity) !== nextQty) {
@@ -545,11 +708,24 @@ export const useWarehouseSheets = () => {
           .update({ previous_year_quantity: nextQty })
           .eq('id', item.id)
         if (error) throw error
-        updatedCount++
+        updatedItemsCount++
       }
     }
 
-    return updatedCount
+    const { nextNatureIds, changed: naturesSynced } = reconcileSheetExpenseNatures(
+      sheet.expense_nature_ids || [],
+      sheet.items.map((item) => item.product?.expense_nature_id || null),
+    )
+
+    if (naturesSynced) {
+      const { error: updateSheetError } = await supabase
+        .from('warehouse_sheets')
+        .update({ expense_nature_ids: nextNatureIds })
+        .eq('id', sheet.id)
+      if (updateSheetError) throw updateSheetError
+    }
+
+    return { updatedItemsCount, naturesSynced }
   }
 
   const resolveFallbackUnitId = async (): Promise<string | null> => {

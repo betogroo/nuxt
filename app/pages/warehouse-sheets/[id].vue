@@ -256,15 +256,20 @@
     isAddingProduct.value = true
     try {
       const selectedProd = addableProducts.value.find((p) => p.id === productToAddId.value)
-      await addSheetItem({
+      const { addedExpenseNatureId } = await addSheetItem({
         sheetId: sheet.value.id,
         productId: productToAddId.value,
         referenceYear: sheet.value.reference_year,
+        expenseNatureId: selectedProd?.expense_nature_id || null,
         fallbackUnitId: selectedProd?.product_units?.[0]?.unit_id || null,
         currentMaxSortOrder: maxSortOrder.value,
       })
       productToAddId.value = null
-      toast.success('Produto adicionado à planilha!')
+      if (addedExpenseNatureId) {
+        toast.success(`Produto adicionado e natureza ${addedExpenseNatureId} incluída na planilha!`)
+      } else {
+        toast.success('Produto adicionado à planilha!')
+      }
       await refresh()
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : 'Erro ao adicionar produto.')
@@ -398,11 +403,17 @@
   const handleRemoveItem = async (item: WarehouseSheetItemWithRelations) => {
     if (isWarehouseSheetItemReadOnly(item)) return
     try {
-      await removeSheetItem(item)
+      const { removedExpenseNatureId } = await removeSheetItem(item)
       if (selectedIds.value.includes(item.id)) {
         toggleSelectRow(item.id)
       }
-      toast.success('Item removido da planilha.')
+      if (removedExpenseNatureId) {
+        toast.success(
+          `Item removido e natureza ${removedExpenseNatureId} retirada da planilha por não possuir mais itens.`,
+        )
+      } else {
+        toast.success('Item removido da planilha.')
+      }
       await refresh()
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : 'Erro ao remover item.')
@@ -413,12 +424,22 @@
     if (!sheet.value) return
     isRefreshingPrevQty.value = true
     try {
-      const updated = await refreshPreviousYearQuantities(sheet.value)
-      toast.success(
-        updated > 0
-          ? `Histórico de ${sheet.value.reference_year} atualizado em ${updated} item(ns).`
-          : `Quantidades de ${sheet.value.reference_year} já estão atualizadas.`,
-      )
+      const { updatedItemsCount, naturesSynced } = await refreshPreviousYearQuantities(sheet.value)
+      if (updatedItemsCount > 0 && naturesSynced) {
+        toast.success(
+          `Histórico de ${sheet.value.reference_year} atualizado em ${updatedItemsCount} item(ns) e naturezas de despesa adequadas.`,
+        )
+      } else if (updatedItemsCount > 0) {
+        toast.success(
+          `Histórico de ${sheet.value.reference_year} atualizado em ${updatedItemsCount} item(ns).`,
+        )
+      } else if (naturesSynced) {
+        toast.success('Naturezas de despesa adequadas aos itens da planilha.')
+      } else {
+        toast.success(
+          `Quantidades de ${sheet.value.reference_year} e naturezas de despesa já estão atualizadas.`,
+        )
+      }
       await refresh()
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : 'Erro ao recalcular quantidades.')
