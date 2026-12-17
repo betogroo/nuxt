@@ -10,6 +10,9 @@ import {
   calculateClassSpendingByYear,
   buildClassSpendingReportHtml,
   buildClassSpendingReportCsv,
+  calculateExpenseNatureSpendingByYear,
+  buildExpenseNatureSpendingReportHtml,
+  buildExpenseNatureSpendingReportCsv,
   useDemandReports,
   type DemandWithClassProductsRow,
 } from '~/composables/useDemandReports'
@@ -1047,6 +1050,128 @@ describe('useDemandReports', () => {
       expect(csv).toContain('65492,11')
       expect(csv).toContain('3500,00')
       expect(csv).toContain('61992,11')
+    })
+
+    it('calculates expense nature spending report without ceiling and builds HTML/CSV', () => {
+      const mockDemands = [
+        {
+          id: 'dem-nat-1',
+          name: 'Compra Consumo 2026',
+          status: 'homologation',
+          process_number: 'PROC-2026-01',
+          internal_process_number: '2026-0001',
+          dispute_date: '2026-04-10',
+          created_at: '2026-04-01T10:00:00Z',
+          deleted_at: null,
+          demand_products: [
+            {
+              id: 'dp-1',
+              demand_id: 'dem-nat-1',
+              product_id: 'p1',
+              quantity: 10,
+              commitment_number: '2026NE00010',
+              execution_status: 'commitment_issued',
+              product: {
+                id: 'p1',
+                name: 'Papel A4',
+                cat_bec: 1001,
+                expense_nature_id: '339030',
+                expense_natures: { id: '339030', name: 'Material de Consumo' },
+              },
+              demand_product_bids: [
+                {
+                  id: 'b1',
+                  amount: 30,
+                  status: 'classified',
+                  supplier_name_snapshot: 'Fornecedor A',
+                },
+              ],
+            },
+            {
+              id: 'dp-2',
+              demand_id: 'dem-nat-1',
+              product_id: 'p2',
+              quantity: 2,
+              commitment_number: '2026NE00011',
+              execution_status: 'delivered',
+              product: {
+                id: 'p2',
+                name: 'Cadeira Giratória',
+                cat_bec: 2002,
+                expense_nature_id: '449052',
+                expense_natures: { id: '449052', name: 'Equipamentos e Material Permanente' },
+              },
+              demand_product_bids: [
+                {
+                  id: 'b2',
+                  amount: 350,
+                  status: 'classified',
+                  supplier_name_snapshot: 'Fornecedor B',
+                },
+              ],
+            },
+            {
+              id: 'dp-no-ne',
+              demand_id: 'dem-nat-1',
+              product_id: 'p3',
+              quantity: 5,
+              commitment_number: null,
+              execution_status: 'homologated',
+              product: {
+                id: 'p3',
+                name: 'Item Sem Empenho',
+                expense_nature_id: '339039',
+                expense_natures: { id: '339039', name: 'Outros Serviços' },
+              },
+              demand_product_bids: [
+                {
+                  id: 'b3',
+                  amount: 100,
+                  status: 'classified',
+                  supplier_name_snapshot: 'Fornecedor C',
+                },
+              ],
+            },
+          ],
+        },
+      ] as unknown as DemandWithClassProductsRow[]
+
+      const report = calculateExpenseNatureSpendingByYear({ demands: mockDemands, year: 2026 })
+
+      expect(report.year).toBe(2026)
+      expect(report.totalNaturesWithCommitment).toBe(2)
+      expect(report.totalCommittedItems).toBe(2)
+      expect(report.grandTotalSpent).toBe(1000)
+
+      // Ordered descending by accumulatedSpent: 449052 (700 = 70%) then 339030 (300 = 30%)
+      expect(report.natures[0]).toMatchObject({
+        natureId: '449052',
+        natureName: 'Equipamentos e Material Permanente',
+        accumulatedSpent: 700,
+        sharePercentage: 70,
+        itemsCount: 1,
+        demandsCount: 1,
+      })
+      expect(report.natures[1]).toMatchObject({
+        natureId: '339030',
+        natureName: 'Material de Consumo',
+        accumulatedSpent: 300,
+        sharePercentage: 30,
+      })
+
+      const html = buildExpenseNatureSpendingReportHtml(report, true)
+      expect(html).toContain('Relatório de Gastos por Natureza de Despesa — Exercício 2026')
+      expect(html).toContain('Equipamentos e Material Permanente')
+      expect(html).toContain('2026NE00010')
+      expect(html).not.toContain('Saldo até a Data')
+      expect(html).not.toContain('Outros Serviços')
+
+      const csv = buildExpenseNatureSpendingReportCsv(report)
+      expect(csv.startsWith('\uFEFF')).toBe(true)
+      expect(csv).toContain('449052')
+      expect(csv).toContain('700,00')
+      expect(csv).toContain('70,00%')
+      expect(csv).not.toContain('Teto')
     })
   })
 })

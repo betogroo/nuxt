@@ -1013,6 +1013,50 @@ export const useDemandReports = () => {
     )
   }
 
+  const printExpenseNatureSpendingReport = async (
+    data: ExpenseNatureSpendingReportData,
+    includeItemsDetail = true,
+  ): Promise<void> => {
+    const html = buildExpenseNatureSpendingReportHtml(data, includeItemsDetail)
+    await printHtmlViaIframe(html)
+    await logAction(
+      'EXPORT_EXPENSE_NATURE_SPENDING_REPORT_PDF',
+      `Relatório de gastos por natureza de despesa (exercício ${data.year}) impresso/exportado para PDF.`,
+    )
+  }
+
+  const exportExpenseNatureSpendingToPdf = async (
+    data: ExpenseNatureSpendingReportData,
+    customFilename?: string,
+  ): Promise<void> => {
+    const doc = await buildExpenseNatureSpendingReportPdfDoc(data)
+    const blob = doc.output('blob')
+    const filename = customFilename || `gastos_por_natureza_despesa_${data.year}.pdf`
+
+    downloadBlob(blob, filename)
+
+    await logAction(
+      'EXPORT_EXPENSE_NATURE_SPENDING_REPORT_PDF',
+      `Relatório de gastos por natureza de despesa (exercício ${data.year}) exportado para PDF vetorial.`,
+    )
+  }
+
+  const exportExpenseNatureSpendingToCsv = async (
+    data: ExpenseNatureSpendingReportData,
+    customFilename?: string,
+  ): Promise<void> => {
+    const csvContent = buildExpenseNatureSpendingReportCsv(data)
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const filename = customFilename || `gastos_por_natureza_despesa_${data.year}.csv`
+
+    downloadBlob(blob, filename)
+
+    await logAction(
+      'EXPORT_EXPENSE_NATURE_SPENDING_REPORT_CSV',
+      `Relatório de gastos por natureza de despesa (exercício ${data.year}) exportado para CSV.`,
+    )
+  }
+
   const printDemandCommitmentsReport = async (
     reportData: DemandCommitmentsReportData,
   ): Promise<void> => {
@@ -1060,6 +1104,13 @@ export const useDemandReports = () => {
     printClassSpendingReport,
     exportClassSpendingToPdf,
     exportClassSpendingToCsv,
+    calculateExpenseNatureSpendingByYear,
+    buildExpenseNatureSpendingReportHtml,
+    buildExpenseNatureSpendingReportCsv,
+    buildExpenseNatureSpendingReportPdfDoc,
+    printExpenseNatureSpendingReport,
+    exportExpenseNatureSpendingToPdf,
+    exportExpenseNatureSpendingToCsv,
     generateDemandCommitmentsReportData,
     buildDemandCommitmentsReportHtml,
     buildDemandCommitmentsReportCsv,
@@ -1505,6 +1556,25 @@ export interface ClassSpendingReportData {
   generatedAt: string
   classes: ClassSpendingSummaryItem[]
   totalClassesWithCommitment: number
+  totalCommittedItems: number
+  grandTotalSpent: number
+}
+
+export interface ExpenseNatureSpendingSummaryItem {
+  natureId: string
+  natureName: string
+  itemsCount: number
+  demandsCount: number
+  accumulatedSpent: number
+  sharePercentage: number
+  committedItems: ClassSpendingCommittedItem[]
+}
+
+export interface ExpenseNatureSpendingReportData {
+  year: number
+  generatedAt: string
+  natures: ExpenseNatureSpendingSummaryItem[]
+  totalNaturesWithCommitment: number
   totalCommittedItems: number
   grandTotalSpent: number
 }
@@ -2795,4 +2865,370 @@ export function buildDemandCommitmentsReportCsv(reportData: DemandCommitmentsRep
   }
 
   return '\uFEFF' + csvRows.join('\r\n')
+}
+
+/**
+ * Calculates total spent per expense nature in a given year (report-only view, no annual ceiling).
+ * Uses the exact same active demand & committed-item rules as `calculateClassSpendingByYear`.
+ */
+export function calculateExpenseNatureSpendingByYear(params: {
+  demands: DemandWithClassProductsRow[] | null | undefined
+  year: number
+}): ExpenseNatureSpendingReportData {
+  const { demands, year } = params
+  const generatedAt = formatDateTime(new Date())
+
+  if (!demands || demands.length === 0) {
+    return {
+      year,
+      generatedAt,
+      natures: [],
+      totalNaturesWithCommitment: 0,
+      totalCommittedItems: 0,
+      grandTotalSpent: 0,
+    }
+  }
+
+  const natureMap = new Map<
+    string,
+    {
+      natureId: string
+      natureName: string
+      demandIds: Set<string>
+      accumulatedSpent: number
+      committedItems: ClassSpendingCommittedItem[]
+    }
+  >()
+
+  let totalCommittedItems = 0
+  let grandTotalSpent = 0
+
+  for (const demand of demands) {
+    if (demand.deleted_at || demand.status === 'cancelled') continue
+    if (resolveDemandYear(demand) !== year) continue
+
+    const items = demand.demand_products || []
+    for (const item of items) {
+      if (!hasItemCommitmentIssued(item)) continue
+
+      const disputeRes = getItemDisputeResult(item)
+      if (
+        disputeRes.outcome !== 'winner' ||
+        disputeRes.totalFinal == null ||
+        disputeRes.totalFinal <= 0
+      ) {
+        continue
+      }
+
+      const rawNatureId =
+        item.product?.expense_natures?.id || item.product?.expense_nature_id || 'SEM_NATUREZA'
+      const natureId = String(rawNatureId).trim() || 'SEM_NATUREZA'
+      const rawNatureName =
+        item.product?.expense_natures?.name ||
+        item.expense_nature_name_snapshot ||
+        'Sem Natureza Vinculada'
+      const natureName = String(rawNatureName).trim() || 'Sem Natureza Vinculada'
+
+      const quantity = Number(item.quantity) || 1
+      const winningUnitPrice = Number(disputeRes.winningAmount || 0)
+      const totalFinal = Number(disputeRes.totalFinal.toFixed(2))
+
+      const rawStatus = (item.execution_status || 'commitment_issued') as DemandItemExecutionStatus
+      const executionStatusLabel =
+        DEMAND_ITEM_EXECUTION_STATUS_LABELS[rawStatus] || 'Empenho Emitido'
+
+      const committedItem: ClassSpendingCommittedItem = {
+        demandId: demand.id,
+        demandName: demand.name || 'Demanda sem título',
+        processNumber: demand.process_number || '-',
+        internalProcessNumber: demand.internal_process_number || '-',
+        disputeDate: demand.dispute_date ? formatDate(demand.dispute_date) : '-',
+        itemId: item.id,
+        productName: item.product?.name || item.product_name_snapshot || 'Produto',
+        catBec: item.product?.cat_bec ? String(item.product.cat_bec) : '-',
+        quantity,
+        winningUnitPrice,
+        totalFinal,
+        winnerSupplierName: disputeRes.winnerSupplierName || 'Fornecedor não identificado',
+        commitmentNumber: item.commitment_number?.trim() || 'Empenho Emitido',
+        executionStatus: rawStatus,
+        executionStatusLabel,
+      }
+
+      const existing = natureMap.get(natureId)
+      if (existing) {
+        existing.demandIds.add(demand.id)
+        existing.accumulatedSpent = Number((existing.accumulatedSpent + totalFinal).toFixed(2))
+        existing.committedItems.push(committedItem)
+      } else {
+        natureMap.set(natureId, {
+          natureId,
+          natureName,
+          demandIds: new Set([demand.id]),
+          accumulatedSpent: totalFinal,
+          committedItems: [committedItem],
+        })
+      }
+
+      totalCommittedItems++
+      grandTotalSpent = Number((grandTotalSpent + totalFinal).toFixed(2))
+    }
+  }
+
+  const natures: ExpenseNatureSpendingSummaryItem[] = Array.from(natureMap.values())
+    .map((entry) => {
+      const sharePercentage =
+        grandTotalSpent > 0
+          ? Number(((entry.accumulatedSpent / grandTotalSpent) * 100).toFixed(2))
+          : 0
+      return {
+        natureId: entry.natureId,
+        natureName: entry.natureName,
+        itemsCount: entry.committedItems.length,
+        demandsCount: entry.demandIds.size,
+        accumulatedSpent: entry.accumulatedSpent,
+        sharePercentage,
+        committedItems: entry.committedItems,
+      }
+    })
+    .sort((a, b) => b.accumulatedSpent - a.accumulatedSpent || a.natureId.localeCompare(b.natureId))
+
+  return {
+    year,
+    generatedAt,
+    natures,
+    totalNaturesWithCommitment: natures.length,
+    totalCommittedItems,
+    grandTotalSpent,
+  }
+}
+
+export function buildExpenseNatureSpendingReportHtml(
+  data: ExpenseNatureSpendingReportData,
+  includeItemsDetail = true,
+): string {
+  const summaryRows = data.natures
+    .map(
+      (nat) => `
+      <tr>
+        <td class="code-col">${escapeHtml(nat.natureId)}</td>
+        <td>${escapeHtml(nat.natureName)}</td>
+        <td class="num-col">${nat.itemsCount} (${nat.demandsCount} dem.)</td>
+        <td class="num-col strong">${escapeHtml(formatCurrency(nat.accumulatedSpent))}</td>
+        <td class="num-col">${nat.sharePercentage.toFixed(2).replace('.', ',')}%</td>
+      </tr>
+    `,
+    )
+    .join('')
+
+  const detailBlocks = includeItemsDetail
+    ? data.natures
+        .map((nat) => {
+          const itemRows = nat.committedItems
+            .map(
+              (it) => `
+            <tr>
+              <td>${escapeHtml(it.demandName)}</td>
+              <td>${escapeHtml(it.commitmentNumber)}</td>
+              <td>${escapeHtml(it.productName)}</td>
+              <td>${escapeHtml(it.winnerSupplierName)}</td>
+              <td class="num-col">${it.quantity}</td>
+              <td class="num-col">${escapeHtml(formatUnitPrice(it.winningUnitPrice))}</td>
+              <td class="num-col strong">${escapeHtml(formatCurrency(it.totalFinal))}</td>
+            </tr>
+          `,
+            )
+            .join('')
+
+          return `
+          <div class="detail-section">
+            <h3>${escapeHtml(nat.natureId)} — ${escapeHtml(nat.natureName)} (${escapeHtml(formatCurrency(nat.accumulatedSpent))})</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Demanda</th>
+                  <th>Nº Empenho</th>
+                  <th>Produto</th>
+                  <th>Fornecedor</th>
+                  <th class="num-col">Qtd</th>
+                  <th class="num-col">Vl. Unit.</th>
+                  <th class="num-col">Total</th>
+                </tr>
+              </thead>
+              <tbody>${itemRows}</tbody>
+            </table>
+          </div>
+        `
+        })
+        .join('')
+    : ''
+
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Relatório de Gastos por Natureza de Despesa (${data.year})</title>
+  <style>
+    @page { size: A4 portrait; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 11px; margin: 0; }
+    .header { border-bottom: 2px solid #1e3a8a; padding-bottom: 10px; margin-bottom: 14px; }
+    .header h1 { margin: 0 0 4px 0; font-size: 16px; color: #1e3a8a; }
+    .header p { margin: 0; color: #475569; font-size: 10.5px; }
+    .notice { margin: 10px 0; padding: 8px 10px; background: #eff6ff; border-left: 3px solid #2563eb; color: #1e40af; font-size: 10px; }
+    .kpis { display: flex; gap: 12px; margin-bottom: 14px; }
+    .kpi { flex: 1; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; background: #f8fafc; }
+    .kpi-label { font-size: 9.5px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+    .kpi-val { font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 2px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; }
+    th { background: #1e3a8a; color: #fff; text-align: left; padding: 6px; border: 1px solid #1e3a8a; font-size: 10px; }
+    td { padding: 6px; border: 1px solid #cbd5e1; font-size: 10px; }
+    tbody tr:nth-child(even) { background: #f8fafc; }
+    .code-col { font-weight: 700; width: 90px; }
+    .num-col { text-align: right; white-space: nowrap; }
+    .strong { font-weight: 700; }
+    .detail-section { margin-top: 14px; page-break-inside: avoid; }
+    .detail-section h3 { font-size: 11.5px; color: #1e3a8a; margin: 0 0 6px 0; }
+    .footer { margin-top: 16px; font-size: 9.5px; color: #64748b; text-align: right; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Relatório de Gastos por Natureza de Despesa — Exercício ${data.year}</h1>
+    <p>Consolidado anual de itens com empenho emitido (valor vencedor da disputa)</p>
+  </div>
+
+  <div class="notice">
+    <strong>Nota:</strong> Relatório gerencial por Natureza de Despesa. O controle de teto anual de gastos é apurado exclusivamente por Classe de Produtos.
+  </div>
+
+  <div class="kpis">
+    <div class="kpi">
+      <div class="kpi-label">Naturezas com Empenho</div>
+      <div class="kpi-val">${data.totalNaturesWithCommitment}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Itens Empenhados</div>
+      <div class="kpi-val">${data.totalCommittedItems}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Total Gasto no Exercício</div>
+      <div class="kpi-val">${escapeHtml(formatCurrency(data.grandTotalSpent))}</div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Código</th>
+        <th>Natureza de Despesa</th>
+        <th class="num-col">Itens / Demandas</th>
+        <th class="num-col">Acumulado Gasto (${data.year})</th>
+        <th class="num-col">% do Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${summaryRows || '<tr><td colspan="5" style="text-align:center;padding:12px;">Nenhum empenho registrado no exercício.</td></tr>'}
+    </tbody>
+  </table>
+
+  ${detailBlocks}
+
+  <div class="footer">Gerado em ${escapeHtml(data.generatedAt)}</div>
+</body>
+</html>`
+}
+
+export function buildExpenseNatureSpendingReportCsv(data: ExpenseNatureSpendingReportData): string {
+  const headers = [
+    'Exercício',
+    'Código Natureza',
+    'Natureza de Despesa',
+    'Itens Empenhados',
+    'Demandas',
+    'Acumulado Gasto no Ano (R$)',
+    '% do Total no Ano',
+  ]
+
+  const rows: string[] = [headers.map(escapeCsvField).join(';')]
+
+  for (const nat of data.natures) {
+    const row = [
+      String(data.year),
+      nat.natureId,
+      nat.natureName,
+      String(nat.itemsCount),
+      String(nat.demandsCount),
+      nat.accumulatedSpent.toFixed(2).replace('.', ','),
+      nat.sharePercentage.toFixed(2).replace('.', ',') + '%',
+    ]
+    rows.push(row.map(escapeCsvField).join(';'))
+  }
+
+  return '\uFEFF' + rows.join('\r\n')
+}
+
+export async function buildExpenseNatureSpendingReportPdfDoc(
+  data: ExpenseNatureSpendingReportData,
+): Promise<jsPDF> {
+  const { default: autoTable } = await import('jspdf-autotable')
+  const doc = await createA4Doc()
+
+  const marginX = PDF_MARGIN_X_MM
+  const usableWidth = PDF_PAGE_WIDTH_MM - marginX * 2
+
+  doc.setFillColor(30, 58, 138)
+  doc.rect(marginX, 12, usableWidth, 2.5, 'F')
+
+  doc.setFontSize(14)
+  doc.setTextColor(30, 58, 138)
+  doc.text(`Relatório de Gastos por Natureza de Despesa (${data.year})`, marginX, 21)
+
+  doc.setFontSize(9)
+  doc.setTextColor(71, 85, 105)
+  doc.text(
+    'Visão gerencial por Natureza de Despesa (controle de teto anual apurado exclusivamente por Classe de Produtos).',
+    marginX,
+    27,
+  )
+
+  doc.setFontSize(10)
+  doc.setTextColor(15, 23, 42)
+  doc.text(
+    `Naturezas: ${data.totalNaturesWithCommitment}   |   Itens Empenhados: ${data.totalCommittedItems}   |   Total Gasto: ${formatCurrency(data.grandTotalSpent)}`,
+    marginX,
+    34,
+  )
+
+  autoTable(doc, {
+    startY: 39,
+    margin: { left: marginX, right: marginX },
+    head: [['Código', 'Natureza de Despesa', 'Itens', 'Demandas', 'Acumulado Gasto', '% do Total']],
+    body: data.natures.map((nat) => [
+      nat.natureId,
+      nat.natureName,
+      String(nat.itemsCount),
+      String(nat.demandsCount),
+      formatCurrency(nat.accumulatedSpent),
+      `${nat.sharePercentage.toFixed(2).replace('.', ',')}%`,
+    ]),
+    styles: { fontSize: 8.5, cellPadding: 2.5 },
+    headStyles: { fillColor: [30, 58, 138], textColor: [255, 255, 255] },
+    columnStyles: {
+      2: { halign: 'center' },
+      3: { halign: 'center' },
+      4: { halign: 'right' },
+      5: { halign: 'right' },
+    },
+  })
+
+  appendPageFooters(
+    doc,
+    `Gastos por Natureza de Despesa — ${data.year}`,
+    `Gerado em ${data.generatedAt}`,
+  )
+
+  return doc
 }
