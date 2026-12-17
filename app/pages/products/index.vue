@@ -4,6 +4,8 @@
   import { productFormSchema } from '~/schemas/forms/product'
   import ProductDuplicateModal from '~/components/products/ProductDuplicateModal.vue'
   import ProductBatchAddModal from '~/components/products/ProductBatchAddModal.vue'
+  import ProductTransferToDemandModal from '~/components/products/ProductTransferToDemandModal.vue'
+  import type { ProductTransferTarget } from '~/composables/useProductDemandTransfer'
 
   definePageMeta({
     icon: 'packageSolid',
@@ -100,6 +102,21 @@
 
   // Batch Add Modal State
   const isBatchModalOpen = ref(false)
+
+  // Transfer to Demand Modal State
+  const isTransferModalOpen = ref(false)
+  const productToTransfer = ref<ProductTransferTarget | null>(null)
+
+  const openTransferModal = (product: ProductRow) => {
+    productToTransfer.value = {
+      id: product.id,
+      name: product.name,
+      cat_mat: product.cat_mat,
+      cat_bec: product.cat_bec,
+      is_active: product.is_active,
+    }
+    isTransferModalOpen.value = true
+  }
 
   const onBatchSaved = async (count: number) => {
     toast.success(
@@ -396,6 +413,15 @@
         </template>
         <template #item-actions="{ item }">
           <div class="d-flex justify-end gap-2">
+            <UiButton
+              color="success"
+              :disabled="!item.is_active"
+              icon="transfer"
+              size="xs"
+              tooltip="Transportar para demanda"
+              variant="ghost"
+              @click="openTransferModal(item)"
+            />
             <UiActionButton
               action="view"
               :to="APP_ROUTES.products.detail(item.id)"
@@ -579,5 +605,8 @@
 
     <!-- Modal Adicionar Produtos em Lote -->
     <ProductBatchAddModal v-model="isBatchModalOpen" @saved="onBatchSaved" />
+
+    <!-- Modal Transportar Produto para Demanda -->
+    <ProductTransferToDemandModal v-model="isTransferModalOpen" :product="productToTransfer" />
   </div>
 </template>

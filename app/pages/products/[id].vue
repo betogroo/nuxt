@@ -13,6 +13,8 @@
   import { useZodForm } from '~/composables/useZodForm'
   import { parseCharacteristicsText } from '~/utils/parseCharacteristics'
   import ProductDuplicateModal from '~/components/products/ProductDuplicateModal.vue'
+  import ProductTransferToDemandModal from '~/components/products/ProductTransferToDemandModal.vue'
+  import type { ProductTransferTarget } from '~/composables/useProductDemandTransfer'
 
   definePageMeta({ middleware: ['uge'] })
   const route = useRoute()
@@ -48,6 +50,7 @@
 
   const { isAdmin } = usePermissions()
   const isDuplicateModalOpen = ref(false)
+  const isTransferModalOpen = ref(false)
 
   const {
     data: product,
@@ -62,17 +65,30 @@
     }
   })
 
-  const { data: productDemands, pending: demandsPending } = useAsyncData(
-    `product-demands-${productId}`,
-    async (): Promise<ProductDemandUsage[]> => {
-      try {
-        return await fetchProductDemands(productId)
-      } catch (e) {
-        console.error(e)
-        return []
-      }
-    },
-  )
+  const {
+    data: productDemands,
+    pending: demandsPending,
+    refresh: refreshProductDemands,
+  } = useAsyncData(`product-demands-${productId}`, async (): Promise<ProductDemandUsage[]> => {
+    try {
+      return await fetchProductDemands(productId)
+    } catch (e) {
+      console.error(e)
+      return []
+    }
+  })
+
+  const transferTarget = computed<ProductTransferTarget | null>(() => {
+    if (!product.value) return null
+    return {
+      id: product.value.id,
+      name: product.value.name,
+      cat_mat: product.value.cat_mat,
+      cat_bec: product.value.cat_bec,
+      is_active: product.value.is_active,
+      defaultUnitId: product.value.product_units?.[0]?.unit_id || null,
+    }
+  })
 
   const { data: allMeasurementUnits, refresh: refreshUnitsList } = useAsyncData(
     'measurement-units',
@@ -741,7 +757,17 @@
         </div>
       </div>
 
-      <div v-if="product" class="d-flex align-center ga-2">
+      <div v-if="product" class="d-flex align-center ga-2 flex-wrap">
+        <UiButton
+          color="success"
+          :disabled="!product.is_active"
+          prepend-icon="transfer"
+          size="sm"
+          variant="soft"
+          @click="isTransferModalOpen = true"
+        >
+          Transportar para Demanda
+        </UiButton>
         <UiButton
           color="info"
           prepend-icon="copy"
@@ -1879,5 +1905,12 @@
 
     <!-- Modal Duplicar Produto -->
     <ProductDuplicateModal v-model="isDuplicateModalOpen" :product-id="productId" />
+
+    <!-- Modal Transportar Produto para Demanda -->
+    <ProductTransferToDemandModal
+      v-model="isTransferModalOpen"
+      :product="transferTarget"
+      @transferred="() => refreshProductDemands()"
+    />
   </UiContainer>
 </template>
