@@ -1163,7 +1163,7 @@
           etapa logística acima até <strong>6. Entregue</strong>.
         </UiAlert>
 
-        <UiRow dense>
+        <UiRow density="compact">
           <!-- Passo Financeiro 1: Notas de Liquidação (1:N, mín. 2 normais) -->
           <UiCol cols="12" md="4">
             <UiCard class="pa-3 h-100 d-flex flex-column" variant="outline">

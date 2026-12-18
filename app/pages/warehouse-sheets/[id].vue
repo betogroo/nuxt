@@ -928,6 +928,7 @@
                       color="error"
                       icon="deleteOutline"
                       size="xs"
+                      tooltip="Remover item da planilha"
                       variant="ghost"
                       @click="handleRemoveItem(item)"
                     />

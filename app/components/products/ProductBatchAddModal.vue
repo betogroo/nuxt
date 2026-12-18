@@ -202,7 +202,7 @@
           <div class="text-subtitle-2 font-weight-bold mb-2 text-medium-emphasis">
             Configurações Padrão para o Lote
           </div>
-          <UiRow dense>
+          <UiRow density="compact">
             <UiCol cols="12" md="5">
               <UiSelect
                 v-model="defaultExpenseNatureId"

@@ -28,7 +28,7 @@
 
   const eligibleDemands = ref<EligibleDemandForEtp[]>([])
   const loadingDemands = ref(false)
-  const isSaving = ref(false)
+  const { isSaving, run: runSave } = useSaveState()
   const submitError = ref('')
 
   const { errors, handleSubmit, resetForm, defineField } = useZodForm(etpCreateSchema, {
@@ -102,19 +102,21 @@
   const handleSave = handleSubmit(
     async (values) => {
       submitError.value = ''
-      isSaving.value = true
-      try {
-        const created = await createEtp(values)
-        toast.success(`ETP ${created.etp_number} criado com sucesso!`)
-        emit('created', created)
-        isOpen.value = false
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err)
-        submitError.value = msg
-        toast.error(msg)
-      } finally {
-        isSaving.value = false
-      }
+      await runSave(
+        async () => {
+          const created = await createEtp(values)
+          toast.success(`ETP ${created.etp_number} criado com sucesso!`)
+          emit('created', created)
+          isOpen.value = false
+        },
+        {
+          formatError: (err) => (err instanceof Error ? err.message : String(err)),
+          onError: (_err, msg) => {
+            submitError.value = msg
+            toast.error(msg)
+          },
+        },
+      )
     },
     ({ errors: validationErrors }) => {
       const firstError = Object.values(validationErrors).find(Boolean)

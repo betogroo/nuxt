@@ -75,7 +75,7 @@
           <span class="ml-2 font-weight-medium">Configurações de SLA (Tempo Limite)</span>
         </template>
 
-        <UiRow dense>
+        <UiRow density="compact">
           <UiCol cols="12" md="6">
             <UiInput v-model="alertDays" label="Dias para Alerta (Amarelo)" min="1" type="number" />
           </UiCol>

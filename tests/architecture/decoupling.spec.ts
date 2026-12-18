@@ -145,10 +145,11 @@ describe('Architecture & Decoupling Guardrails', () => {
       'app/composables/useElectionReports.ts',
       'app/composables/useElectionVoterCards.ts',
       'app/composables/useIirgdReports.ts',
+      'app/composables/useWarehouseSheetReports.ts',
     ]
 
     const crossImportRegex =
-      /from\s+['"][^'"]*(useDemandReports|useDemandGeneralReports|useElectionReports|useElectionVoterCards|useIirgdReports)['"]/
+      /from\s+['"][^'"]*(useDemandReports|useDemandGeneralReports|useElectionReports|useElectionVoterCards|useIirgdReports|useWarehouseSheetReports)['"]/
 
     const violations = reportComposables.filter((file) => {
       const content = strippedContents.get(file) || ''
@@ -272,5 +273,52 @@ describe('Architecture & Decoupling Guardrails', () => {
       violations,
       PHASE_7_MANUAL_SAVING_ALLOWLIST,
     )
+  })
+
+  it('13. forbids deprecated `dense` prop on <Ui*> components (use density="compact")', () => {
+    const violations = allAppFiles.filter((file) => {
+      if (!file.endsWith('.vue')) return false
+      const content = strippedContents.get(file) || ''
+      return /<Ui[A-Za-z]+[^>]*?\s+dense(?=[\s/>])/.test(content)
+    })
+
+    assertRatchetedAllowlist('Deprecated Vuetify dense prop on <Ui*>', violations, [])
+  })
+
+  it('14. forbids native blocking alert/confirm/prompt dialogs in app/ (use useToast)', () => {
+    const nativeDialogRegex = /(?<![.\w])(?:window\.)?(?:alert|confirm|prompt)\s*\(/
+
+    const violations = allAppFiles.filter((file) => {
+      const content = strippedContents.get(file) || ''
+      return nativeDialogRegex.test(content)
+    })
+
+    assertRatchetedAllowlist('No Native Browser Dialogs (alert/confirm/prompt)', violations, [])
+  })
+
+  it('15. forbids duplicate resolved Ui* component names in app/components/ui/ (NUXT_B3011)', () => {
+    const uiDir = path.resolve(process.cwd(), 'app/components/ui')
+    const vueFiles = fs
+      .readdirSync(uiDir)
+      .filter((name) => name.endsWith('.vue'))
+      .sort()
+
+    const resolvedMap = new Map<string, string[]>()
+    for (const file of vueFiles) {
+      const base = file.replace(/\.vue$/, '')
+      const normalizedName = base.startsWith('Ui') ? base : `Ui${base}`
+      const list = resolvedMap.get(normalizedName) || []
+      list.push(file)
+      resolvedMap.set(normalizedName, list)
+    }
+
+    const collisions = Array.from(resolvedMap.entries())
+      .filter(([, files]) => files.length > 1)
+      .map(([resolved, files]) => `${resolved}: ${files.join(', ')}`)
+
+    expect(
+      collisions,
+      `Colisões de nome em app/components/ui/ (NUXT_B3011):\n${collisions.join('\n')}`,
+    ).toEqual([])
   })
 })

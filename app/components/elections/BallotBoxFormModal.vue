@@ -139,7 +139,7 @@
           variant="soft"
         />
 
-        <UiRow dense>
+        <UiRow density="compact">
           <UiCol cols="12">
             <UiInput
               v-model="name"

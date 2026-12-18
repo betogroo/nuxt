@@ -195,6 +195,7 @@
             :disabled="offenders.length <= 1"
             icon="delete"
             size="sm"
+            tooltip="Remover ofensor"
             variant="ghost"
             @click="removeOffender(index)"
           />
@@ -246,7 +247,13 @@
               variant="outline"
             />
           </div>
-          <UiButton icon="delete" size="sm" variant="ghost" @click="removeVictim(index)" />
+          <UiButton
+            icon="delete"
+            size="sm"
+            tooltip="Remover vítima"
+            variant="ghost"
+            @click="removeVictim(index)"
+          />
         </div>
       </UiCard>
 

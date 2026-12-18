@@ -81,7 +81,7 @@
   const canDelete = computed(() => canDeleteDemand(notice.value?.demands || null))
 
   const activeTab = ref<'editor' | 'preview'>('editor')
-  const isSavingSections = ref(false)
+  const { isSaving: isSavingSections, run: runSaveSections } = useSaveState()
   const isExportingPdf = ref(false)
   const editingOverrideKey = ref<string | null>(null)
 
@@ -129,21 +129,22 @@
       )
       return
     }
-    isSavingSections.value = true
-    try {
-      await saveContractingNoticeSections(notice.value.id, sectionsForm.value, status)
-      await refresh()
-      toast.success(
-        status === 'completed'
-          ? 'Aviso de Contratação finalizado e salvo com sucesso!'
-          : 'Rascunho do Aviso de Contratação salvo com sucesso!',
-      )
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err)
-      toast.error(msg)
-    } finally {
-      isSavingSections.value = false
-    }
+    const noticeId = notice.value.id
+    await runSaveSections(
+      async () => {
+        await saveContractingNoticeSections(noticeId, sectionsForm.value, status)
+        await refresh()
+        toast.success(
+          status === 'completed'
+            ? 'Aviso de Contratação finalizado e salvo com sucesso!'
+            : 'Rascunho do Aviso de Contratação salvo com sucesso!',
+        )
+      },
+      {
+        formatError: (err) => (err instanceof Error ? err.message : String(err)),
+        onError: (_err, msg) => toast.error(msg),
+      },
+    )
   }
 
   const resetSectionOverride = (key: string) => {

@@ -1242,7 +1242,7 @@
               <div class="text-subtitle-2 font-weight-bold mb-3">
                 Adicionar Membro à Comissão Eleitoral
               </div>
-              <UiRow align="center" dense>
+              <UiRow align="center" density="compact">
                 <UiCol cols="12" md="5">
                   <UiInput
                     v-model="committeeFormName"

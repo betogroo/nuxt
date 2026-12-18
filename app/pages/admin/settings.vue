@@ -337,7 +337,7 @@
             importadas de outros sistemas.
           </UiAlert>
 
-          <UiRow align="center" dense>
+          <UiRow align="center" density="compact">
             <UiCol cols="12" sm="4">
               <UiInput
                 v-model="ceilingYearInput"
@@ -454,7 +454,7 @@
             <strong>1,2%</strong>.
           </UiAlert>
 
-          <UiRow align="center" dense>
+          <UiRow align="center" density="compact">
             <UiCol cols="12" sm="6">
               <UiInput
                 v-model="irRetentionRateInput"
@@ -505,7 +505,7 @@
             número do processo interno e o nome da demanda.
           </UiAlert>
 
-          <UiRow align="center" dense>
+          <UiRow align="center" density="compact">
             <UiCol cols="12" sm="8">
               <UiInput
                 v-model="newSubfolderInput"
@@ -591,7 +591,7 @@
             na BEC. O código <strong>CATBEC</strong> de cada item é anexado ao final desta URL.
           </UiAlert>
 
-          <UiRow dense>
+          <UiRow density="compact">
             <UiCol cols="12">
               <UiInput
                 v-model="urlInput"

@@ -21,7 +21,7 @@
     useSystemSettings()
 
   const isLoading = ref(true)
-  const isSaving = ref(false)
+  const { isSaving, run: runSave } = useSaveState()
   const draftTemplates = ref<Record<string, string>>({})
 
   const syncDraftFromSaved = (saved: Record<string, string>) => {
@@ -68,17 +68,17 @@
   }
 
   const handleSave = async () => {
-    isSaving.value = true
-    try {
-      const saved = await saveTrDefaultTemplate(buildTemplatesPayload())
-      syncDraftFromSaved(saved)
-      toast.success('Minuta padrão do Termo de Referência salva com sucesso!')
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err)
-      toast.error(`Erro ao salvar minuta: ${msg}`)
-    } finally {
-      isSaving.value = false
-    }
+    await runSave(
+      async () => {
+        const saved = await saveTrDefaultTemplate(buildTemplatesPayload())
+        syncDraftFromSaved(saved)
+        toast.success('Minuta padrão do Termo de Referência salva com sucesso!')
+      },
+      {
+        formatError: (err) => (err instanceof Error ? err.message : String(err)),
+        onError: (_err, msg) => toast.error(`Erro ao salvar minuta: ${msg}`),
+      },
+    )
   }
 
   const restoreSection = (key: string) => {
@@ -112,7 +112,13 @@
   <UiContainer class="py-6">
     <div class="d-flex justify-space-between align-center flex-wrap ga-3 mb-6">
       <div class="d-flex align-center ga-3">
-        <UiButton icon="arrowLeft" size="sm" :to="APP_ROUTES.trs.index" variant="ghost" />
+        <UiButton
+          icon="arrowLeft"
+          size="sm"
+          :to="APP_ROUTES.trs.index"
+          tooltip="Voltar"
+          variant="ghost"
+        />
         <div>
           <h1 class="text-h4 font-weight-bold">Minuta Padrão do Termo de Referência (TR)</h1>
           <p class="text-body-2 text-grey mt-1">

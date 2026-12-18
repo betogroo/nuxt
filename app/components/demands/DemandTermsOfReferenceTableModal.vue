@@ -106,7 +106,7 @@
       <!-- Painel de Configurações da Tabela -->
       <UiCard class="mb-4" variant="outline">
         <div class="pa-3">
-          <UiRow align="center" dense>
+          <UiRow align="center" density="compact">
             <UiCol cols="12" md="4" sm="6">
               <UiSwitch
                 v-model="includeCharacteristics"

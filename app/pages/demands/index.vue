@@ -843,7 +843,7 @@
           type="date"
         />
 
-        <UiRow dense>
+        <UiRow density="compact">
           <UiCol cols="12" sm="6">
             <UiInput
               v-model="biddingNoticeNumberInput"
@@ -897,7 +897,7 @@
         placeholder="Ex: 2026-0001"
       />
 
-      <UiRow dense>
+      <UiRow density="compact">
         <UiCol cols="12" sm="6">
           <UiSelect
             v-model="type"
@@ -982,7 +982,7 @@
         placeholder="Ex: 2026NE000123 ou número SIAFEM"
       />
 
-      <UiRow dense>
+      <UiRow density="compact">
         <UiCol cols="12" sm="8">
           <UiInput
             v-model="workProgram"

@@ -229,7 +229,7 @@
       await toggleProductStatus(item)
       await refresh()
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : String(e))
+      toast.error(e instanceof Error ? e.message : String(e))
     }
   }
 </script>

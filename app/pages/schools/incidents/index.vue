@@ -178,7 +178,7 @@
 
     <!-- Barra de Filtros e Busca -->
     <UiCard border class="pa-4" elevation="0" rounded="xl">
-      <UiRow align="center" dense>
+      <UiRow align="center" density="compact">
         <UiCol cols="12" lg="5" md="6">
           <UiTextField
             v-model="searchQuery"

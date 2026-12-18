@@ -843,7 +843,7 @@
 
         <div class="pa-4">
           <!-- Grid de Métricas Principais -->
-          <UiRow dense>
+          <UiRow density="compact">
             <!-- Métrica 1: Quantidade -->
             <UiCol cols="6" sm="3">
               <UiCard class="h-100" variant="outline">

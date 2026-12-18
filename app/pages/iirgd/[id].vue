@@ -508,7 +508,7 @@
         {{ editError }}
       </UiAlert>
 
-      <UiRow dense>
+      <UiRow density="compact">
         <UiCol cols="12">
           <UiCombobox
             v-if="canEditData"

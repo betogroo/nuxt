@@ -25,8 +25,7 @@
   } = useProductDemandTransfer()
 
   const isLoadingContext = ref(false)
-  const isSaving = ref(false)
-  const errorMsg = ref('')
+  const { isSaving, error: errorMsg, clearError, run: runSave } = useSaveState()
 
   const modeTab = ref<'existing' | 'new'>('existing')
   const eligibleDemands = ref<DemandRow[]>([])
@@ -63,7 +62,7 @@
   const loadModalContext = async () => {
     if (!props.product) return
     isLoadingContext.value = true
-    errorMsg.value = ''
+    clearError()
     try {
       const [demands, units, defaultUnitId] = await Promise.all([
         fetchEligibleDemandsForTransfer(),
@@ -108,44 +107,43 @@
 
   const handleConfirm = async () => {
     if (!props.product || !canConfirm.value || !selectedUnitId.value) return
+    const prod = props.product
+    const unitId = selectedUnitId.value
     const qty = Number(parsedQuantity.value.value)
 
-    isSaving.value = true
-    errorMsg.value = ''
-    try {
-      if (modeTab.value === 'existing' && selectedDemandId.value) {
-        await transferProductToExistingDemand({
-          productId: props.product.id,
-          productName: props.product.name,
-          unitId: selectedUnitId.value,
-          quantity: qty,
-          demandId: selectedDemandId.value,
-        })
-        toast.success(`"${props.product.name}" transportado para o processo selecionado!`)
-        const targetId = selectedDemandId.value
-        isOpen.value = false
-        emit('transferred', { demandId: targetId, isNewDemand: false })
-      } else if (modeTab.value === 'new') {
-        const { demandId } = await transferProductToNewDemand({
-          productId: props.product.id,
-          productName: props.product.name,
-          unitId: selectedUnitId.value,
-          quantity: qty,
-          demand: {
-            name: newDemandName.value.trim(),
-            type: newDemandType.value,
-            modality: newDemandModality.value,
-          },
-        })
-        toast.success(`Novo processo criado com "${props.product.name}"!`)
-        isOpen.value = false
-        emit('transferred', { demandId, isNewDemand: true })
-      }
-    } catch (e: unknown) {
-      errorMsg.value = e instanceof Error ? e.message : 'Erro ao transportar produto para demanda.'
-    } finally {
-      isSaving.value = false
-    }
+    await runSave(
+      async () => {
+        if (modeTab.value === 'existing' && selectedDemandId.value) {
+          await transferProductToExistingDemand({
+            productId: prod.id,
+            productName: prod.name,
+            unitId,
+            quantity: qty,
+            demandId: selectedDemandId.value,
+          })
+          toast.success(`"${prod.name}" transportado para o processo selecionado!`)
+          const targetId = selectedDemandId.value
+          isOpen.value = false
+          emit('transferred', { demandId: targetId, isNewDemand: false })
+        } else if (modeTab.value === 'new') {
+          const { demandId } = await transferProductToNewDemand({
+            productId: prod.id,
+            productName: prod.name,
+            unitId,
+            quantity: qty,
+            demand: {
+              name: newDemandName.value.trim(),
+              type: newDemandType.value,
+              modality: newDemandModality.value,
+            },
+          })
+          toast.success(`Novo processo criado com "${prod.name}"!`)
+          isOpen.value = false
+          emit('transferred', { demandId, isNewDemand: true })
+        }
+      },
+      { fallbackMessage: 'Erro ao transportar produto para demanda.' },
+    )
   }
 </script>
 

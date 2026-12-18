@@ -21,7 +21,7 @@
 <template>
   <div class="mt-2 pt-3 border-t" data-testid="bidding-documents-fields">
     <div class="text-caption font-weight-bold text-primary mb-2">Documentos da Contratação</div>
-    <UiRow dense>
+    <UiRow density="compact">
       <UiCol cols="12" sm="4">
         <UiInput
           data-testid="input-dfd-number"

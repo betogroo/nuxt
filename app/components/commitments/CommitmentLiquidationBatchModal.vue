@@ -265,7 +265,7 @@
     </UiAlert>
 
     <!-- Parâmetros Globais da Emissão -->
-    <UiRow dense>
+    <UiRow density="compact">
       <UiCol cols="12" sm="4">
         <UiInput
           v-model="yearInput"
@@ -311,7 +311,7 @@
           Gere automaticamente os dois blocos sequenciais habituais (ex: 2 na primeira sequência e 2
           ou 3 na segunda).
         </div>
-        <UiRow dense>
+        <UiRow density="compact">
           <UiCol cols="12" sm="6">
             <div class="pa-2 border rounded bg-surface">
               <div class="text-caption font-weight-bold mb-1 text-primary">Sequência 1</div>

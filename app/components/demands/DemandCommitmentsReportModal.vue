@@ -88,7 +88,7 @@
 
         <UiDivider class="mb-3" />
 
-        <UiRow dense>
+        <UiRow density="compact">
           <UiCol cols="12" md="3" sm="6">
             <div class="text-caption text-medium-emphasis">Nº Processo</div>
             <div class="text-body-2 font-weight-medium">
@@ -117,7 +117,7 @@
       </UiCard>
 
       <!-- 2. Cards de Resumo e Métricas (KPIs) -->
-      <UiRow class="mb-4" dense>
+      <UiRow class="mb-4" density="compact">
         <UiCol cols="12" md="3" sm="6">
           <UiCard class="pa-3 bg-blue-grey-lighten-5 border">
             <div class="text-caption font-weight-bold text-blue-grey-darken-3 text-uppercase">

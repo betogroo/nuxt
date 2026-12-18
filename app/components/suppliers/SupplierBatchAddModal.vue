@@ -325,7 +325,7 @@ ME/EPP
       <!-- ========================================== -->
       <div v-else-if="hasParsed && !isCompleted">
         <!-- Métricas do Lote -->
-        <UiRow class="mb-4" dense>
+        <UiRow class="mb-4" density="compact">
           <UiCol cols="12" md="4" sm="4">
             <UiCard class="pa-3" variant="outline">
               <div class="text-caption text-medium-emphasis">Total de Linhas</div>

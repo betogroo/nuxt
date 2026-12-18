@@ -91,6 +91,14 @@
       newAttrs['prepend-icon'] = mappedIcon.value
     }
 
+    if (isIconButton.value && !newAttrs['aria-label'] && !newAttrs.ariaLabel) {
+      const fallbackLabel =
+        props.tooltip || (typeof newAttrs.title === 'string' ? newAttrs.title : undefined)
+      if (fallbackLabel) {
+        newAttrs['aria-label'] = fallbackLabel
+      }
+    }
+
     return newAttrs
   })
 </script>

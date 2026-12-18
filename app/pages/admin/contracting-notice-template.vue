@@ -24,7 +24,7 @@
   } = useSystemSettings()
 
   const isLoading = ref(true)
-  const isSaving = ref(false)
+  const { isSaving, run: runSave } = useSaveState()
   const draftTemplates = ref<Record<string, string>>({})
 
   const syncDraftFromSaved = (saved: Record<string, string>) => {
@@ -74,17 +74,17 @@
   }
 
   const handleSave = async () => {
-    isSaving.value = true
-    try {
-      const saved = await saveContractingNoticeDefaultTemplate(buildTemplatesPayload())
-      syncDraftFromSaved(saved)
-      toast.success('Minuta padrão do Aviso de Contratação salva com sucesso!')
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err)
-      toast.error(`Erro ao salvar minuta: ${msg}`)
-    } finally {
-      isSaving.value = false
-    }
+    await runSave(
+      async () => {
+        const saved = await saveContractingNoticeDefaultTemplate(buildTemplatesPayload())
+        syncDraftFromSaved(saved)
+        toast.success('Minuta padrão do Aviso de Contratação salva com sucesso!')
+      },
+      {
+        formatError: (err) => (err instanceof Error ? err.message : String(err)),
+        onError: (_err, msg) => toast.error(`Erro ao salvar minuta: ${msg}`),
+      },
+    )
   }
 
   const restoreSection = (key: string) => {
@@ -122,6 +122,7 @@
           icon="arrowLeft"
           size="sm"
           :to="APP_ROUTES.contractingNotices.index"
+          tooltip="Voltar"
           variant="ghost"
         />
         <div>

@@ -146,4 +146,19 @@ describe('UiButton', () => {
     expect(vBtn.exists()).toBe(true)
     expect(vBtn.props('icon')).toBe('mdi-delete')
   })
+
+  it('automatically sets aria-label from tooltip on icon-only buttons', () => {
+    const wrapper = mount(UiButton, {
+      props: {
+        icon: 'close',
+        tooltip: 'Fechar janela',
+      },
+      global: {
+        plugins: [vuetify],
+      },
+    })
+
+    const btn = wrapper.find('button')
+    expect(btn.attributes('aria-label')).toBe('Fechar janela')
+  })
 })

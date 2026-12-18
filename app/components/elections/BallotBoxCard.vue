@@ -238,13 +238,20 @@
             </UiButton>
 
             <!-- Editar -->
-            <UiButton icon="edit" size="sm" variant="ghost" @click="emit('edit', ballotBox)" />
+            <UiButton
+              icon="edit"
+              size="sm"
+              tooltip="Editar urna"
+              variant="ghost"
+              @click="emit('edit', ballotBox)"
+            />
 
             <!-- Excluir -->
             <UiButton
               color="error"
               icon="delete"
               size="sm"
+              tooltip="Excluir urna"
               variant="ghost"
               @click="emit('delete', ballotBox)"
             />

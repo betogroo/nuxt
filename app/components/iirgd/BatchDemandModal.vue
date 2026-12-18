@@ -351,7 +351,7 @@
       <!-- ETAPA 2: PRÉ-VISUALIZAÇÃO E VALIDAÇÃO     -->
       <!-- ========================================== -->
       <div v-else-if="hasParsed && !isCompleted">
-        <UiRow class="mb-4" dense>
+        <UiRow class="mb-4" density="compact">
           <UiCol cols="12" md="4" sm="4">
             <UiCard class="pa-3" variant="outline">
               <div class="text-caption text-medium-emphasis">Total de Linhas</div>

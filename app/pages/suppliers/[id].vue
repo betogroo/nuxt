@@ -146,7 +146,14 @@
     <!-- Top Bar with Navigation and Actions -->
     <div class="d-flex flex-wrap align-center justify-space-between mb-4 ga-2">
       <div class="d-flex align-center ga-2">
-        <UiButton color="default" icon="arrowLeft" size="sm" variant="ghost" @click="goBack" />
+        <UiButton
+          color="default"
+          icon="arrowLeft"
+          size="sm"
+          tooltip="Voltar"
+          variant="ghost"
+          @click="goBack"
+        />
         <div>
           <div class="d-flex align-center ga-2 flex-wrap">
             <h1 class="text-h5 font-weight-bold">

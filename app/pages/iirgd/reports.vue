@@ -297,7 +297,7 @@
           </UiButton>
         </div>
 
-        <UiRow dense>
+        <UiRow density="compact">
           <UiCol cols="12" md="3" sm="6">
             <UiInput
               v-model="startDate"

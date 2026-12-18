@@ -64,7 +64,7 @@
   const canDelete = computed(() => canDeleteDemand(tr.value?.demands || null))
 
   const activeTab = ref<'editor' | 'preview'>('editor')
-  const isSavingSections = ref(false)
+  const { isSaving: isSavingSections, run: runSaveSections } = useSaveState()
   const isExportingPdf = ref(false)
   const editingOverrideKey = ref<string | null>(null)
 
@@ -102,21 +102,22 @@
       toast.error('Preencha todos os campos obrigatórios antes de finalizar o Termo de Referência.')
       return
     }
-    isSavingSections.value = true
-    try {
-      await saveTrSections(tr.value.id, sectionsForm.value, status)
-      await refresh()
-      toast.success(
-        status === 'completed'
-          ? 'Termo de Referência finalizado e salvo com sucesso!'
-          : 'Rascunho do Termo de Referência salvo com sucesso!',
-      )
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err)
-      toast.error(msg)
-    } finally {
-      isSavingSections.value = false
-    }
+    const trId = tr.value.id
+    await runSaveSections(
+      async () => {
+        await saveTrSections(trId, sectionsForm.value, status)
+        await refresh()
+        toast.success(
+          status === 'completed'
+            ? 'Termo de Referência finalizado e salvo com sucesso!'
+            : 'Rascunho do Termo de Referência salvo com sucesso!',
+        )
+      },
+      {
+        formatError: (err) => (err instanceof Error ? err.message : String(err)),
+        onError: (_err, msg) => toast.error(msg),
+      },
+    )
   }
 
   const resetSectionOverride = (key: string) => {

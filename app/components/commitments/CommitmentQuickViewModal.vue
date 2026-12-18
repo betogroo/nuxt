@@ -217,7 +217,7 @@
 
       <!-- Dados Principais -->
       <UiCard class="pa-3 mb-4" elevation="0" variant="outline">
-        <UiRow dense>
+        <UiRow density="compact">
           <UiCol cols="12" md="6">
             <div class="text-caption text-grey font-weight-bold text-uppercase">Demanda</div>
             <div v-if="commitment.demands" class="text-body-2 font-weight-medium">
@@ -285,7 +285,7 @@
       <!-- Documentos Financeiros (NL, PD e OB) -->
       <div v-if="commitment.status !== 'cancelled'" class="mb-4">
         <div class="text-subtitle-2 font-weight-bold mb-2">Execução Financeira (NL / PD / OB)</div>
-        <UiRow dense>
+        <UiRow density="compact">
           <!-- NLs -->
           <UiCol cols="12" md="4">
             <UiCard class="pa-3 h-100" elevation="0" variant="outline">

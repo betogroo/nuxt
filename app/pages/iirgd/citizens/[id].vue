@@ -155,7 +155,7 @@
                 <div class="text-subtitle-1 font-weight-bold">Dados Pessoais e Cadastro</div>
               </div>
 
-              <UiRow dense>
+              <UiRow density="compact">
                 <UiCol v-if="citizen.rg || !citizen.other_document" cols="12" sm="3">
                   <div class="text-caption text-medium-emphasis">RG (SP)</div>
                   <div class="text-body-1 font-weight-mono">

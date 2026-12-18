@@ -21,7 +21,7 @@
     useSystemSettings()
 
   const isLoading = ref(true)
-  const isSaving = ref(false)
+  const { isSaving, run: runSave } = useSaveState()
   const savedTemplates = ref<Record<string, string>>({})
   const draftTemplates = ref<Record<string, string>>({})
 
@@ -70,19 +70,19 @@
   }
 
   const handleSave = async () => {
-    isSaving.value = true
-    try {
-      const payload = buildTemplatesPayload()
-      const saved = await saveEtpDefaultTemplate(payload)
-      savedTemplates.value = saved
-      syncDraftFromSaved(saved)
-      toast.success('Minuta padrão do ETP salva com sucesso!')
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err)
-      toast.error(`Erro ao salvar minuta: ${msg}`)
-    } finally {
-      isSaving.value = false
-    }
+    await runSave(
+      async () => {
+        const payload = buildTemplatesPayload()
+        const saved = await saveEtpDefaultTemplate(payload)
+        savedTemplates.value = saved
+        syncDraftFromSaved(saved)
+        toast.success('Minuta padrão do ETP salva com sucesso!')
+      },
+      {
+        formatError: (err) => (err instanceof Error ? err.message : String(err)),
+        onError: (_err, msg) => toast.error(`Erro ao salvar minuta: ${msg}`),
+      },
+    )
   }
 
   const restoreSection = (key: string) => {
@@ -117,7 +117,13 @@
   <UiContainer class="py-6">
     <div class="d-flex justify-space-between align-center flex-wrap ga-3 mb-6">
       <div class="d-flex align-center ga-3">
-        <UiButton icon="arrowLeft" size="sm" :to="APP_ROUTES.etps.index" variant="ghost" />
+        <UiButton
+          icon="arrowLeft"
+          size="sm"
+          :to="APP_ROUTES.etps.index"
+          tooltip="Voltar"
+          variant="ghost"
+        />
         <div>
           <h1 class="text-h4 font-weight-bold">Minuta Padrão do ETP (16 Seções)</h1>
           <p class="text-body-2 text-grey mt-1">

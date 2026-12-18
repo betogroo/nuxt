@@ -204,7 +204,7 @@
             </UiChip>
           </div>
 
-          <UiRow align="center" dense>
+          <UiRow align="center" density="compact">
             <UiCol cols="12" md="4" sm="6">
               <UiSwitch
                 v-model="includeItemsCount"

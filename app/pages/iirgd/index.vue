@@ -20,7 +20,7 @@
 
   const { fetchDemandCounts, fetchIssuedDemandsTrend } = useIirgdDemands()
 
-  const { data: trendData } = useAsyncData(
+  const { data: trendData, pending: trendPending } = useAsyncData(
     'iirgd-demand-trend',
     () => fetchIssuedDemandsTrend(30),
     {
@@ -29,7 +29,11 @@
   )
 
   // Buscar contagens de demandas
-  const { data: counts, refresh } = useAsyncData('iirgd-demand-counts', fetchDemandCounts, {
+  const {
+    data: counts,
+    pending: countsPending,
+    refresh,
+  } = useAsyncData('iirgd-demand-counts', fetchDemandCounts, {
     default: () => ({
       inProgress: 0,
       pendencies: 0,
@@ -217,7 +221,8 @@
             <div class="d-flex align-center justify-space-between pa-4">
               <div>
                 <div class="text-subtitle-1 text-medium-emphasis mb-1">{{ card.label }}</div>
-                <div class="text-h4 font-weight-bold">{{ card.count }}</div>
+                <UiSkeletonLoader v-if="countsPending" type="heading" width="64" />
+                <div v-else class="text-h4 font-weight-bold">{{ card.count }}</div>
               </div>
               <UiAvatar :color="card.color" size="lg" variant="soft">
                 <UiIcon :name="card.icon" />
@@ -271,7 +276,9 @@
           <UiCard class="h-100">
             <div class="pa-4">
               <div class="text-h6 mb-4">Distribuição de Status</div>
+              <UiSkeletonLoader v-if="countsPending" height="300" type="image" />
               <UiChart
+                v-else
                 height="300"
                 :options="statusChartOptions"
                 :series="statusChartSeries"
@@ -284,7 +291,9 @@
           <UiCard class="h-100">
             <div class="pa-4">
               <div class="text-h6 mb-4">Emissões (Últimos 30 dias)</div>
+              <UiSkeletonLoader v-if="trendPending" height="300" type="image" />
               <UiChart
+                v-else
                 height="300"
                 :options="trendChartOptions"
                 :series="trendChartSeries"

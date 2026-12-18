@@ -74,7 +74,7 @@
         </div>
       </UiAlert>
 
-      <UiRow dense>
+      <UiRow density="compact">
         <!-- CARD 1: Termo de Referência (TR) -->
         <UiCol class="mb-3" cols="12" md="6">
           <UiCard class="h-100 d-flex flex-column pa-4 border" elevation="0">

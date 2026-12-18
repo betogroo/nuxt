@@ -176,7 +176,12 @@
       item.usage_count > 0
         ? ` Atenção: ${item.usage_count} produto(s) possuem esta característica e perderão este vínculo se você não unificá-la antes.`
         : ''
-    if (!confirm(`Tem certeza que deseja excluir a chave "${item.name}"?${usageWarning}`)) return
+    if (
+      !(await toast.confirm(
+        `Tem certeza que deseja excluir a chave "${item.name}"?${usageWarning}`,
+      ))
+    )
+      return
     try {
       await deleteCharacteristicKey(item.id)
       toast.success('Chave de característica excluída!')

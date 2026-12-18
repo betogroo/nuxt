@@ -181,7 +181,7 @@
 
     <template v-else-if="metrics">
       <!-- 1. Faixa Compacta de Indicadores -->
-      <UiRow class="mb-5" dense>
+      <UiRow class="mb-5" density="compact">
         <UiCol v-for="card in metricCards" :key="card.id" cols="6" lg="2" md="4" sm="4">
           <UiCard
             border

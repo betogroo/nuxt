@@ -37,6 +37,7 @@
     mergePendingUnit,
   } = useMeasurementUnits()
 
+  const toast = useToast()
   const activeTab = ref('units')
 
   const {
@@ -193,12 +194,13 @@
   })
 
   const removeAlias = async (alias: UnitAliasRow) => {
-    if (confirm(`Deseja excluir o registro alternativo "${alias.name}"?`)) {
+    if (await toast.confirm(`Deseja excluir o registro alternativo "${alias.name}"?`)) {
       try {
         await deleteAliasAsAdmin(alias.id, alias.name)
+        toast.success('Registro alternativo excluído com sucesso!')
         await refreshAliases()
       } catch (e: unknown) {
-        alert(e instanceof Error ? e.message : String(e))
+        toast.error(e instanceof Error ? e.message : String(e))
       }
     }
   }

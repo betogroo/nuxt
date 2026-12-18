@@ -449,7 +449,7 @@
             </div>
           </div>
 
-          <UiRow dense>
+          <UiRow density="compact">
             <UiCol cols="12" lg="2" md="3" sm="6">
               <UiSelect
                 v-model="irSelectedMonth"
@@ -517,7 +517,7 @@
       </UiCard>
 
       <!-- Cards de Métricas (KPIs) -->
-      <UiRow class="mb-4" dense>
+      <UiRow class="mb-4" density="compact">
         <UiCol cols="12" lg="3" sm="6">
           <UiCard class="pa-4 bg-red-lighten-5 border border-red-lighten-3">
             <div class="d-flex align-center justify-space-between mb-1">
@@ -740,7 +740,7 @@
     <!-- ============================================================= -->
     <div v-if="activeTab === 'execution'">
       <!-- Cards de Métricas da Execução -->
-      <UiRow class="mb-4" dense>
+      <UiRow class="mb-4" density="compact">
         <UiCol cols="12" md="4" sm="6">
           <UiCard class="pa-4 bg-indigo-lighten-5 border">
             <span class="text-caption font-weight-bold text-indigo-darken-3 text-uppercase">

@@ -29,7 +29,14 @@
           }}</span>
         </template>
         <UiSpacer />
-        <UiButton size="sm" icon="close" variant="ghost" @click="modelValue = false" />
+        <UiButton
+          aria-label="Fechar"
+          icon="close"
+          size="sm"
+          tooltip="Fechar"
+          variant="ghost"
+          @click="modelValue = false"
+        />
       </template>
 
       <slot />

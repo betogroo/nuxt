@@ -1790,7 +1790,7 @@
           {{ realProductError }}
         </UiAlert>
 
-        <UiRow dense>
+        <UiRow density="compact">
           <UiCol cols="12" sm="5">
             <UiCombobox
               v-model="realProductBrand"

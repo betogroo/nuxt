@@ -83,7 +83,7 @@
 
   // --- Estado das 16 Seções ---
   const activeTab = ref<'editor' | 'preview'>('editor')
-  const isSavingSections = ref(false)
+  const { isSaving: isSavingSections, run: runSaveSections } = useSaveState()
   const isExportingPdf = ref(false)
   const editingOverrideKey = ref<string | null>(null)
 
@@ -136,21 +136,22 @@
       toast.error('Preencha todos os campos obrigatórios das 16 seções antes de finalizar o ETP.')
       return
     }
-    isSavingSections.value = true
-    try {
-      await saveEtpSections(etp.value.id, sectionsForm.value, status)
-      await refresh()
-      toast.success(
-        status === 'completed'
-          ? 'ETP finalizado e salvo com sucesso!'
-          : 'Rascunho das 16 seções salvo com sucesso!',
-      )
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err)
-      toast.error(msg)
-    } finally {
-      isSavingSections.value = false
-    }
+    const etpId = etp.value.id
+    await runSaveSections(
+      async () => {
+        await saveEtpSections(etpId, sectionsForm.value, status)
+        await refresh()
+        toast.success(
+          status === 'completed'
+            ? 'ETP finalizado e salvo com sucesso!'
+            : 'Rascunho das 16 seções salvo com sucesso!',
+        )
+      },
+      {
+        formatError: (err) => (err instanceof Error ? err.message : String(err)),
+        onError: (_err, msg) => toast.error(msg),
+      },
+    )
   }
 
   const resetSectionOverride = (key: string) => {
