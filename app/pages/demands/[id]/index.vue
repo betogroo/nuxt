@@ -1,6 +1,10 @@
 <script setup lang="ts">
-  import DemandBiddingDocumentsFields from '~/components/demands/DemandBiddingDocumentsFields.vue'
   import DemandDocumentsTab from '~/components/demands/DemandDocumentsTab.vue'
+  import DemandAddProductModal from '~/components/demands/DemandAddProductModal.vue'
+  import DemandEditPlanningModal from '~/components/demands/DemandEditPlanningModal.vue'
+  import DemandEditBiddingDocsModal from '~/components/demands/DemandEditBiddingDocsModal.vue'
+  import DemandReplaceEstablishmentModal from '~/components/demands/DemandReplaceEstablishmentModal.vue'
+  import DemandSupplierSnapshotModal from '~/components/demands/DemandSupplierSnapshotModal.vue'
   import CreateContractingNoticeModal from '~/components/contracting-notices/CreateContractingNoticeModal.vue'
   import CreateEtpModal from '~/components/etps/CreateEtpModal.vue'
   import CreateTrModal from '~/components/trs/CreateTrModal.vue'
@@ -8,11 +12,7 @@
   import { useEtps } from '~/composables/useEtps'
   import { useTrs } from '~/composables/useTrs'
   import { useZodForm } from '~/composables/useZodForm'
-  import {
-    demandBiddingDocumentsSchema,
-    demandFormSchema,
-    demandResponsibleSchema,
-  } from '~/schemas/forms/demand'
+  import { demandResponsibleSchema } from '~/schemas/forms/demand'
   import { demandItemFormSchema } from '~/schemas/forms/demand-item'
   import {
     formatCnpj,
@@ -23,10 +23,7 @@
     combineDateTime,
     validateOfferOpeningRules,
   } from '~/utils/formatters'
-  import {
-    buildDemandModalityOptions,
-    checkDemandClassExceedsAnnualCeiling,
-  } from '~/utils/demandModality'
+  import { checkDemandClassExceedsAnnualCeiling } from '~/utils/demandModality'
   import {
     getCnpjEstablishmentInfo,
     findSameRootSuppliers,
@@ -51,16 +48,14 @@
   import DemandBidIntervalsTableModal from '~/components/demands/DemandBidIntervalsTableModal.vue'
   import DemandClassBalanceTableModal from '~/components/demands/DemandClassBalanceTableModal.vue'
   import DemandTablesHubModal from '~/components/demands/DemandTablesHubModal.vue'
-  import DemandProductClassBalanceCard from '~/components/demands/DemandProductClassBalanceCard.vue'
   import {
     areAllBidIntervalsConfigured,
     getPendingBidIntervalItems,
   } from '~/utils/demandBidIntervalsTable'
-  import { calculateSingleClassBalance } from '~/utils/demandClassBalanceTable'
   import { downloadDemandFolderBatch } from '~/utils/demandFolderBatch'
   import { downloadDemandCatalogCsv } from '~/utils/demandCatalogCsv'
   import { downloadDemandFinancialDocsCsv } from '~/utils/demandFinancialDocsCsv'
-  import { resolveDemandBudgetCodes, DEMAND_BUDGET_DEFAULTS } from '~/constants/demand-budget'
+  import { resolveDemandBudgetCodes } from '~/constants/demand-budget'
   import { useRowSelection } from '~/composables/useRowSelection'
   import {
     type DemandTab,
@@ -80,17 +75,13 @@
   const { isAdmin, canEditDemand } = usePermissions()
   const { fetchCommitmentsByDemand } = useCommitments()
 
-  const { addDemandItemWithDependencies, updateDemandItemWithDependencies } = useDemandProducts()
+  const { updateDemandItemWithDependencies } = useDemandProducts()
 
   const { fetchAllActiveProducts } = useProducts()
   const { fetchAllActiveProductClasses } = useProductClasses()
   const { fetchAllActiveExpenseNatures } = useExpenseNatures()
   const { fetchUnits, resolveOrCreateUnit } = useMeasurementUnits()
-  const {
-    fetchAllActiveSuppliers,
-    replaceSupplierInDemandBids,
-    updateSupplierNameSnapshotInDemand,
-  } = useSuppliers()
+  const { fetchAllActiveSuppliers } = useSuppliers()
   const { getBecProductUrl, fetchProductClassAnnualCeilings, getCeilingForYear } =
     useSystemSettings()
   const { fetchDemandsForClassSpending, resolveDemandYear } = useDemandReports()
@@ -163,196 +154,25 @@
     return count
   })
 
-  // Modal de Edição Rápida de Planejamento
-  const {
-    errors: epErrors,
-    defineField: epDefine,
-    resetForm: epReset,
-    handleSubmit: epSubmit,
-  } = useZodForm(demandFormSchema, {
-    name: '',
-    type: 'consumption',
-    modality: 'dispensation',
-    internal_process_number: '',
-    process_number: '',
-    id_pca: '',
-    contract_number: '',
-    siafem_number: '',
-    work_program: '',
-    ptres: '',
-    dfd_number: '',
-    reserve_note_number: '',
-    risk_matrix_number: '',
-  })
-
-  const [epName, epNameProps] = epDefine('name')
-  const [epType, epTypeProps] = epDefine('type')
-  const [epModality, epModalityProps] = epDefine('modality')
-  const [epInternalProcess, epInternalProcessProps] = epDefine('internal_process_number')
-  const [epProcess, epProcessProps] = epDefine('process_number')
-  const [epIdPca, epIdPcaProps] = epDefine('id_pca')
-  const [epContract, epContractProps] = epDefine('contract_number')
-  const [epSiafem, epSiafemProps] = epDefine('siafem_number')
-  const [epWorkProgram, epWorkProgramProps] = epDefine('work_program')
-  const [epPtres, epPtresProps] = epDefine('ptres')
-  const [epDfdNumber] = epDefine('dfd_number')
-  const [epReserveNoteNumber] = epDefine('reserve_note_number')
-  const [epRiskMatrixNumber] = epDefine('risk_matrix_number')
-
   const resolvedBudgetCodes = computed(() => resolveDemandBudgetCodes(demand.value))
 
-  const editPlanningModal = useModal({})
+  // Modal de Edição Rápida de Planejamento (extraído para DemandEditPlanningModal.vue)
+  const isEditPlanningModalOpen = ref(false)
 
   const openEditPlanning = () => {
     ensureSpendingData()
     if (demand.value) {
-      const resolvedModality = demandClassCeilingCheck.value.isExceeded
-        ? 'bidding'
-        : (demand.value.modality as 'dispensation' | 'bidding') || 'dispensation'
-
-      epReset({
-        values: {
-          id: demand.value.id,
-          name: demand.value.name,
-          type: demand.value.type as 'consumption' | 'permanent',
-          modality: resolvedModality,
-          internal_process_number: demand.value.internal_process_number || '',
-          process_number: demand.value.process_number || '',
-          id_pca: demand.value.id_pca || '',
-          contract_number: demand.value.contract_number ? String(demand.value.contract_number) : '',
-          siafem_number: demand.value.siafem_number || '',
-          work_program: demand.value.work_program || '',
-          ptres: demand.value.ptres || '',
-          dfd_number: demand.value.dfd_number || '',
-          reserve_note_number: demand.value.reserve_note_number || '',
-          risk_matrix_number: demand.value.risk_matrix_number || '',
-        },
-      })
-      editPlanningModal.open()
+      isEditPlanningModalOpen.value = true
     }
   }
 
-  const savePlanning = epSubmit(
-    async (values) => {
-      editPlanningModal.startSaving()
-      try {
-        const resolvedModality = demandClassCeilingCheck.value.isExceeded
-          ? 'bidding'
-          : values.modality
-        const payload: {
-          name: string
-          type: 'consumption' | 'permanent'
-          modality: 'dispensation' | 'bidding'
-          internal_process_number?: string
-          process_number: string | null
-          id_pca: string | null
-          contract_number: string | null
-          siafem_number: string | null
-          work_program: string | null
-          ptres: string | null
-          dfd_number: string | null
-          reserve_note_number: string | null
-          risk_matrix_number: string | null
-        } = {
-          name: values.name,
-          type: values.type,
-          modality: resolvedModality,
-          process_number: values.process_number || null,
-          id_pca: values.id_pca || null,
-          contract_number: values.contract_number || null,
-          siafem_number: values.siafem_number || null,
-          work_program: values.work_program ? values.work_program.trim() : null,
-          ptres: values.ptres ? values.ptres.trim() : null,
-          dfd_number: values.dfd_number ? values.dfd_number.trim() : null,
-          reserve_note_number: values.reserve_note_number
-            ? values.reserve_note_number.trim().toUpperCase()
-            : null,
-          risk_matrix_number: values.risk_matrix_number ? values.risk_matrix_number.trim() : null,
-        }
-        if (isAdmin.value && values.internal_process_number) {
-          payload.internal_process_number = values.internal_process_number.trim()
-        }
-        await updateDemand(payload)
-        await refreshDemand()
-        toast.success('Dados do planejamento atualizados com sucesso!')
-        editPlanningModal.close()
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err)
-        editPlanningModal.error.value = msg
-        toast.error(msg)
-      } finally {
-        editPlanningModal.stopSaving()
-      }
-    },
-    ({ errors }) => {
-      const firstError = Object.values(errors).find(Boolean)
-      if (firstError) {
-        editPlanningModal.error.value = firstError
-        toast.error(firstError)
-      }
-    },
-  )
-
-  // --- Modal de Edição de Documentos da Licitação (inclusive demandas finalizadas) ---
-  const {
-    errors: bdErrors,
-    handleSubmit: bdSubmit,
-    resetForm: bdReset,
-    defineField: bdDefine,
-  } = useZodForm(demandBiddingDocumentsSchema, {
-    dfd_number: '',
-    reserve_note_number: '',
-    risk_matrix_number: '',
-  })
-
-  const [bdDfdNumber] = bdDefine('dfd_number')
-  const [bdReserveNoteNumber] = bdDefine('reserve_note_number')
-  const [bdRiskMatrixNumber] = bdDefine('risk_matrix_number')
-
-  const editBiddingDocsModal = useModal({})
+  // Modal de Edição de Documentos da Licitação (extraído para DemandEditBiddingDocsModal.vue)
+  const isEditBiddingDocsModalOpen = ref(false)
 
   const openEditBiddingDocs = () => {
     if (!demand.value) return
-    bdReset({
-      values: {
-        dfd_number: demand.value.dfd_number || '',
-        reserve_note_number: demand.value.reserve_note_number || '',
-        risk_matrix_number: demand.value.risk_matrix_number || '',
-      },
-    })
-    editBiddingDocsModal.open()
+    isEditBiddingDocsModalOpen.value = true
   }
-
-  const saveBiddingDocuments = bdSubmit(
-    async (values) => {
-      editBiddingDocsModal.startSaving()
-      try {
-        await updateDemand({
-          dfd_number: values.dfd_number ? values.dfd_number.trim() : null,
-          reserve_note_number: values.reserve_note_number
-            ? values.reserve_note_number.trim().toUpperCase()
-            : null,
-          risk_matrix_number: values.risk_matrix_number ? values.risk_matrix_number.trim() : null,
-        })
-        await refreshDemand()
-        toast.success('Documentos da licitação atualizados com sucesso!')
-        editBiddingDocsModal.close()
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err)
-        editBiddingDocsModal.error.value = msg
-        toast.error(msg)
-      } finally {
-        editBiddingDocsModal.stopSaving()
-      }
-    },
-    ({ errors }) => {
-      const firstError = Object.values(errors).find(Boolean)
-      if (firstError) {
-        editBiddingDocsModal.error.value = firstError
-        toast.error(firstError)
-      }
-    },
-  )
 
   // Modal de Edição dos Dados do Aviso de Contratação e Disputa
   const editBiddingNoticeModal = useModal({
@@ -459,19 +279,8 @@
     return await fetchAllActiveSuppliers()
   })
 
-  // Modal State
+  // Modal Adicionar Produto (extraído para DemandAddProductModal.vue)
   const isModalOpen = ref(false)
-  const isSaving = ref(false)
-  const saveError = ref('')
-
-  const isNewProductMode = ref(false)
-
-  // Form states
-  const selectedProductId = ref<string | null>(null)
-  const selectedUnitSearch = ref('')
-  const itemQuantity = ref<number>(1)
-  const itemReferencePrice = ref<number | null>(null)
-  const searchProductText = ref('')
 
   // Add Responsible Modal State
   const isResponsibleModalOpen = ref(false)
@@ -513,101 +322,11 @@
     return allProfiles.value.filter((p) => !responsibleIds.includes(p.id))
   })
 
-  const selectedProductObj = computed(() => {
-    return allProducts.value?.find((p) => p.id === selectedProductId.value)
-  })
-
-  const availableUnitsForSelectedProduct = computed(() => {
-    return (
-      selectedProductObj.value?.product_units
-        ?.map((pu) => pu.measurement_units)
-        .filter((u): u is NonNullable<typeof u> => Boolean(u)) || []
-    )
-  })
-
-  // Whenever a product is selected, auto-select the first unit if available
-  watch(selectedProductId, (newVal) => {
-    if (newVal) {
-      if (availableUnitsForSelectedProduct.value.length > 0) {
-        selectedUnitSearch.value = availableUnitsForSelectedProduct.value[0]?.name || ''
-      } else {
-        selectedUnitSearch.value = ''
-      }
-    } else {
-      selectedUnitSearch.value = ''
-    }
-  })
-
-  // We need all measurement units just in case we need the default one for new products
+  // We need all measurement units for editing/adding items
   const { data: allMeasurementUnits, refresh: refreshAllMeasurementUnits } = useAsyncData(
     'all-measurement-units',
     async () => {
       return await fetchUnits()
-    },
-  )
-
-  // New Product Form state
-  const newProductName = ref('')
-  const newProductExpenseNatureId = ref<string | null>(null)
-  const isSuggestingNature = ref(false)
-  const suggestedNatureId = ref('')
-  const suggestedNatureName = ref('')
-  const newProductClassId = ref<string | null>(null)
-  const isSuggestingClass = ref(false)
-  const suggestedClassId = ref('')
-  const suggestedClassName = ref('')
-  const newProductCatMat = ref<number | null>(null)
-  const newProductCatBec = ref<number | null>(null)
-
-  // Alias state for adding items
-  const selectedAliasId = ref<string | null>(null)
-  const isSuggestingAlias = ref(false)
-  const suggestedAliasCode = ref<number | null>(null)
-  const suggestedAliasName = ref('')
-
-  const currentSelectedUnit = computed(() => {
-    if (!selectedUnitSearch.value) return null
-    const query =
-      typeof selectedUnitSearch.value === 'string'
-        ? selectedUnitSearch.value.trim().toLowerCase()
-        : (((selectedUnitSearch.value as Record<string, unknown>)?.name as string) || '')
-            .trim()
-            .toLowerCase()
-
-    return (
-      allMeasurementUnits.value?.find(
-        (u) => u.name.trim().toLowerCase() === query || u.id === selectedUnitSearch.value,
-      ) || null
-    )
-  })
-
-  const availableAliasesForCurrentUnit = computed(() => {
-    return currentSelectedUnit.value?.measurement_unit_aliases || []
-  })
-
-  watch(
-    () => selectedUnitSearch.value,
-    () => {
-      const aliases = availableAliasesForCurrentUnit.value
-      if (aliases.length > 0) {
-        if (!aliases.some((a) => a.id === selectedAliasId.value)) {
-          selectedAliasId.value = aliases[0]?.id || null
-        }
-      } else {
-        selectedAliasId.value = null
-      }
-    },
-  )
-
-  watch(
-    () => allMeasurementUnits.value,
-    () => {
-      if (selectedUnitSearch.value && !selectedAliasId.value && !isSuggestingAlias.value) {
-        const aliases = availableAliasesForCurrentUnit.value
-        if (aliases.length > 0) {
-          selectedAliasId.value = aliases[0]?.id || null
-        }
-      }
     },
   )
 
@@ -648,19 +367,6 @@
     return checkDemandClassExceedsAnnualCeiling(items.value || [], ceilingInfo.amount)
   })
 
-  const epModalityOptions = computed(() => {
-    return buildDemandModalityOptions(demandClassCeilingCheck.value.isExceeded)
-  })
-
-  watch(
-    () => demandClassCeilingCheck.value.isExceeded,
-    (exceeded) => {
-      if (exceeded && editPlanningModal.isOpen.value && epModality.value === 'dispensation') {
-        epModality.value = 'bidding'
-      }
-    },
-  )
-
   const syncDemandModalityWithClassCeiling = async () => {
     await ensureSpendingData()
     const check = demandClassCeilingCheck.value
@@ -676,50 +382,6 @@
     }
   }
 
-  const addingClassInfo = computed(() => {
-    if (!isNewProductMode.value) {
-      if (!selectedProductId.value) return null
-      const prod = allProducts.value?.find((p) => p.id === selectedProductId.value)
-      if (!prod) return null
-      const classId = prod.product_class_id || prod.product_classes?.id || null
-      const className = prod.product_classes?.name || ''
-      return { classId, className }
-    } else {
-      if (isSuggestingClass.value) {
-        const classId = suggestedClassId.value?.trim() || null
-        const className = suggestedClassName.value?.trim() || ''
-        return { classId, className }
-      } else {
-        if (!newProductClassId.value) return null
-        const cls = productClasses.value?.find((c) => c.id === newProductClassId.value)
-        return {
-          classId: newProductClassId.value,
-          className: cls?.name || '',
-        }
-      }
-    }
-  })
-
-  const addingItemClassBalance = computed(() => {
-    if (!addingClassInfo.value) return null
-    const ceilingInfo = getCeilingForYear(ceilingsMap.value, demandYear.value)
-
-    return calculateSingleClassBalance({
-      classId: addingClassInfo.value.classId,
-      className: addingClassInfo.value.className,
-      year: demandYear.value,
-      ceilingAmount: ceilingInfo.amount,
-      isCeilingConfigured: ceilingInfo.isConfigured,
-      currentDemandId: demandId,
-      currentItems: items.value || [],
-      allDemands: allDemandsForSpending.value,
-      addition: {
-        quantity: itemQuantity.value,
-        unitPrice: itemReferencePrice.value,
-      },
-    })
-  })
-
   watch(
     () => isModalOpen.value,
     (open) => {
@@ -731,104 +393,14 @@
 
   const openAddModal = () => {
     ensureSpendingData()
-    selectedProductId.value = null
-    selectedUnitSearch.value = ''
-    selectedAliasId.value = null
-    isSuggestingAlias.value = false
-    suggestedAliasCode.value = null
-    suggestedAliasName.value = ''
-    itemQuantity.value = 1
-    itemReferencePrice.value = null
-    searchProductText.value = ''
-    isNewProductMode.value = false
-    newProductName.value = ''
-    newProductExpenseNatureId.value = null
-    isSuggestingNature.value = false
-    suggestedNatureId.value = ''
-    suggestedNatureName.value = ''
-    newProductClassId.value = null
-    isSuggestingClass.value = false
-    suggestedClassId.value = ''
-    suggestedClassName.value = ''
-    newProductCatMat.value = null
-    newProductCatBec.value = null
-    saveError.value = ''
     isModalOpen.value = true
   }
 
-  const closeModal = () => {
-    isModalOpen.value = false
-  }
-
-  const activateNewProductMode = () => {
-    newProductName.value = searchProductText.value
-    newProductCatMat.value = null
-    newProductCatBec.value = null
-    isNewProductMode.value = true
-  }
-
-  const resolveFinalUnitId = async () => {
-    const rawVal = selectedUnitSearch.value
-    const searchStr =
-      typeof rawVal === 'string'
-        ? rawVal.trim()
-        : ((rawVal as Record<string, unknown>)?.name as string | undefined)
-    return await resolveOrCreateUnit(searchStr || '')
-  }
-
-  const saveToDemand = async () => {
-    isSaving.value = true
-    saveError.value = ''
-
-    if (isSuggestingAlias.value) {
-      if (!suggestedAliasCode.value || !suggestedAliasName.value?.trim()) {
-        saveError.value = 'Código e Nome do registro alternativo (alias) são obrigatórios.'
-        isSaving.value = false
-        return
-      }
-    } else if (!selectedAliasId.value) {
-      saveError.value = 'Selecione ou sugira um registro alternativo (alias) para o item.'
-      isSaving.value = false
-      return
-    }
-
-    try {
-      await addDemandItemWithDependencies({
-        demandId: demandId as string,
-        isNewProductMode: isNewProductMode.value,
-        newProductName: newProductName.value,
-        newProductExpenseNatureId: newProductExpenseNatureId.value,
-        isSuggestingNature: isSuggestingNature.value,
-        suggestedNatureId: suggestedNatureId.value,
-        suggestedNatureName: suggestedNatureName.value,
-        newProductClassId: newProductClassId.value,
-        isSuggestingClass: isSuggestingClass.value,
-        suggestedClassId: suggestedClassId.value,
-        suggestedClassName: suggestedClassName.value,
-        newProductCatMat: newProductCatMat.value ? Number(newProductCatMat.value) : null,
-        newProductCatBec: newProductCatBec.value ? Number(newProductCatBec.value) : null,
-
-        selectedProductId: selectedProductId.value,
-        finalUnitId: await resolveFinalUnitId(),
-        selectedAliasId: selectedAliasId.value,
-        isSuggestingAlias: isSuggestingAlias.value,
-        suggestedAliasCode: suggestedAliasCode.value ? Number(suggestedAliasCode.value) : null,
-        suggestedAliasName: suggestedAliasName.value,
-        itemQuantity: Number(itemQuantity.value),
-        itemReferencePrice: Number(itemReferencePrice.value),
-      })
-
-      await refreshAllMeasurementUnits()
-      await refreshProducts()
-      await refreshItems()
-      await syncDemandModalityWithClassCeiling()
-      closeModal()
-    } catch (err: unknown) {
-      const e = err as Error
-      saveError.value = e.message
-    } finally {
-      isSaving.value = false
-    }
+  const handleDemandProductAdded = async () => {
+    await refreshAllMeasurementUnits()
+    await refreshProducts()
+    await refreshItems()
+    await syncDemandModalityWithClassCeiling()
   }
 
   const isEditItemModalOpen = ref(false)
@@ -1180,84 +752,26 @@
       }))
   })
 
-  const replaceEstablishmentModal = useFormModal<WinningSupplierSummaryItem>()
-  const targetReplacementSupplierId = ref<string | null>(null)
-
-  const availableReplacementOptions = computed(() => {
-    const current = replaceEstablishmentModal.target.value
-    if (!current) return []
-    return getRelatedEstablishments(current).map((s) => {
-      const info = getCnpjEstablishmentInfo(s.cnpj)
-      return {
-        title: `${s.company_name} — ${formatCnpj(s.cnpj)} (${info?.badgeLabel || 'Mesma Faixa'})`,
-        value: s.id,
-        supplier: s,
-      }
-    })
+  // Modal de Substituição de Estabelecimento (extraído para DemandReplaceEstablishmentModal.vue)
+  const isReplaceEstablishmentModalOpen = ref(false)
+  const selectedSupplierForReplacement = ref<WinningSupplierSummaryItem | null>(null)
+  const relatedEstablishmentsForReplacement = computed(() => {
+    if (!selectedSupplierForReplacement.value) return []
+    return getRelatedEstablishments(selectedSupplierForReplacement.value)
   })
 
   const openReplaceEstablishmentModal = (supplier: WinningSupplierSummaryItem) => {
-    const related = getRelatedEstablishments(supplier)
-    targetReplacementSupplierId.value = related[0]?.id || null
-    replaceEstablishmentModal.openForTarget(supplier)
+    selectedSupplierForReplacement.value = supplier
+    isReplaceEstablishmentModalOpen.value = true
   }
 
-  const handleConfirmReplaceEstablishment = async () => {
-    const fromSupplier = replaceEstablishmentModal.target.value
-    if (!fromSupplier || !targetReplacementSupplierId.value) return
-    const toOption = availableReplacementOptions.value.find(
-      (opt) => opt.value === targetReplacementSupplierId.value,
-    )
-    if (!toOption) return
-
-    await replaceEstablishmentModal.executeSave(async () => {
-      const result = await replaceSupplierInDemandBids({
-        demandId,
-        fromSupplierId: fromSupplier.id,
-        toSupplierId: toOption.supplier.id,
-        fromSupplierLabel: `${fromSupplier.company_name} (${formatCnpj(fromSupplier.cnpj)})`,
-        toSupplierLabel: `${toOption.supplier.company_name} (${formatCnpj(toOption.supplier.cnpj)})`,
-      })
-      await refreshItems()
-      replaceEstablishmentModal.close()
-      if (result.skippedCommittedCount > 0) {
-        toast.warning(
-          `${result.updatedCount} lance(s) migrado(s) para ${formatCnpj(toOption.supplier.cnpj)}. ${result.skippedCommittedCount} item(ns) já empenhado(s) foram mantidos.`,
-        )
-      } else {
-        toast.success(
-          `Estabelecimento atualizado com sucesso! ${result.updatedCount} lance(s) migrado(s) para ${formatCnpj(toOption.supplier.cnpj)}.`,
-        )
-      }
-    })
-  }
-
-  // --- AJUSTE DA RAZÃO SOCIAL DO FORNECEDOR NESTA DEMANDA (SNAPSHOT HISTÓRICO) ---
-  const editSupplierSnapshotModal = useFormModal<WinningSupplierSummaryItem>()
-  const snapshotSupplierNameInput = ref('')
-  const alsoUpdateCurrentSupplierName = ref(false)
+  // Modal de Ajuste da Razão Social do Fornecedor (extraído para DemandSupplierSnapshotModal.vue)
+  const isEditSupplierSnapshotModalOpen = ref(false)
+  const selectedSupplierForSnapshot = ref<WinningSupplierSummaryItem | null>(null)
 
   const openEditSupplierSnapshotModal = (supplier: WinningSupplierSummaryItem) => {
-    snapshotSupplierNameInput.value = supplier.company_name || ''
-    alsoUpdateCurrentSupplierName.value = false
-    editSupplierSnapshotModal.openForTarget(supplier)
-  }
-
-  const handleConfirmSupplierSnapshot = async () => {
-    const targetSupplier = editSupplierSnapshotModal.target.value
-    if (!targetSupplier || !snapshotSupplierNameInput.value.trim()) return
-
-    await editSupplierSnapshotModal.executeSave(async () => {
-      await updateSupplierNameSnapshotInDemand({
-        demandId,
-        supplierId: targetSupplier.id,
-        snapshotName: snapshotSupplierNameInput.value.trim(),
-        alsoUpdateCurrentCompanyName: alsoUpdateCurrentSupplierName.value,
-      })
-      await refreshItems()
-      editSupplierSnapshotModal.close()
-      toast.success('Razão Social do fornecedor nesta demanda atualizada com sucesso!')
-    })
+    selectedSupplierForSnapshot.value = supplier
+    isEditSupplierSnapshotModalOpen.value = true
   }
 
   const handleGenerateReport = () => {
@@ -3393,307 +2907,21 @@
       </template>
     </UiModal>
     <!-- Modal Adicionar Produto -->
-    <UiModal
+    <DemandAddProductModal
       v-model="isModalOpen"
-      max-width="600px"
-      persistent
-      title="Inserir Produto na Demanda"
-      transparent-header
-    >
-      <UiAlert v-if="saveError" class="mb-4" size="sm" type="error" variant="soft">
-        {{ saveError }}
-      </UiAlert>
-
-      <!-- Seção de Busca de Produto Existente -->
-      <template v-if="!isNewProductMode">
-        <UiAutocomplete
-          v-model="selectedProductId"
-          v-model:search="searchProductText"
-          clearable
-          item-title="name"
-          item-value="id"
-          :items="allProducts || []"
-          label="Buscar Produto"
-          placeholder="Digite o nome do produto..."
-          size="md"
-          variant="outline"
-        >
-          <!-- Personalizando a pesquisa no front-end para simplificar -->
-          <template #no-data>
-            <div class="pa-3 text-center">
-              <span class="text-grey mr-2">Produto não encontrado.</span>
-              <UiButton color="primary" size="sm" variant="soft" @click="activateNewProductMode">
-                Cadastrar novo
-              </UiButton>
-            </div>
-          </template>
-        </UiAutocomplete>
-        <div class="d-flex justify-end mt-1 mb-2">
-          <UiButton
-            color="primary"
-            prepend-icon="add"
-            size="sm"
-            variant="ghost"
-            @click="activateNewProductMode"
-          >
-            Não encontrou? Cadastrar novo produto
-          </UiButton>
-        </div>
-
-        <MeasurementUnitSelect
-          v-if="selectedProductId"
-          v-model="selectedUnitSearch"
-          class="mt-3"
-          :items="availableUnitsForSelectedProduct"
-        />
-
-        <div v-if="selectedProductId" class="mt-2 mb-2">
-          <UiSwitch
-            v-model="isSuggestingAlias"
-            class="mb-2"
-            color="primary"
-            label="Não encontrou o registro alternativo? Sugerir novo"
-          />
-
-          <UiAutocomplete
-            v-if="!isSuggestingAlias"
-            v-model="selectedAliasId"
-            class="mb-2"
-            clearable
-            :item-title="(item: Record<string, unknown>) => `${item.code} - ${item.name}`"
-            item-value="id"
-            :items="availableAliasesForCurrentUnit"
-            label="Registro Alternativo (Alias) *"
-            placeholder="Selecione o registro alternativo..."
-            size="md"
-            variant="outline"
-          >
-            <template #no-data>
-              <div class="pa-3 text-center">
-                <span class="text-grey mr-2">Nenhum alias vinculado a esta unidade.</span>
-                <UiButton
-                  color="primary"
-                  size="sm"
-                  variant="soft"
-                  @click="isSuggestingAlias = true"
-                >
-                  Sugerir novo
-                </UiButton>
-              </div>
-            </template>
-          </UiAutocomplete>
-
-          <div v-else class="d-flex ga-3 mb-2">
-            <UiInput
-              v-model.number="suggestedAliasCode"
-              class="flex-grow-0"
-              label="Código do Alias *"
-              placeholder="Ex: 36"
-              style="max-width: 150px"
-              type="number"
-            />
-            <UiInput
-              v-model="suggestedAliasName"
-              class="flex-grow-1"
-              label="Nome do Registro Alternativo *"
-              placeholder="Ex: Cento"
-            />
-          </div>
-        </div>
-
-        <UiInput
-          v-if="selectedProductId"
-          v-model.number="itemQuantity"
-          class="mt-3"
-          label="Quantidade"
-          min="1"
-          type="number"
-        />
-        <UiInput
-          v-if="selectedProductId"
-          v-model.number="itemReferencePrice"
-          class="mt-3"
-          label="Valor Referencial (R$)"
-          step="0.0001"
-          type="number"
-        />
-
-        <!-- Card de Saldo por Classe do Produto -->
-        <DemandProductClassBalanceCard
-          v-if="selectedProductId"
-          :balance="addingItemClassBalance"
-          class="mt-4"
-          :loading="isSpendingDataLoading"
-          :modality="demand?.modality"
-        />
-      </template>
-
-      <!-- Seção de Cadastro Rápido de Novo Produto -->
-      <template v-else>
-        <UiAlert class="mb-4" size="sm" type="info" variant="soft">
-          Você está cadastrando um novo produto. Ele será salvo no sistema e automaticamente
-          adicionado à demanda.
-        </UiAlert>
-
-        <UiInput v-model="newProductName" label="Nome do Produto" />
-
-        <div class="d-flex ga-3 mb-4 mt-2">
-          <UiInput
-            v-model.number="newProductCatMat"
-            label="CATMAT (opcional)"
-            placeholder="Ex: 123456"
-            type="number"
-          />
-          <UiInput
-            v-model.number="newProductCatBec"
-            label="CATBEC (opcional)"
-            placeholder="Ex: 78910"
-            type="number"
-          />
-        </div>
-
-        <UiSwitch
-          v-model="isSuggestingNature"
-          class="mb-2"
-          color="primary"
-          label="Não encontrou a natureza? Sugerir nova"
-        />
-
-        <UiAutocomplete
-          v-if="!isSuggestingNature"
-          v-model="newProductExpenseNatureId"
-          class="mb-4"
-          :item-title="
-            (item: Record<string, unknown>) =>
-              typeof item === 'object' && item !== null ? `${item.id} - ${item.name}` : ''
-          "
-          item-value="id"
-          :items="expenseNatures || []"
-          label="Natureza de Despesa"
-          size="md"
-          variant="outline"
-        />
-
-        <div v-else class="d-flex gap-4 mb-4">
-          <UiInput v-model="suggestedNatureId" label="Código (Ex: 33903000)" />
-          <UiInput v-model="suggestedNatureName" label="Nome da Natureza" />
-        </div>
-
-        <UiSwitch
-          v-model="isSuggestingClass"
-          class="mb-2"
-          color="primary"
-          label="Não encontrou a classe? Sugerir nova"
-        />
-
-        <UiAutocomplete
-          v-if="!isSuggestingClass"
-          v-model="newProductClassId"
-          class="mb-4"
-          clearable
-          :item-title="
-            (item: Record<string, unknown>) =>
-              typeof item === 'object' && item !== null ? `${item.id} - ${item.name}` : ''
-          "
-          item-value="id"
-          :items="productClasses || []"
-          label="Classe de Produto"
-          size="md"
-          variant="outline"
-        />
-
-        <div v-else class="d-flex gap-4 mb-4">
-          <UiInput v-model="suggestedClassId" label="Código (Ex: 5915)" />
-          <UiInput v-model="suggestedClassName" label="Nome da Classe" />
-        </div>
-
-        <MeasurementUnitSelect v-model="selectedUnitSearch" class="mb-3" />
-
-        <div class="mb-4">
-          <UiSwitch
-            v-model="isSuggestingAlias"
-            class="mb-2"
-            color="primary"
-            label="Não encontrou o registro alternativo? Sugerir novo"
-          />
-
-          <UiAutocomplete
-            v-if="!isSuggestingAlias"
-            v-model="selectedAliasId"
-            class="mb-2"
-            clearable
-            :item-title="(item: Record<string, unknown>) => `${item.code} - ${item.name}`"
-            item-value="id"
-            :items="availableAliasesForCurrentUnit"
-            label="Registro Alternativo (Alias) *"
-            placeholder="Selecione o registro alternativo..."
-            size="md"
-            variant="outline"
-          >
-            <template #no-data>
-              <div class="pa-3 text-center">
-                <span class="text-grey mr-2">Nenhum alias vinculado a esta unidade.</span>
-                <UiButton
-                  color="primary"
-                  size="sm"
-                  variant="soft"
-                  @click="isSuggestingAlias = true"
-                >
-                  Sugerir novo
-                </UiButton>
-              </div>
-            </template>
-          </UiAutocomplete>
-
-          <div v-else class="d-flex ga-3 mb-2">
-            <UiInput
-              v-model.number="suggestedAliasCode"
-              class="flex-grow-0"
-              label="Código do Alias *"
-              placeholder="Ex: 36"
-              style="max-width: 150px"
-              type="number"
-            />
-            <UiInput
-              v-model="suggestedAliasName"
-              class="flex-grow-1"
-              label="Nome do Registro Alternativo *"
-              placeholder="Ex: Cento"
-            />
-          </div>
-        </div>
-
-        <UiInput v-model.number="itemQuantity" label="Quantidade" min="1" type="number" />
-        <UiInput
-          v-model.number="itemReferencePrice"
-          label="Valor Referencial (R$)"
-          step="0.0001"
-          type="number"
-        />
-
-        <!-- Card de Saldo por Classe do Produto no Cadastro Novo -->
-        <DemandProductClassBalanceCard
-          v-if="newProductClassId || (isSuggestingClass && suggestedClassId)"
-          :balance="addingItemClassBalance"
-          class="mt-4"
-          :loading="isSpendingDataLoading"
-          :modality="demand?.modality"
-        />
-
-        <div class="text-right">
-          <UiButton size="sm" variant="ghost" @click="isNewProductMode = false">
-            Voltar à Busca
-          </UiButton>
-        </div>
-      </template>
-
-      <template #actions>
-        <UiButton :disabled="isSaving" variant="ghost" @click="closeModal">Cancelar</UiButton>
-        <UiButton color="primary" :loading="isSaving" @click="saveToDemand">
-          Adicionar à Demanda
-        </UiButton>
-      </template>
-    </UiModal>
+      :all-demands-for-spending="allDemandsForSpending"
+      :all-measurement-units="allMeasurementUnits || []"
+      :all-products="allProducts || []"
+      :ceilings-map="ceilingsMap"
+      :current-items="items || []"
+      :demand-id="demandId"
+      :demand-modality="demand?.modality"
+      :demand-year="demandYear"
+      :expense-natures="expenseNatures || []"
+      :is-spending-data-loading="isSpendingDataLoading"
+      :product-classes="productClasses || []"
+      @added="handleDemandProductAdded"
+    />
 
     <!-- Modal Adicionar Responsável -->
     <UiModal
@@ -3997,211 +3225,19 @@
     </UiModal>
 
     <!-- Modal Editar Planejamento -->
-    <UiModal
-      v-model="editPlanningModal.isOpen.value"
-      max-width="500px"
-      title="Editar Planejamento"
-      transparent-header
-    >
-      <UiAlert
-        v-if="editPlanningModal.error.value"
-        class="mb-4"
-        size="sm"
-        type="error"
-        variant="soft"
-      >
-        {{ editPlanningModal.error.value }}
-      </UiAlert>
-
-      <UiInput
-        v-model="epName"
-        v-bind="epNameProps"
-        :error-messages="epErrors.name"
-        label="Nome da Demanda*"
-        required
-      />
-
-      <UiInput
-        v-if="isAdmin"
-        v-model="epInternalProcess"
-        v-bind="epInternalProcessProps"
-        :error-messages="epErrors.internal_process_number"
-        hint="Exclusivo Administrador. Formato: AAAA-XXXX (ex: 2026-0001)"
-        label="Nº do Processo Interno"
-        placeholder="Ex: 2026-0001"
-      />
-
-      <UiRow density="compact">
-        <UiCol cols="12" sm="6">
-          <UiSelect
-            v-model="epType"
-            v-bind="epTypeProps"
-            :error-messages="epErrors.type"
-            item-title="title"
-            item-value="value"
-            :items="[
-              { title: 'Consumo', value: 'consumption' },
-              { title: 'Permanente', value: 'permanent' },
-            ]"
-            label="Natureza do Material*"
-            required
-          />
-        </UiCol>
-        <UiCol cols="12" sm="6">
-          <UiSelect
-            v-model="epModality"
-            v-bind="epModalityProps"
-            data-testid="select-planning-modality"
-            :error-messages="epErrors.modality"
-            item-title="title"
-            item-value="value"
-            :items="epModalityOptions"
-            label="Modalidade*"
-            required
-          />
-        </UiCol>
-      </UiRow>
-
-      <UiAlert
-        v-if="demandClassCeilingCheck.isExceeded"
-        class="mb-3"
-        data-testid="alert-planning-modality-ceiling-exceeded"
-        size="xs"
-        type="warning"
-        variant="soft"
-      >
-        A opção <strong>Dispensa</strong> está desabilitada porque a soma dos itens da(s) classe(s)
-        <strong v-for="(cls, idx) in demandClassCeilingCheck.exceedingClasses" :key="cls.classId">
-          {{ idx > 0 ? ', ' : '' }}{{ cls.label }} ({{ formatCurrency(cls.totalAmount) }})
-        </strong>
-        ultrapassa o teto anual por classe ({{
-          formatCurrency(demandClassCeilingCheck.ceilingAmount)
-        }}).
-      </UiAlert>
-
-      <UiInput
-        v-model="epProcess"
-        v-bind="epProcessProps"
-        :error-messages="epErrors.process_number"
-        hint="Opcional. Padrão: XXX.XXXXXXXX/YYYY-ZZ"
-        label="Nº do Processo (Oficial)"
-        placeholder="Ex: 058.00100793/2026-21"
-      />
-
-      <UiInput
-        v-model="epIdPca"
-        v-bind="epIdPcaProps"
-        :error-messages="epErrors.id_pca"
-        hint="Opcional."
-        label="ID PCA"
-        placeholder="Ex: 46377800000127-0-000132/2026"
-      />
-
-      <UiInput
-        v-model="epContract"
-        v-bind="epContractProps"
-        :error-messages="epErrors.contract_number"
-        hint="Opcional."
-        label="Nº da Contratação"
-        placeholder="Apenas números"
-      />
-
-      <UiInput
-        v-model="epSiafem"
-        v-bind="epSiafemProps"
-        :error-messages="epErrors.siafem_number"
-        hint="Opcional."
-        label="Nº SIAFEM"
-        placeholder="Ex: 2026NE000123 ou número SIAFEM"
-      />
-
-      <UiRow density="compact">
-        <UiCol cols="12" sm="8">
-          <UiInput
-            v-model="epWorkProgram"
-            v-bind="epWorkProgramProps"
-            :error-messages="epErrors.work_program"
-            :hint="`Opcional. Padrão (${epType === 'permanent' ? 'Permanente' : 'Consumo'}): ${epType === 'permanent' ? DEMAND_BUDGET_DEFAULTS.permanent.workProgram : DEMAND_BUDGET_DEFAULTS.consumption.workProgram}`"
-            label="Programa de Trabalho"
-            :placeholder="
-              epType === 'permanent'
-                ? DEMAND_BUDGET_DEFAULTS.permanent.workProgram
-                : DEMAND_BUDGET_DEFAULTS.consumption.workProgram
-            "
-          />
-        </UiCol>
-        <UiCol cols="12" sm="4">
-          <UiInput
-            v-model="epPtres"
-            v-bind="epPtresProps"
-            :error-messages="epErrors.ptres"
-            :hint="`Opcional. Padrão: ${epType === 'permanent' ? DEMAND_BUDGET_DEFAULTS.permanent.ptres : DEMAND_BUDGET_DEFAULTS.consumption.ptres}`"
-            label="PTRES"
-            :placeholder="
-              epType === 'permanent'
-                ? DEMAND_BUDGET_DEFAULTS.permanent.ptres
-                : DEMAND_BUDGET_DEFAULTS.consumption.ptres
-            "
-          />
-        </UiCol>
-      </UiRow>
-
-      <DemandBiddingDocumentsFields
-        v-model:dfd-number="epDfdNumber"
-        v-model:reserve-note-number="epReserveNoteNumber"
-        v-model:risk-matrix-number="epRiskMatrixNumber"
-        :errors="epErrors"
-      />
-
-      <template #actions>
-        <UiButton
-          :disabled="editPlanningModal.isSaving.value"
-          variant="ghost"
-          @click="editPlanningModal.close()"
-          >Cancelar</UiButton
-        >
-        <UiButton color="primary" :loading="editPlanningModal.isSaving.value" @click="savePlanning"
-          >Salvar</UiButton
-        >
-      </template>
-    </UiModal>
+    <DemandEditPlanningModal
+      v-model="isEditPlanningModalOpen"
+      :ceiling-check="demandClassCeilingCheck"
+      :demand="demand"
+      @saved="refreshDemand"
+    />
 
     <!-- Modal: Editar Documentos da Contratação (inclusive demandas finalizadas) -->
-    <UiModal
-      v-model="editBiddingDocsModal.isOpen.value"
-      max-width="720px"
-      title="Editar Documentos da Contratação"
-      transparent-header
-    >
-      <UiAlert v-if="editBiddingDocsModal.error.value" class="mb-4" type="error" variant="soft">
-        {{ editBiddingDocsModal.error.value }}
-      </UiAlert>
-
-      <DemandBiddingDocumentsFields
-        v-model:dfd-number="bdDfdNumber"
-        v-model:reserve-note-number="bdReserveNoteNumber"
-        v-model:risk-matrix-number="bdRiskMatrixNumber"
-        :errors="bdErrors"
-      />
-
-      <template #actions>
-        <UiButton
-          :disabled="editBiddingDocsModal.isSaving.value"
-          variant="ghost"
-          @click="editBiddingDocsModal.close()"
-        >
-          Cancelar
-        </UiButton>
-        <UiButton
-          color="primary"
-          data-testid="btn-save-bidding-docs"
-          :loading="editBiddingDocsModal.isSaving.value"
-          @click="saveBiddingDocuments"
-        >
-          Salvar Documentos
-        </UiButton>
-      </template>
-    </UiModal>
+    <DemandEditBiddingDocsModal
+      v-model="isEditBiddingDocsModalOpen"
+      :demand="demand"
+      @saved="refreshDemand"
+    />
 
     <!-- Modal do Relatório de Homologação da Disputa -->
     <DemandDisputeReportModal v-model="isReportModalOpen" :demand="demand" :items="items" />
@@ -4293,196 +3329,21 @@
     />
 
     <!-- Modal de Substituição de Estabelecimento (Matriz ↔ Filial) na Demanda -->
-    <UiModal
-      v-model="replaceEstablishmentModal.isOpen.value"
-      max-width="560px"
-      persistent
-      title="Trocar Estabelecimento (Matriz ↔ Filial)"
-    >
-      <UiAlert
-        v-if="replaceEstablishmentModal.error.value"
-        class="mb-4"
-        size="sm"
-        type="error"
-        variant="soft"
-      >
-        {{ replaceEstablishmentModal.error.value }}
-      </UiAlert>
-
-      <div v-if="replaceEstablishmentModal.target.value" class="d-flex flex-column ga-3">
-        <UiAlert icon="building" size="sm" type="info" variant="soft">
-          Esta ação atualizará os lances (não empenhados) desta demanda que foram lançados com o
-          cadastro incorreto entre Matriz e Filial da mesma empresa (Raiz CNPJ:
-          <strong>{{ formatCnpjRoot(replaceEstablishmentModal.target.value.cnpj) }}</strong
-          >).
-        </UiAlert>
-
-        <div class="pa-3 rounded border">
-          <div class="text-caption text-grey font-weight-medium">Cadastro Atual na Demanda</div>
-          <div class="text-body-2 font-weight-bold mt-1">
-            {{ replaceEstablishmentModal.target.value.company_name }}
-          </div>
-          <div class="d-flex align-center ga-2 mt-1">
-            <span class="text-caption font-mono">{{
-              formatCnpj(replaceEstablishmentModal.target.value.cnpj)
-            }}</span>
-            <UiChip
-              v-if="getCnpjEstablishmentInfo(replaceEstablishmentModal.target.value.cnpj)"
-              :color="
-                getCnpjEstablishmentInfo(replaceEstablishmentModal.target.value.cnpj)
-                  ?.isHeadquarters
-                  ? 'info'
-                  : 'warning'
-              "
-              size="xs"
-              variant="soft"
-            >
-              {{
-                getCnpjEstablishmentInfo(replaceEstablishmentModal.target.value.cnpj)?.badgeLabel
-              }}
-            </UiChip>
-          </div>
-        </div>
-
-        <UiSelect
-          v-model="targetReplacementSupplierId"
-          item-title="title"
-          item-value="value"
-          :items="availableReplacementOptions"
-          label="Substituir pelo estabelecimento*"
-        />
-      </div>
-
-      <template #actions>
-        <UiButton
-          :disabled="replaceEstablishmentModal.isSaving.value"
-          variant="ghost"
-          @click="replaceEstablishmentModal.close()"
-        >
-          Cancelar
-        </UiButton>
-        <UiButton
-          color="warning"
-          :disabled="!targetReplacementSupplierId"
-          :loading="replaceEstablishmentModal.isSaving.value"
-          prepend-icon="swapHorizontal"
-          @click="handleConfirmReplaceEstablishment"
-        >
-          Confirmar Troca de CNPJ
-        </UiButton>
-      </template>
-    </UiModal>
+    <DemandReplaceEstablishmentModal
+      v-model="isReplaceEstablishmentModalOpen"
+      :demand-id="demandId"
+      :related-establishments="relatedEstablishmentsForReplacement"
+      :supplier="selectedSupplierForReplacement"
+      @replaced="refreshItems"
+    />
 
     <!-- Modal de Ajuste da Razão Social do Fornecedor nesta Demanda (Snapshot Histórico) -->
-    <UiModal
-      v-model="editSupplierSnapshotModal.isOpen.value"
-      max-width="560px"
-      persistent
-      title="Razão Social do Fornecedor nesta Demanda"
-    >
-      <UiAlert
-        v-if="editSupplierSnapshotModal.error.value"
-        class="mb-4"
-        size="sm"
-        type="error"
-        variant="soft"
-      >
-        {{ editSupplierSnapshotModal.error.value }}
-      </UiAlert>
-
-      <div v-if="editSupplierSnapshotModal.target.value" class="d-flex flex-column ga-3">
-        <UiAlert icon="info" size="sm" type="info" variant="soft">
-          Defina qual <strong>Razão Social</strong> este CNPJ (<strong>{{
-            formatCnpj(editSupplierSnapshotModal.target.value.cnpj)
-          }}</strong
-          >) utilizava na época desta licitação. Todos os lances, empenhos e relatórios desta
-          demanda exibirão o nome abaixo.
-        </UiAlert>
-
-        <div class="pa-3 rounded border bg-surface-variant">
-          <div class="text-caption text-medium-emphasis">
-            Razão Social Atual no Cadastro do Fornecedor:
-          </div>
-          <div class="text-body-2 font-weight-bold mt-1">
-            {{
-              editSupplierSnapshotModal.target.value.current_company_name ||
-              editSupplierSnapshotModal.target.value.company_name
-            }}
-          </div>
-          <div
-            v-if="
-              editSupplierSnapshotModal.target.value.former_company_names &&
-              editSupplierSnapshotModal.target.value.former_company_names.length > 0
-            "
-            class="mt-2 d-flex flex-wrap align-center ga-1"
-          >
-            <span class="text-caption text-medium-emphasis"
-              >Selecionar denominação registrada:</span
-            >
-            <UiChip
-              class="cursor-pointer"
-              color="primary"
-              size="xs"
-              variant="soft"
-              @click="
-                snapshotSupplierNameInput =
-                  editSupplierSnapshotModal.target.value.current_company_name ||
-                  editSupplierSnapshotModal.target.value.company_name
-              "
-            >
-              Atual:
-              {{
-                editSupplierSnapshotModal.target.value.current_company_name ||
-                editSupplierSnapshotModal.target.value.company_name
-              }}
-            </UiChip>
-            <UiChip
-              v-for="former in editSupplierSnapshotModal.target.value.former_company_names"
-              :key="former"
-              class="cursor-pointer"
-              color="secondary"
-              size="xs"
-              variant="soft"
-              @click="snapshotSupplierNameInput = former"
-            >
-              Anterior: {{ former }}
-            </UiChip>
-          </div>
-        </div>
-
-        <UiInput
-          v-model="snapshotSupplierNameInput"
-          label="Razão Social nesta Demanda *"
-          placeholder="Ex: XXX ME"
-        />
-
-        <UiCheckbox
-          v-model="alsoUpdateCurrentSupplierName"
-          density="compact"
-          hide-details
-          label="Atualizar também a Razão Social atual do fornecedor no cadastro geral (para novas licitações)"
-        />
-      </div>
-
-      <template #actions>
-        <UiButton
-          :disabled="editSupplierSnapshotModal.isSaving.value"
-          variant="ghost"
-          @click="editSupplierSnapshotModal.close()"
-        >
-          Cancelar
-        </UiButton>
-        <UiButton
-          color="primary"
-          :disabled="!snapshotSupplierNameInput.trim()"
-          :loading="editSupplierSnapshotModal.isSaving.value"
-          prepend-icon="check"
-          @click="handleConfirmSupplierSnapshot"
-        >
-          Salvar Razão Social na Demanda
-        </UiButton>
-      </template>
-    </UiModal>
+    <DemandSupplierSnapshotModal
+      v-model="isEditSupplierSnapshotModalOpen"
+      :demand-id="demandId"
+      :supplier="selectedSupplierForSnapshot"
+      @updated="refreshItems"
+    />
 
     <CreateEtpModal
       v-model="isCreateEtpModalOpen"

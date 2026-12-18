@@ -254,7 +254,6 @@ describe('Architecture & Decoupling Guardrails', () => {
       'app/components/iirgd/NewDemandModal.vue',
       'app/pages/admin/settings.vue',
       'app/pages/brands/[id].vue',
-      'app/pages/demands/[id]/index.vue',
       'app/pages/demands/[id]/items/[itemId].vue',
       'app/pages/iirgd/[id].vue',
       'app/pages/iirgd/citizens/[id].vue',

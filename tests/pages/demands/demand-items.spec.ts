@@ -134,151 +134,41 @@ mockNuxtImport('useLogger', () => () => ({
 }))
 
 describe('Demand Items Page', () => {
-  it('should resolve final unit and call saveToDemand with alias', async () => {
+  it('should open the Add Product modal when openAddModal is called', () => {
     const wrapper = shallowMount(DemandItemsPage)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const vm = wrapper.vm as any
 
-    vm.demandId = '123'
-    vm.isNewProductMode = false
-    vm.selectedProductId = 'prod-1'
-    vm.selectedUnitSearch = 'cx'
-    vm.selectedAliasId = 'alias-1'
-    vm.itemQuantity = 10
-    vm.itemReferencePrice = 5.5
-
-    // Mock allMeasurementUnits
-    vm.allMeasurementUnits = [
-      {
-        id: 'unit-1',
-        name: 'CX',
-        measurement_unit_aliases: [{ id: 'alias-1', code: 38, name: 'Caixa' }],
-      },
-    ]
-
-    await vm.saveToDemand()
-
-    expect(vm.saveError).toBe('')
-    expect(mockAddDemandItemWithDependencies).toHaveBeenCalledWith(
-      expect.objectContaining({
-        selectedAliasId: 'alias-1',
-      }),
-    )
-  })
-
-  it('should fail saveToDemand if alias is not selected or suggested', async () => {
-    const wrapper = shallowMount(DemandItemsPage)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const vm = wrapper.vm as any
-
-    vm.demandId = '123'
-    vm.isNewProductMode = false
-    vm.selectedProductId = 'prod-1'
-    vm.selectedUnitSearch = 'cx'
-    vm.selectedAliasId = null
-    vm.isSuggestingAlias = false
-    vm.itemQuantity = 10
-    vm.itemReferencePrice = 5.5
-
-    await vm.saveToDemand()
-
-    expect(vm.saveError).toBe('Selecione ou sugira um registro alternativo (alias) para o item.')
-  })
-
-  it('should successfully open the Add Modal without errors and reset alias state', async () => {
-    const wrapper = shallowMount(DemandItemsPage)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const vm = wrapper.vm as any
-
-    // Call the function
+    expect(vm.isModalOpen).toBe(false)
     vm.openAddModal()
-
-    // Check state
     expect(vm.isModalOpen).toBe(true)
-    expect(vm.selectedUnitSearch).toBe('')
-    expect(vm.selectedAliasId).toBe(null)
-    expect(vm.isSuggestingAlias).toBe(false)
-    expect(vm.suggestedAliasCode).toBe(null)
-    expect(vm.suggestedAliasName).toBe('')
-    expect(vm.selectedProductId).toBe(null)
-    expect(vm.newProductClassId).toBe(null)
-    expect(vm.isSuggestingClass).toBe(false)
-    expect(vm.suggestedClassId).toBe('')
-    expect(vm.suggestedClassName).toBe('')
-    expect(vm.newProductCatMat).toBe(null)
-    expect(vm.newProductCatBec).toBe(null)
   })
 
-  it('should pass product class, cat_mat, cat_bec, and suggested alias to addDemandItemWithDependencies', async () => {
+  it('should open extracted bidding docs, replace establishment and supplier snapshot modals', () => {
+    mockDemandData.value = {
+      id: 'demand-123',
+      name: 'Demanda de Teste',
+      status: 'homologation',
+    }
     const wrapper = shallowMount(DemandItemsPage)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const vm = wrapper.vm as any
 
-    vm.demandId = 'demand-123'
-    vm.isNewProductMode = true
-    vm.newProductName = 'Teclado Mecânico'
-    vm.newProductExpenseNatureId = '33903000'
-    vm.newProductClassId = '5915'
-    vm.isSuggestingClass = false
-    vm.newProductCatMat = 123456
-    vm.newProductCatBec = 78910
-    vm.selectedUnitSearch = 'un'
-    vm.isSuggestingAlias = true
-    vm.suggestedAliasCode = 201
-    vm.suggestedAliasName = 'Pacote 100'
-    vm.itemQuantity = 2
-    vm.itemReferencePrice = 150
+    vm.openEditBiddingDocs()
+    expect(vm.isEditBiddingDocsModalOpen).toBe(true)
 
-    await vm.saveToDemand()
+    const sampleSupplier = {
+      id: 'sup-1',
+      company_name: 'Fornecedor Teste LTDA',
+      cnpj: '12345678000190',
+    }
+    vm.openReplaceEstablishmentModal(sampleSupplier)
+    expect(vm.isReplaceEstablishmentModalOpen).toBe(true)
+    expect(vm.selectedSupplierForReplacement?.id).toBe('sup-1')
 
-    expect(mockAddDemandItemWithDependencies).toHaveBeenCalledWith(
-      expect.objectContaining({
-        demandId: 'demand-123',
-        isNewProductMode: true,
-        newProductName: 'Teclado Mecânico',
-        newProductExpenseNatureId: '33903000',
-        newProductClassId: '5915',
-        isSuggestingClass: false,
-        newProductCatMat: 123456,
-        newProductCatBec: 78910,
-        isSuggestingAlias: true,
-        suggestedAliasCode: 201,
-        suggestedAliasName: 'Pacote 100',
-      }),
-    )
-  })
-  it('should extract available product units and pre-select first unit when product is selected', async () => {
-    mockProductsList.value = [
-      {
-        id: 'prod-abc',
-        name: 'Caneta Esferográfica',
-        product_units: [
-          {
-            unit_id: 'unit-cx',
-            measurement_units: { id: 'unit-cx', name: 'Caixa com 50', legacy_alias: 'CX' },
-          },
-          {
-            unit_id: 'unit-un',
-            measurement_units: { id: 'unit-un', name: 'Unidade', legacy_alias: null },
-          },
-        ],
-      },
-    ]
-
-    const wrapper = shallowMount(DemandItemsPage)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const vm = wrapper.vm as any
-
-    // Select the product
-    vm.selectedProductId = 'prod-abc'
-    await wrapper.vm.$nextTick()
-
-    // Verify units belonging to the product are correctly extracted
-    expect(vm.availableUnitsForSelectedProduct).toHaveLength(2)
-    expect(vm.availableUnitsForSelectedProduct[0].name).toBe('Caixa com 50')
-
-    // Verify first unit was auto pre-selected
-    expect(vm.selectedUnitSearch).toBe('Caixa com 50')
+    vm.openEditSupplierSnapshotModal(sampleSupplier)
+    expect(vm.isEditSupplierSnapshotModalOpen).toBe(true)
+    expect(vm.selectedSupplierForSnapshot?.id).toBe('sup-1')
   })
 
   it('should render successfully with shallowMount', () => {
@@ -538,7 +428,7 @@ describe('Demand Items Page', () => {
     expect(vm.selectedItemForExecutionStatus.id).toBe('item-1')
   })
 
-  it('opens edit planning modal and populates form values', () => {
+  it('opens edit planning modal when openEditPlanning is called', () => {
     mockDemandData.value = {
       id: 'demand-123',
       name: 'Demanda de Teste',
@@ -554,62 +444,9 @@ describe('Demand Items Page', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const vm = wrapper.vm as any
 
+    expect(vm.isEditPlanningModalOpen).toBe(false)
     vm.openEditPlanning()
-    expect(vm.editPlanningModal.isOpen.value).toBe(true)
-    expect(vm.epProcess).toBe('058.00100793/2026-21')
-    expect(vm.epName).toBe('Demanda de Teste')
-  })
-
-  it('saves planning data calling updateDemand with payload', async () => {
-    mockDemandData.value = {
-      id: 'demand-123',
-      name: 'Demanda de Teste',
-      type: 'consumption',
-      process_number: '058.00100793/2026-21',
-      status: 'planning',
-    }
-
-    const wrapper = shallowMount(DemandItemsPage)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const vm = wrapper.vm as any
-
-    vm.openEditPlanning()
-    vm.epProcess = '058.00100793/2026-99'
-    await vm.savePlanning()
-
-    expect(mockUpdateDemandDb).toHaveBeenCalledWith(
-      'demand-123',
-      expect.objectContaining({
-        process_number: '058.00100793/2026-99',
-      }),
-    )
-  })
-
-  it('saves internal_process_number when user is admin', async () => {
-    mockDemandData.value = {
-      id: 'demand-123',
-      name: 'Demanda de Teste',
-      type: 'consumption',
-      internal_process_number: '2026-0001',
-      process_number: '058.00100793/2026-21',
-      status: 'planning',
-    }
-
-    const wrapper = shallowMount(DemandItemsPage)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const vm = wrapper.vm as any
-
-    vm.openEditPlanning()
-    expect(vm.epInternalProcess).toBe('2026-0001')
-    vm.epInternalProcess = '2026-0042'
-    await vm.savePlanning()
-
-    expect(mockUpdateDemandDb).toHaveBeenCalledWith(
-      'demand-123',
-      expect.objectContaining({
-        internal_process_number: '2026-0042',
-      }),
-    )
+    expect(vm.isEditPlanningModalOpen).toBe(true)
   })
 
   it('computes winning suppliers with commitments and alerts', () => {
