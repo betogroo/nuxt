@@ -1,4 +1,4 @@
-import { flushPromises, shallowMount } from '@vue/test-utils'
+import { mount, shallowMount } from '@vue/test-utils'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { ref } from 'vue'
@@ -14,17 +14,6 @@ mockNuxtImport('useAsyncData', () => () => ({
   refresh: vi.fn(),
 }))
 
-const toastSuccessMock = vi.fn()
-const toastErrorMock = vi.fn()
-mockNuxtImport('useToast', () => () => ({
-  success: toastSuccessMock,
-  error: toastErrorMock,
-  info: vi.fn(),
-  warning: vi.fn(),
-}))
-
-const createDemandMock = vi.fn().mockResolvedValue({ id: 'new-dem-1' })
-const deleteDemandMock = vi.fn().mockResolvedValue({})
 const fetchDemandsMock = vi.fn().mockResolvedValue({
   data: [
     {
@@ -42,10 +31,12 @@ const fetchDemandsMock = vi.fn().mockResolvedValue({
 
 mockNuxtImport('useDemands', () => () => ({
   fetchDemands: fetchDemandsMock,
-  createDemand: createDemandMock,
-  updateDemand: vi.fn().mockResolvedValue({}),
-  deleteDemand: deleteDemandMock,
-  restoreDemand: vi.fn().mockResolvedValue({}),
+  fetchDemandYears: vi.fn().mockResolvedValue([2026]),
+  fetchDemandDashboardSummary: vi.fn().mockResolvedValue({
+    totalActive: 1,
+    returnsCount: 0,
+    byStatus: { planning: 1 },
+  }),
 }))
 
 const canEditDemandMock = vi.fn().mockReturnValue(true)
@@ -56,9 +47,27 @@ mockNuxtImport('usePermissions', () => () => ({
   canDeleteDemand: canDeleteDemandMock,
 }))
 
-mockNuxtImport('useProfile', () => () => ({
-  profile: ref({ id: 'user-123', role: 'admin' }),
-}))
+const commonStubs = {
+  UiPageHeader: true,
+  UiMenu: true,
+  UiList: true,
+  UiListItem: true,
+  UiCard: true,
+  UiIcon: true,
+  UiChip: true,
+  UiSpacer: true,
+  UiInput: true,
+  UiSelect: true,
+  UiDivider: true,
+  UiActionButton: true,
+  UiButton: true,
+  UiTable: true,
+  UiPagination: true,
+  UiSwitch: true,
+  NuxtLink: true,
+  DemandFormModal: true,
+  DemandDeleteModal: true,
+}
 
 describe('Demands Index Page', () => {
   beforeEach(() => {
@@ -67,53 +76,35 @@ describe('Demands Index Page', () => {
 
   it('renders successfully with shallowMount', () => {
     const wrapper = shallowMount(DemandsIndexPage, {
-      global: {
-        stubs: {
-          PageHeader: true,
-          UiCard: true,
-          UiIcon: true,
-          UiChip: true,
-          UiSpacer: true,
-          UiInput: true,
-          UiSelect: true,
-          UiDivider: true,
-          UiActionButton: true,
-          UiButton: true,
-          UiTable: true,
-          UiPagination: true,
-          UiModal: true,
-          UiAlert: true,
-          UiSwitch: true,
-          NuxtLink: true,
-        },
-      },
+      global: { stubs: commonStubs },
     })
 
     expect(wrapper.exists()).toBe(true)
   })
 
+  it('opens and closes form modal with target demand', () => {
+    const wrapper = shallowMount(DemandsIndexPage, {
+      global: { stubs: commonStubs },
+    })
+
+    const vm = wrapper.vm as unknown as {
+      openFormModal: (item?: Record<string, unknown>) => void
+      isFormModalOpen: boolean
+      editingDemandItem: Record<string, unknown> | null
+    }
+
+    vm.openFormModal()
+    expect(vm.isFormModalOpen).toBe(true)
+    expect(vm.editingDemandItem).toBeNull()
+
+    const demand = { id: 'dem-1', name: 'Demanda Teste' }
+    vm.openFormModal(demand)
+    expect(vm.editingDemandItem).toEqual(demand)
+  })
+
   it('opens delete modal and sets demandToDelete correctly', () => {
     const wrapper = shallowMount(DemandsIndexPage, {
-      global: {
-        stubs: {
-          PageHeader: true,
-          UiCard: true,
-          UiIcon: true,
-          UiChip: true,
-          UiSpacer: true,
-          UiInput: true,
-          UiSelect: true,
-          UiDivider: true,
-          UiActionButton: true,
-          UiButton: true,
-          UiTable: true,
-          UiPagination: true,
-          UiModal: true,
-          UiAlert: true,
-          UiSwitch: true,
-          NuxtLink: true,
-        },
-      },
+      global: { stubs: commonStubs },
     })
 
     const vm = wrapper.vm as unknown as {
@@ -138,76 +129,9 @@ describe('Demands Index Page', () => {
     expect(vm.demandToDelete).toBeNull()
   })
 
-  it('handleConfirmDelete calls deleteDemand and shows success toast', async () => {
-    const wrapper = shallowMount(DemandsIndexPage, {
-      global: {
-        stubs: {
-          PageHeader: true,
-          UiCard: true,
-          UiIcon: true,
-          UiChip: true,
-          UiSpacer: true,
-          UiInput: true,
-          UiSelect: true,
-          UiDivider: true,
-          UiActionButton: true,
-          UiButton: true,
-          UiTable: true,
-          UiPagination: true,
-          UiModal: true,
-          UiAlert: true,
-          UiSwitch: true,
-          NuxtLink: true,
-        },
-      },
-    })
-
-    const vm = wrapper.vm as unknown as {
-      openDeleteModal: (demand: Record<string, unknown>) => void
-      handleConfirmDelete: () => Promise<void>
-      isDeleteModalOpen: boolean
-      isDeleting: boolean
-      demandToDelete: Record<string, unknown> | null
-    }
-
-    const testDemand = {
-      id: 'dem-99',
-      name: 'Demanda para Excluir',
-    }
-
-    vm.openDeleteModal(testDemand)
-    await vm.handleConfirmDelete()
-
-    expect(deleteDemandMock).toHaveBeenCalledWith('dem-99')
-    expect(toastSuccessMock).toHaveBeenCalledWith(
-      expect.stringContaining('Demanda "Demanda para Excluir" excluída com sucesso!'),
-    )
-    expect(vm.isDeleteModalOpen).toBe(false)
-    expect(vm.demandToDelete).toBeNull()
-  })
-
   it('checks canDelete correctly via usePermissions', () => {
     const wrapper = shallowMount(DemandsIndexPage, {
-      global: {
-        stubs: {
-          PageHeader: true,
-          UiCard: true,
-          UiIcon: true,
-          UiChip: true,
-          UiSpacer: true,
-          UiInput: true,
-          UiSelect: true,
-          UiDivider: true,
-          UiActionButton: true,
-          UiButton: true,
-          UiTable: true,
-          UiPagination: true,
-          UiModal: true,
-          UiAlert: true,
-          UiSwitch: true,
-          NuxtLink: true,
-        },
-      },
+      global: { stubs: commonStubs },
     })
 
     const vm = wrapper.vm as unknown as {
@@ -219,28 +143,9 @@ describe('Demands Index Page', () => {
     expect(canDeleteDemandMock).toHaveBeenCalledWith(testDemand)
   })
 
-  it('manages hideCompleted filter and clears it on clearAllFilters', async () => {
+  it('manages hideCompleted filter and clears it on clearAllFilters', () => {
     const wrapper = shallowMount(DemandsIndexPage, {
-      global: {
-        stubs: {
-          PageHeader: true,
-          UiCard: true,
-          UiIcon: true,
-          UiChip: true,
-          UiSpacer: true,
-          UiInput: true,
-          UiSelect: true,
-          UiDivider: true,
-          UiActionButton: true,
-          UiButton: true,
-          UiTable: true,
-          UiPagination: true,
-          UiModal: true,
-          UiAlert: true,
-          UiSwitch: true,
-          NuxtLink: true,
-        },
-      },
+      global: { stubs: commonStubs },
     })
 
     const vm = wrapper.vm as unknown as {
@@ -257,7 +162,6 @@ describe('Demands Index Page', () => {
     vm.hideCompleted = true
     expect(vm.hasActiveFilters).toBe(true)
 
-    // Turning on status completed turns off hideCompleted
     vm.toggleStatusFilter('completed')
     expect(vm.statusFilter).toBe('completed')
     expect(vm.hideCompleted).toBe(false)
@@ -268,114 +172,9 @@ describe('Demands Index Page', () => {
     expect(vm.hasActiveFilters).toBe(false)
   })
 
-  it('allows filling bidding document fields when creating a new bidding demand', async () => {
-    const wrapper = shallowMount(DemandsIndexPage, {
-      global: {
-        stubs: {
-          PageHeader: true,
-          UiCard: true,
-          UiIcon: true,
-          UiChip: true,
-          UiSpacer: true,
-          UiInput: true,
-          UiSelect: true,
-          UiDivider: true,
-          UiActionButton: true,
-          UiButton: true,
-          UiTable: true,
-          UiPagination: true,
-          UiModal: true,
-          UiAlert: true,
-          UiSwitch: true,
-          NuxtLink: true,
-          DemandCeilingStatusAlert: true,
-          DemandBiddingDocumentsFields: true,
-        },
-      },
-    })
-
-    const vm = wrapper.vm as unknown as {
-      modal: { open: (item?: Record<string, unknown>) => void }
-      name: string
-      type: 'consumption' | 'permanent'
-      modality: 'dispensation' | 'bidding'
-      dfdNumber: string
-      reserveNoteNumber: string
-      riskMatrixNumber: string
-      saveDemand: () => Promise<void>
-    }
-
-    vm.modal.open()
-    vm.name = 'Pregão Novo'
-    vm.type = 'consumption'
-    vm.modality = 'bidding'
-    vm.dfdNumber = '00012/2026'
-    vm.reserveNoteNumber = '2026nr00045'
-    vm.riskMatrixNumber = '00003/2026'
-    await wrapper.vm.$nextTick()
-
-    await vm.saveDemand()
-    await flushPromises()
-    expect(vm.errors).toEqual({})
-
-    expect(createDemandMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'Pregão Novo',
-        modality: 'bidding',
-        dfd_number: '00012/2026',
-        reserve_note_number: '2026NR00045',
-        risk_matrix_number: '00003/2026',
-      }),
-    )
-
-    createDemandMock.mockClear()
-    vm.modal.open()
-    vm.name = 'Dispensa Nova'
-    vm.type = 'consumption'
-    vm.modality = 'dispensation'
-    vm.dfdNumber = '00021/2026'
-    vm.reserveNoteNumber = '2026nr00099'
-    vm.riskMatrixNumber = '00024/2026'
-    await wrapper.vm.$nextTick()
-
-    await vm.saveDemand()
-    await flushPromises()
-
-    expect(createDemandMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'Dispensa Nova',
-        modality: 'dispensation',
-        dfd_number: '00021/2026',
-        reserve_note_number: '2026NR00099',
-        risk_matrix_number: '00024/2026',
-      }),
-    )
-  })
-
   it('renders unified stage tabs bar and toggles statusFilter on tab click', async () => {
-    const wrapper = shallowMount(DemandsIndexPage, {
-      global: {
-        stubs: {
-          UiPageHeader: true,
-          UiMenu: true,
-          UiList: true,
-          UiListItem: true,
-          UiCard: true,
-          UiIcon: true,
-          UiChip: true,
-          UiInput: true,
-          UiSelect: true,
-          UiDivider: true,
-          UiActionButton: true,
-          UiButton: true,
-          UiTable: true,
-          UiPagination: true,
-          UiModal: true,
-          UiAlert: true,
-          UiSwitch: true,
-          NuxtLink: true,
-        },
-      },
+    const wrapper = mount(DemandsIndexPage, {
+      global: { stubs: commonStubs },
     })
 
     const vm = wrapper.vm as unknown as {
