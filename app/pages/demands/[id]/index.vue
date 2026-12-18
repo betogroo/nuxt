@@ -1184,7 +1184,7 @@
   const targetReplacementSupplierId = ref<string | null>(null)
 
   const availableReplacementOptions = computed(() => {
-    const current = replaceEstablishmentModal.targetItem.value
+    const current = replaceEstablishmentModal.target.value
     if (!current) return []
     return getRelatedEstablishments(current).map((s) => {
       const info = getCnpjEstablishmentInfo(s.cnpj)
@@ -1203,7 +1203,7 @@
   }
 
   const handleConfirmReplaceEstablishment = async () => {
-    const fromSupplier = replaceEstablishmentModal.targetItem.value
+    const fromSupplier = replaceEstablishmentModal.target.value
     if (!fromSupplier || !targetReplacementSupplierId.value) return
     const toOption = availableReplacementOptions.value.find(
       (opt) => opt.value === targetReplacementSupplierId.value,
@@ -1219,6 +1219,7 @@
         toSupplierLabel: `${toOption.supplier.company_name} (${formatCnpj(toOption.supplier.cnpj)})`,
       })
       await refreshItems()
+      replaceEstablishmentModal.close()
       if (result.skippedCommittedCount > 0) {
         toast.warning(
           `${result.updatedCount} lance(s) migrado(s) para ${formatCnpj(toOption.supplier.cnpj)}. ${result.skippedCommittedCount} item(ns) já empenhado(s) foram mantidos.`,
@@ -1243,7 +1244,7 @@
   }
 
   const handleConfirmSupplierSnapshot = async () => {
-    const targetSupplier = editSupplierSnapshotModal.targetItem.value
+    const targetSupplier = editSupplierSnapshotModal.target.value
     if (!targetSupplier || !snapshotSupplierNameInput.value.trim()) return
 
     await editSupplierSnapshotModal.executeSave(async () => {
@@ -1254,6 +1255,7 @@
         alsoUpdateCurrentCompanyName: alsoUpdateCurrentSupplierName.value,
       })
       await refreshItems()
+      editSupplierSnapshotModal.close()
       toast.success('Razão Social do fornecedor nesta demanda atualizada com sucesso!')
     })
   }
@@ -4298,36 +4300,36 @@
       title="Trocar Estabelecimento (Matriz ↔ Filial)"
     >
       <UiAlert
-        v-if="replaceEstablishmentModal.saveError.value"
+        v-if="replaceEstablishmentModal.error.value"
         class="mb-4"
         size="sm"
         type="error"
         variant="soft"
       >
-        {{ replaceEstablishmentModal.saveError.value }}
+        {{ replaceEstablishmentModal.error.value }}
       </UiAlert>
 
-      <div v-if="replaceEstablishmentModal.targetItem.value" class="d-flex flex-column ga-3">
+      <div v-if="replaceEstablishmentModal.target.value" class="d-flex flex-column ga-3">
         <UiAlert icon="building" size="sm" type="info" variant="soft">
           Esta ação atualizará os lances (não empenhados) desta demanda que foram lançados com o
           cadastro incorreto entre Matriz e Filial da mesma empresa (Raiz CNPJ:
-          <strong>{{ formatCnpjRoot(replaceEstablishmentModal.targetItem.value.cnpj) }}</strong
+          <strong>{{ formatCnpjRoot(replaceEstablishmentModal.target.value.cnpj) }}</strong
           >).
         </UiAlert>
 
         <div class="pa-3 rounded border">
           <div class="text-caption text-grey font-weight-medium">Cadastro Atual na Demanda</div>
           <div class="text-body-2 font-weight-bold mt-1">
-            {{ replaceEstablishmentModal.targetItem.value.company_name }}
+            {{ replaceEstablishmentModal.target.value.company_name }}
           </div>
           <div class="d-flex align-center ga-2 mt-1">
             <span class="text-caption font-mono">{{
-              formatCnpj(replaceEstablishmentModal.targetItem.value.cnpj)
+              formatCnpj(replaceEstablishmentModal.target.value.cnpj)
             }}</span>
             <UiChip
-              v-if="getCnpjEstablishmentInfo(replaceEstablishmentModal.targetItem.value.cnpj)"
+              v-if="getCnpjEstablishmentInfo(replaceEstablishmentModal.target.value.cnpj)"
               :color="
-                getCnpjEstablishmentInfo(replaceEstablishmentModal.targetItem.value.cnpj)
+                getCnpjEstablishmentInfo(replaceEstablishmentModal.target.value.cnpj)
                   ?.isHeadquarters
                   ? 'info'
                   : 'warning'
@@ -4336,8 +4338,7 @@
               variant="soft"
             >
               {{
-                getCnpjEstablishmentInfo(replaceEstablishmentModal.targetItem.value.cnpj)
-                  ?.badgeLabel
+                getCnpjEstablishmentInfo(replaceEstablishmentModal.target.value.cnpj)?.badgeLabel
               }}
             </UiChip>
           </div>
@@ -4380,19 +4381,19 @@
       title="Razão Social do Fornecedor nesta Demanda"
     >
       <UiAlert
-        v-if="editSupplierSnapshotModal.saveError.value"
+        v-if="editSupplierSnapshotModal.error.value"
         class="mb-4"
         size="sm"
         type="error"
         variant="soft"
       >
-        {{ editSupplierSnapshotModal.saveError.value }}
+        {{ editSupplierSnapshotModal.error.value }}
       </UiAlert>
 
-      <div v-if="editSupplierSnapshotModal.targetItem.value" class="d-flex flex-column ga-3">
+      <div v-if="editSupplierSnapshotModal.target.value" class="d-flex flex-column ga-3">
         <UiAlert icon="info" size="sm" type="info" variant="soft">
           Defina qual <strong>Razão Social</strong> este CNPJ (<strong>{{
-            formatCnpj(editSupplierSnapshotModal.targetItem.value.cnpj)
+            formatCnpj(editSupplierSnapshotModal.target.value.cnpj)
           }}</strong
           >) utilizava na época desta licitação. Todos os lances, empenhos e relatórios desta
           demanda exibirão o nome abaixo.
@@ -4404,14 +4405,14 @@
           </div>
           <div class="text-body-2 font-weight-bold mt-1">
             {{
-              editSupplierSnapshotModal.targetItem.value.current_company_name ||
-              editSupplierSnapshotModal.targetItem.value.company_name
+              editSupplierSnapshotModal.target.value.current_company_name ||
+              editSupplierSnapshotModal.target.value.company_name
             }}
           </div>
           <div
             v-if="
-              editSupplierSnapshotModal.targetItem.value.former_company_names &&
-              editSupplierSnapshotModal.targetItem.value.former_company_names.length > 0
+              editSupplierSnapshotModal.target.value.former_company_names &&
+              editSupplierSnapshotModal.target.value.former_company_names.length > 0
             "
             class="mt-2 d-flex flex-wrap align-center ga-1"
           >
@@ -4425,18 +4426,18 @@
               variant="soft"
               @click="
                 snapshotSupplierNameInput =
-                  editSupplierSnapshotModal.targetItem.value.current_company_name ||
-                  editSupplierSnapshotModal.targetItem.value.company_name
+                  editSupplierSnapshotModal.target.value.current_company_name ||
+                  editSupplierSnapshotModal.target.value.company_name
               "
             >
               Atual:
               {{
-                editSupplierSnapshotModal.targetItem.value.current_company_name ||
-                editSupplierSnapshotModal.targetItem.value.company_name
+                editSupplierSnapshotModal.target.value.current_company_name ||
+                editSupplierSnapshotModal.target.value.company_name
               }}
             </UiChip>
             <UiChip
-              v-for="former in editSupplierSnapshotModal.targetItem.value.former_company_names"
+              v-for="former in editSupplierSnapshotModal.target.value.former_company_names"
               :key="former"
               class="cursor-pointer"
               color="secondary"

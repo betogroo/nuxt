@@ -10,16 +10,15 @@
   const demandId = route.params.id as string
   const supplierId = route.params.supplierId as string
 
-  const { fetchDemandDetails } = useDemands()
   const { fetchSupplierById } = useSuppliers()
   const { fetchDemandProducts } = useDemandProducts()
 
-  const { data: _demand } = useAsyncData(`demand-${demandId}`, () => fetchDemandDetails(demandId))
   const { data: supplier } = useAsyncData(`supplier-${supplierId}`, () =>
     fetchSupplierById(supplierId),
   )
-  const { data: demandProducts, pending } = useAsyncData(`demand-products-${demandId}`, () =>
-    fetchDemandProducts(demandId),
+  const { data: demandProducts, pending } = useAsyncData(
+    `demand-supplier-products-${demandId}-${supplierId}`,
+    () => fetchDemandProducts(demandId),
   )
 
   const wonItems = computed(() => {

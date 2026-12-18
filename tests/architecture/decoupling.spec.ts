@@ -345,4 +345,20 @@ describe('Architecture & Decoupling Guardrails', () => {
       INTENTIONAL_FIXED_VISUAL_ALLOWLIST,
     )
   })
+
+  it('17. forbids non-existent useFormModal properties (.saveError.value / .targetItem.value)', () => {
+    const wrongModalPropRegex = /\.(?:saveError|targetItem)\.value\b/
+
+    const violations = allAppFiles.filter((file) => {
+      if (!file.endsWith('.vue')) return false
+      const content = strippedContents.get(file) || ''
+      return wrongModalPropRegex.test(content)
+    })
+
+    assertRatchetedAllowlist(
+      'Valid useFormModal Properties (use .error.value and .target.value)',
+      violations,
+      [],
+    )
+  })
 })
