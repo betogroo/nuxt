@@ -202,7 +202,6 @@ describe('Architecture & Decoupling Guardrails', () => {
       'app/pages/commitments/[number].vue',
       'app/pages/commitments/index.vue',
       'app/pages/demands/reports.vue',
-      'app/pages/elections/[id]/index.vue',
     ] as const
 
     const pureHelperImportRegex =
@@ -257,7 +256,6 @@ describe('Architecture & Decoupling Guardrails', () => {
       'app/pages/brands/[id].vue',
       'app/pages/demands/[id]/index.vue',
       'app/pages/demands/[id]/items/[itemId].vue',
-      'app/pages/elections/[id]/index.vue',
       'app/pages/iirgd/[id].vue',
       'app/pages/iirgd/citizens/[id].vue',
     ] as const
