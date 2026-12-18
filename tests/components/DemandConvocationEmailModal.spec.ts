@@ -192,4 +192,23 @@ describe('DemandConvocationEmailModal', () => {
     await closeBtn!.trigger('click')
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([false])
   })
+
+  it('mounts cleanly without Vue prop warnings when demand and supplier are undefined', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const wrapper = mount(DemandConvocationEmailModal, {
+      props: {
+        modelValue: false,
+        demand: undefined,
+        supplier: undefined,
+      },
+      global: {
+        stubs: commonStubs,
+      },
+    })
+
+    expect(wrapper.exists()).toBe(true)
+    expect(warnSpy).not.toHaveBeenCalled()
+    warnSpy.mockRestore()
+  })
 })

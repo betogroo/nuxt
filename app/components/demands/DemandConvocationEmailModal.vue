@@ -10,11 +10,17 @@
     type SupplierForConvocationEmail,
   } from '~/utils/demandConvocationEmail'
 
-  const props = defineProps<{
-    modelValue: boolean
-    demand: DemandForConvocationEmail | null
-    supplier: SupplierForConvocationEmail | null
-  }>()
+  const props = withDefaults(
+    defineProps<{
+      modelValue: boolean
+      demand?: DemandForConvocationEmail | null
+      supplier?: SupplierForConvocationEmail | null
+    }>(),
+    {
+      demand: null,
+      supplier: null,
+    },
+  )
 
   const emit = defineEmits<{
     (e: 'update:modelValue', val: boolean): void

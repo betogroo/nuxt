@@ -19,6 +19,7 @@
   })
 
   const { fetchDemandCounts, fetchIssuedDemandsTrend } = useIirgdDemands()
+  const { palette: chartPalette } = useChartTheme()
 
   const { data: trendData, pending: trendPending } = useAsyncData(
     'iirgd-demand-trend',
@@ -56,7 +57,7 @@
       'Antecedentes Emitidos',
       'Erros',
     ],
-    colors: ['#2196F3', '#FF9800', '#1976D2', '#009688', '#4CAF50', '#4F46E5', '#F44336'],
+    colors: chartPalette.value.iirgdStatusColors,
     plotOptions: {
       pie: { donut: { size: '70%' } },
     },
@@ -76,7 +77,7 @@
 
   const trendChartOptions = computed(() => ({
     chart: { type: 'area', fontFamily: 'inherit', toolbar: { show: false } },
-    colors: ['#4CAF50'],
+    colors: [chartPalette.value.accents.success],
     dataLabels: { enabled: false },
     stroke: { curve: 'smooth', width: 2 },
     noData: {

@@ -167,7 +167,7 @@
 
 <style scoped>
   .bid-interval-preview-container {
-    border-color: #e2e8f0;
+    border-color: rgba(var(--v-border-color), 0.16);
   }
   .bid-interval-html-wrapper :deep(table) {
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);

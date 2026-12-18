@@ -77,8 +77,8 @@
 
   /* Tooltip High-Contrast Styling */
   .v-tooltip > .v-overlay__content {
-    background-color: #1e293b !important;
-    color: #ffffff !important;
+    background-color: rgb(var(--v-theme-on-surface-variant)) !important;
+    color: rgb(var(--v-theme-surface)) !important;
     font-size: 0.75rem !important;
     font-weight: 500 !important;
     line-height: 1.25 !important;
@@ -92,9 +92,9 @@
   }
 
   .v-theme--dark .v-tooltip > .v-overlay__content {
-    background-color: #334155 !important;
-    color: #f8fafc !important;
-    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    background-color: rgb(var(--v-theme-surface-variant)) !important;
+    color: rgb(var(--v-theme-on-surface-variant)) !important;
+    border: 1px solid rgba(var(--v-border-color), 0.18) !important;
   }
 
   /* Salvaguarda de Alto Contraste para .bg-surface-variant */

@@ -141,6 +141,8 @@
     return reportData.value?.items.filter((i) => i.count > 0) || []
   })
 
+  const { palette: chartPalette } = useChartTheme()
+
   const chartOptions = computed(() => ({
     chart: {
       type: 'bar',
@@ -155,20 +157,7 @@
         distributed: true,
       },
     },
-    colors: [
-      '#673ab7',
-      '#3f51b5',
-      '#2196f3',
-      '#03a9f4',
-      '#00bcd4',
-      '#009688',
-      '#4caf50',
-      '#8bc34a',
-      '#ffc107',
-      '#ff9800',
-      '#ff5722',
-      '#795548',
-    ],
+    colors: chartPalette.value.categoryColors,
     dataLabels: {
       enabled: true,
       textAnchor: 'start',
@@ -177,7 +166,7 @@
       style: {
         fontSize: '12px',
         fontWeight: 'bold',
-        colors: ['#374151'],
+        colors: [chartPalette.value.foreColor],
       },
     },
     xaxis: {

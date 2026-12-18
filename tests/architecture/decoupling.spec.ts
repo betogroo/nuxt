@@ -321,4 +321,28 @@ describe('Architecture & Decoupling Guardrails', () => {
       `Colisões de nome em app/components/ui/ (NUXT_B3011):\n${collisions.join('\n')}`,
     ).toEqual([])
   })
+
+  it('16. forbids hardcoded hex colors in <style> blocks of .vue files (use Vuetify theme tokens)', () => {
+    const INTENTIONAL_FIXED_VISUAL_ALLOWLIST = [
+      'app/components/elections/ElectionVoterCard.vue',
+      'app/components/elections/VirtualBallotBox.vue',
+    ] as const
+
+    const scriptBlockRegex = /<script\b[^>]*>[\s\S]*?<\/script>/gi
+    const styleBlockRegex = /<style\b[^>]*>([\s\S]*?)<\/style>/gi
+    const hexColorRegex = /#[0-9a-fA-F]{3,8}\b/
+
+    const violations = allAppFiles.filter((file) => {
+      if (!file.endsWith('.vue')) return false
+      const contentWithoutScript = (strippedContents.get(file) || '').replace(scriptBlockRegex, '')
+      const styleBlocks = Array.from(contentWithoutScript.matchAll(styleBlockRegex))
+      return styleBlocks.some((match) => hexColorRegex.test(match[1] || ''))
+    })
+
+    assertRatchetedAllowlist(
+      'No Hardcoded Hex Colors in <style> (use Vuetify theme tokens)',
+      violations,
+      INTENTIONAL_FIXED_VISUAL_ALLOWLIST,
+    )
+  })
 })
