@@ -519,72 +519,52 @@
       <!-- Cards de Métricas (KPIs) -->
       <UiRow class="mb-4" density="compact">
         <UiCol cols="12" lg="3" sm="6">
-          <UiCard class="pa-4 bg-red-lighten-5 border border-red-lighten-3">
-            <div class="d-flex align-center justify-space-between mb-1">
-              <span class="text-caption font-weight-bold text-red-darken-3 text-uppercase">
-                Total de Retenção de IR
-              </span>
-              <UiIcon color="error" name="badge" size="20" />
-            </div>
-            <div class="text-h5 font-weight-bold text-red-darken-4">
-              {{ formatCurrency(irSummary.totalIrRetentionAmount) }}
-            </div>
-            <div class="text-caption text-red-darken-2 mt-1">
-              Retido na fonte de fornecedores não-simples
-            </div>
-          </UiCard>
+          <UiStatCard
+            color="error"
+            highlight
+            icon="badge"
+            label="Total de Retenção de IR"
+            subtitle="Retido na fonte de fornecedores não-simples"
+            :value="formatCurrency(irSummary.totalIrRetentionAmount)"
+            value-color="error"
+            value-size="xl"
+          />
         </UiCol>
 
         <UiCol cols="12" lg="3" sm="6">
-          <UiCard class="pa-4 bg-blue-grey-lighten-5 border">
-            <div class="d-flex align-center justify-space-between mb-1">
-              <span class="text-caption font-weight-bold text-blue-grey-darken-3 text-uppercase">
-                Total Empenhado (NEs com IR)
-              </span>
-              <UiIcon color="primary" name="finances" size="20" />
-            </div>
-            <div class="text-h5 font-weight-bold text-blue-grey-darken-4">
-              {{ formatCurrency(irSummary.totalCommitmentAmount) }}
-            </div>
-            <div class="text-caption text-medium-emphasis mt-1">
-              Valor das NEs com NLs marcadas com IR
-            </div>
-          </UiCard>
+          <UiStatCard
+            color="primary"
+            highlight
+            icon="finances"
+            label="Total Empenhado (NEs com IR)"
+            subtitle="Valor das NEs com NLs marcadas com IR"
+            :value="formatCurrency(irSummary.totalCommitmentAmount)"
+            value-color="primary"
+            value-size="xl"
+          />
         </UiCol>
 
         <UiCol cols="12" lg="3" sm="6">
-          <UiCard class="pa-4 border">
-            <div class="d-flex align-center justify-space-between mb-1">
-              <span class="text-caption font-weight-bold text-medium-emphasis text-uppercase">
-                Qtd. Notas de Liquidação (NLs)
-              </span>
-              <UiIcon color="info" name="document" size="20" />
-            </div>
-            <div class="text-h5 font-weight-bold">
-              {{ irSummary.liquidationsCount }}
-            </div>
-            <div class="text-caption text-success mt-1">
-              {{ irSummary.paidLiquidationsCount }} pagas •
-              {{ irSummary.pendingLiquidationsCount }} pendentes
-            </div>
-          </UiCard>
+          <UiStatCard
+            color="info"
+            icon="document"
+            label="Qtd. Notas de Liquidação (NLs)"
+            :subtitle="`${irSummary.paidLiquidationsCount} pagas • ${irSummary.pendingLiquidationsCount} pendentes`"
+            subtitle-color="success"
+            :value="irSummary.liquidationsCount"
+            value-size="xl"
+          />
         </UiCol>
 
         <UiCol cols="12" lg="3" sm="6">
-          <UiCard class="pa-4 border">
-            <div class="d-flex align-center justify-space-between mb-1">
-              <span class="text-caption font-weight-bold text-medium-emphasis text-uppercase">
-                Fornecedores Impactados
-              </span>
-              <UiIcon color="secondary" name="account" size="20" />
-            </div>
-            <div class="text-h5 font-weight-bold">
-              {{ irSummary.suppliersCount }}
-            </div>
-            <div class="text-caption text-medium-emphasis mt-1">
-              Distribuição em {{ irSummary.commitmentsCount }} Notas de Empenho
-            </div>
-          </UiCard>
+          <UiStatCard
+            color="secondary"
+            icon="account"
+            label="Fornecedores Impactados"
+            :subtitle="`Distribuição em ${irSummary.commitmentsCount} Notas de Empenho`"
+            :value="irSummary.suppliersCount"
+            value-size="xl"
+          />
         </UiCol>
       </UiRow>
 
@@ -635,6 +615,26 @@
         </template>
 
         <UiTable :headers="irTableHeaders" :items="filteredIrRows" :loading="irPending">
+          <template #empty>
+            <UiEmptyState
+              compact
+              description="Ajuste o período, o status de pagamento da PD ou o termo de busca para localizar retenções de IR."
+              icon="receipt"
+              title="Nenhuma retenção de IR encontrada"
+            >
+              <UiButton
+                v-if="irSearchQuery.trim()"
+                color="primary"
+                prepend-icon="clear"
+                size="xs"
+                variant="soft"
+                @click="irSearchQuery = ''"
+              >
+                Limpar busca
+              </UiButton>
+            </UiEmptyState>
+          </template>
+
           <!-- Status de Pagamento -->
           <template #item-is_paid="{ item }">
             <UiChip
@@ -742,45 +742,44 @@
       <!-- Cards de Métricas da Execução -->
       <UiRow class="mb-4" density="compact">
         <UiCol cols="12" md="4" sm="6">
-          <UiCard class="pa-4 bg-indigo-lighten-5 border">
-            <span class="text-caption font-weight-bold text-indigo-darken-3 text-uppercase">
-              Total Empenhado (NEs)
-            </span>
-            <div class="text-h5 font-weight-bold text-indigo-darken-4 mt-1">
-              {{ formatCurrency(execSummary.totalCommittedAmount) }}
-            </div>
-            <div class="text-caption text-medium-emphasis mt-1">
-              {{ execSummary.commitmentsCount }} empenhos emitidos
-            </div>
-          </UiCard>
+          <UiStatCard
+            color="primary"
+            highlight
+            icon="finances"
+            label="Total Empenhado (NEs)"
+            :subtitle="`${execSummary.commitmentsCount} empenhos emitidos`"
+            :value="formatCurrency(execSummary.totalCommittedAmount)"
+            value-color="primary"
+            value-size="xl"
+          />
         </UiCol>
 
         <UiCol cols="12" md="4" sm="6">
-          <UiCard class="pa-4 bg-green-lighten-5 border">
-            <span class="text-caption font-weight-bold text-green-darken-3 text-uppercase">
-              Total Pago com OB
-            </span>
-            <div class="text-h5 font-weight-bold text-green-darken-4 mt-1">
-              {{ formatCurrency(execSummary.totalPaidCommitmentsAmount) }}
-            </div>
-            <div class="text-caption text-green-darken-2 mt-1">
-              {{ execSummary.paidCommitmentsCount }} empenhos pagos com OB
-            </div>
-          </UiCard>
+          <UiStatCard
+            color="success"
+            highlight
+            icon="checkCircle"
+            label="Total Pago com OB"
+            :subtitle="`${execSummary.paidCommitmentsCount} empenhos pagos com OB`"
+            subtitle-color="success"
+            :value="formatCurrency(execSummary.totalPaidCommitmentsAmount)"
+            value-color="success"
+            value-size="xl"
+          />
         </UiCol>
 
         <UiCol cols="12" md="4" sm="6">
-          <UiCard class="pa-4 bg-amber-lighten-5 border">
-            <span class="text-caption font-weight-bold text-amber-darken-3 text-uppercase">
-              Empenhos Pendentes de Pagamento
-            </span>
-            <div class="text-h5 font-weight-bold text-amber-darken-4 mt-1">
-              {{ execSummary.pendingCommitmentsCount }}
-            </div>
-            <div class="text-caption text-amber-darken-2 mt-1">
-              Aguardando emissão ou quitação de OB
-            </div>
-          </UiCard>
+          <UiStatCard
+            color="warning"
+            highlight
+            icon="clockOutline"
+            label="Empenhos Pendentes de Pagamento"
+            subtitle="Aguardando emissão ou quitação de OB"
+            subtitle-color="warning"
+            :value="execSummary.pendingCommitmentsCount"
+            value-color="warning"
+            value-size="xl"
+          />
         </UiCol>
       </UiRow>
 
@@ -828,6 +827,26 @@
         </template>
 
         <UiTable :headers="execTableHeaders" :items="filteredExecRows" :loading="execPending">
+          <template #empty>
+            <UiEmptyState
+              compact
+              description="Nenhuma Nota de Empenho encontrada para os critérios atuais."
+              icon="finances"
+              title="Nenhum empenho localizado"
+            >
+              <UiButton
+                v-if="execSearchQuery.trim()"
+                color="primary"
+                prepend-icon="clear"
+                size="xs"
+                variant="soft"
+                @click="execSearchQuery = ''"
+              >
+                Limpar busca
+              </UiButton>
+            </UiEmptyState>
+          </template>
+
           <!-- NE -->
           <template #item-commitment_number="{ item }">
             <NuxtLink

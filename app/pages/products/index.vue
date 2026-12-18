@@ -62,6 +62,19 @@
     resetPage()
   })
 
+  const hasActiveFilters = computed(
+    () =>
+      Boolean(searchQuery.value.trim()) ||
+      Boolean(selectedExpenseNature.value) ||
+      statusFilter.value !== 'active',
+  )
+
+  const clearProductFilters = () => {
+    searchQuery.value = ''
+    selectedExpenseNature.value = null
+    statusFilter.value = 'active'
+  }
+
   const modal = useModal()
   const { errors, defineField, resetForm, handleSubmit } = useZodForm(productFormSchema, {
     id: '',
@@ -329,6 +342,39 @@
         :items="products || []"
         :loading="pending"
       >
+        <template #empty>
+          <UiEmptyState
+            compact
+            :description="
+              hasActiveFilters
+                ? 'Tente limpar os filtros atuais ou buscar por outro nome, CATMAT ou CATBEC.'
+                : 'Comece cadastrando um produto individualmente ou importando em lote.'
+            "
+            icon="product"
+            title="Nenhum produto encontrado"
+          >
+            <UiButton
+              v-if="hasActiveFilters"
+              color="secondary"
+              prepend-icon="clear"
+              size="xs"
+              variant="soft"
+              @click="clearProductFilters"
+            >
+              Limpar filtros
+            </UiButton>
+            <UiButton
+              color="primary"
+              prepend-icon="add"
+              size="xs"
+              variant="solid"
+              @click="openAddModal"
+            >
+              Cadastrar Produto
+            </UiButton>
+          </UiEmptyState>
+        </template>
+
         <template #item-name="{ item }">
           <div class="d-flex flex-column ga-1">
             <NuxtLink

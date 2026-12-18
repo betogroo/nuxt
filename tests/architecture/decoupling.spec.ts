@@ -279,7 +279,7 @@ describe('Architecture & Decoupling Guardrails', () => {
     const violations = allAppFiles.filter((file) => {
       if (!file.endsWith('.vue')) return false
       const content = strippedContents.get(file) || ''
-      return /<Ui[A-Za-z]+[^>]*?\s+dense(?=[\s/>])/.test(content)
+      return /<Ui[A-Za-z]+(?:"[^"]*"|'[^']*'|[^>"'])*?\s+dense(?=[\s/>])/.test(content)
     })
 
     assertRatchetedAllowlist('Deprecated Vuetify dense prop on <Ui*>', violations, [])

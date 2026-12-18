@@ -392,146 +392,103 @@
     <!-- Cards de Resumo (KPIs) — Por Classe -->
     <UiRow v-if="activeView === 'class'" class="mb-4" density="compact">
       <UiCol cols="12" md="3" sm="6">
-        <UiCard class="h-100">
-          <div class="d-flex align-center justify-space-between mb-1">
-            <span class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
-              Teto por Classe ({{ selectedYear }})
-            </span>
-            <UiIcon color="primary" name="finances" size="20" />
-          </div>
-          <div class="text-h6 font-weight-bold text-primary">
-            {{ formatCurrency(reportData.ceilingAmount) }}
-          </div>
-          <div class="text-caption text-medium-emphasis">Limite anual por classe no exercício</div>
-        </UiCard>
+        <UiStatCard
+          color="primary"
+          icon="finances"
+          :label="`Teto por Classe (${selectedYear})`"
+          subtitle="Limite anual por classe no exercício"
+          :value="formatCurrency(reportData.ceilingAmount)"
+          value-color="primary"
+        />
       </UiCol>
 
       <UiCol cols="12" md="3" sm="6">
-        <UiCard class="h-100">
-          <div class="d-flex align-center justify-space-between mb-1">
-            <span class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
-              Classes com Empenho
-            </span>
-            <UiIcon color="teal" name="categories" size="20" />
-          </div>
-          <div class="text-h6 font-weight-bold text-high-emphasis">
-            {{ reportData.totalClassesWithCommitment }}
-          </div>
-          <div class="text-caption text-medium-emphasis">
-            {{ reportData.totalCommittedItems }} item(ns) com empenho emitido
-          </div>
-        </UiCard>
+        <UiStatCard
+          color="teal"
+          icon="categories"
+          label="Classes com Empenho"
+          :subtitle="`${reportData.totalCommittedItems} item(ns) com empenho emitido`"
+          :value="reportData.totalClassesWithCommitment"
+        />
       </UiCol>
 
       <UiCol cols="12" md="3" sm="6">
-        <UiCard class="h-100">
-          <div class="d-flex align-center justify-space-between mb-1">
-            <span class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
-              Acumulado Gasto no Ano
-            </span>
-            <UiIcon color="success" name="currency" size="20" />
-          </div>
-          <div class="text-h6 font-weight-bold text-success">
-            {{ formatCurrency(reportData.grandTotalSpent) }}
-          </div>
-          <div class="text-caption text-medium-emphasis">
-            Soma dos resultados de disputa empenhados
-          </div>
-        </UiCard>
+        <UiStatCard
+          color="success"
+          icon="currency"
+          label="Acumulado Gasto no Ano"
+          subtitle="Soma dos resultados de disputa empenhados"
+          :value="formatCurrency(reportData.grandTotalSpent)"
+          value-color="success"
+        />
       </UiCol>
 
       <UiCol cols="12" md="3" sm="6">
-        <UiCard class="h-100">
-          <div class="d-flex align-center justify-space-between mb-1">
-            <span class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
-              Maior Consumo no Ano
-            </span>
-            <UiIcon color="warning" name="trendingUp" size="20" />
-          </div>
-          <div class="text-subtitle-1 font-weight-bold text-truncate">
-            {{
-              topSpentClass
-                ? `${topSpentClass.classId} (${formatCurrency(topSpentClass.accumulatedSpent)})`
-                : '—'
-            }}
-          </div>
-          <div class="text-caption text-medium-emphasis text-truncate">
-            {{ topSpentClass ? topSpentClass.className : 'Nenhum empenho registrado no ano' }}
-          </div>
-        </UiCard>
+        <UiStatCard
+          color="warning"
+          icon="trendingUp"
+          label="Maior Consumo no Ano"
+          :subtitle="topSpentClass ? topSpentClass.className : 'Nenhum empenho registrado no ano'"
+          truncate
+          :value="
+            topSpentClass
+              ? `${topSpentClass.classId} (${formatCurrency(topSpentClass.accumulatedSpent)})`
+              : '—'
+          "
+          value-size="md"
+        />
       </UiCol>
     </UiRow>
 
     <!-- Cards de Resumo (KPIs) — Por Natureza de Despesa (Sem Teto) -->
     <UiRow v-else class="mb-4" density="compact">
       <UiCol cols="12" md="3" sm="6">
-        <UiCard class="h-100">
-          <div class="d-flex align-center justify-space-between mb-1">
-            <span class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
-              Naturezas com Empenho
-            </span>
-            <UiIcon color="orange" name="finances" size="20" />
-          </div>
-          <div class="text-h6 font-weight-bold text-high-emphasis">
-            {{ natureReportData.totalNaturesWithCommitment }}
-          </div>
-          <div class="text-caption text-medium-emphasis">
-            Naturezas de despesa no exercício {{ selectedYear }}
-          </div>
-        </UiCard>
+        <UiStatCard
+          color="orange"
+          icon="finances"
+          label="Naturezas com Empenho"
+          :subtitle="`Naturezas de despesa no exercício ${selectedYear}`"
+          :value="natureReportData.totalNaturesWithCommitment"
+        />
       </UiCol>
 
       <UiCol cols="12" md="3" sm="6">
-        <UiCard class="h-100">
-          <div class="d-flex align-center justify-space-between mb-1">
-            <span class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
-              Itens Empenhados
-            </span>
-            <UiIcon color="teal" name="categories" size="20" />
-          </div>
-          <div class="text-h6 font-weight-bold text-high-emphasis">
-            {{ natureReportData.totalCommittedItems }}
-          </div>
-          <div class="text-caption text-medium-emphasis">Itens com empenho emitido no ano</div>
-        </UiCard>
+        <UiStatCard
+          color="teal"
+          icon="categories"
+          label="Itens Empenhados"
+          subtitle="Itens com empenho emitido no ano"
+          :value="natureReportData.totalCommittedItems"
+        />
       </UiCol>
 
       <UiCol cols="12" md="3" sm="6">
-        <UiCard class="h-100">
-          <div class="d-flex align-center justify-space-between mb-1">
-            <span class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
-              Acumulado Gasto no Ano
-            </span>
-            <UiIcon color="success" name="currency" size="20" />
-          </div>
-          <div class="text-h6 font-weight-bold text-success">
-            {{ formatCurrency(natureReportData.grandTotalSpent) }}
-          </div>
-          <div class="text-caption text-medium-emphasis">
-            Soma dos resultados de disputa empenhados
-          </div>
-        </UiCard>
+        <UiStatCard
+          color="success"
+          icon="currency"
+          label="Acumulado Gasto no Ano"
+          subtitle="Soma dos resultados de disputa empenhados"
+          :value="formatCurrency(natureReportData.grandTotalSpent)"
+          value-color="success"
+        />
       </UiCol>
 
       <UiCol cols="12" md="3" sm="6">
-        <UiCard class="h-100">
-          <div class="d-flex align-center justify-space-between mb-1">
-            <span class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
-              Maior Natureza no Ano
-            </span>
-            <UiIcon color="warning" name="trendingUp" size="20" />
-          </div>
-          <div class="text-subtitle-1 font-weight-bold text-truncate">
-            {{
-              topSpentNature
-                ? `${topSpentNature.natureId} (${formatCurrency(topSpentNature.accumulatedSpent)})`
-                : '—'
-            }}
-          </div>
-          <div class="text-caption text-medium-emphasis text-truncate">
-            {{ topSpentNature ? topSpentNature.natureName : 'Nenhum empenho registrado no ano' }}
-          </div>
-        </UiCard>
+        <UiStatCard
+          color="warning"
+          icon="trendingUp"
+          label="Maior Natureza no Ano"
+          :subtitle="
+            topSpentNature ? topSpentNature.natureName : 'Nenhum empenho registrado no ano'
+          "
+          truncate
+          :value="
+            topSpentNature
+              ? `${topSpentNature.natureId} (${formatCurrency(topSpentNature.accumulatedSpent)})`
+              : '—'
+          "
+          value-size="md"
+        />
       </UiCol>
     </UiRow>
 
@@ -624,16 +581,23 @@
         :loading="pending"
       >
         <template #empty>
-          <div class="text-center pa-8 text-medium-emphasis">
-            <UiIcon class="mb-2" color="grey" name="info" size="36" />
-            <div class="font-weight-medium">
-              Nenhuma classe com empenho emitido encontrada para o exercício de {{ selectedYear }}.
-            </div>
-            <div class="text-caption mt-1">
-              Apenas classes que possuam itens com empenho emitido e valor vencedor na disputa são
-              exibidas neste relatório.
-            </div>
-          </div>
+          <UiEmptyState
+            compact
+            description="Apenas classes que possuam itens com empenho emitido e valor vencedor na disputa são exibidas neste relatório."
+            icon="info"
+            :title="`Nenhuma classe com empenho emitido encontrada para o exercício de ${selectedYear}.`"
+          >
+            <UiButton
+              v-if="searchQuery.trim()"
+              color="primary"
+              prepend-icon="clear"
+              size="xs"
+              variant="soft"
+              @click="searchQuery = ''"
+            >
+              Limpar filtro
+            </UiButton>
+          </UiEmptyState>
         </template>
 
         <template #item-classId="{ item }">
@@ -720,17 +684,23 @@
         :loading="pending"
       >
         <template #empty>
-          <div class="text-center pa-8 text-medium-emphasis">
-            <UiIcon class="mb-2" color="grey" name="info" size="36" />
-            <div class="font-weight-medium">
-              Nenhuma natureza de despesa com empenho emitido encontrada para o exercício de
-              {{ selectedYear }}.
-            </div>
-            <div class="text-caption mt-1">
-              Apenas naturezas que possuam itens com empenho emitido e valor vencedor na disputa são
-              exibidas neste relatório.
-            </div>
-          </div>
+          <UiEmptyState
+            compact
+            description="Apenas naturezas que possuam itens com empenho emitido e valor vencedor na disputa são exibidas neste relatório."
+            icon="info"
+            :title="`Nenhuma natureza de despesa com empenho emitido encontrada para o exercício de ${selectedYear}.`"
+          >
+            <UiButton
+              v-if="searchQuery.trim()"
+              color="primary"
+              prepend-icon="clear"
+              size="xs"
+              variant="soft"
+              @click="searchQuery = ''"
+            >
+              Limpar filtro
+            </UiButton>
+          </UiEmptyState>
         </template>
 
         <template #item-natureId="{ item }">

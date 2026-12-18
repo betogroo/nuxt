@@ -387,6 +387,26 @@
               ]"
               :items="sortedCeilingEntries"
             >
+              <template #empty>
+                <UiEmptyState
+                  compact
+                  description="Informe o ano do exercício e o valor acima ou restaure o teto padrão de 2026."
+                  icon="finances"
+                  title="Nenhum teto anual cadastrado"
+                >
+                  <UiButton
+                    color="primary"
+                    :loading="isSavingCeiling"
+                    prepend-icon="refresh"
+                    size="xs"
+                    variant="soft"
+                    @click="onRestore2026Default"
+                  >
+                    Restaurar Teto Padrão 2026
+                  </UiButton>
+                </UiEmptyState>
+              </template>
+
               <template #item-year="{ item }">
                 <div class="d-flex align-center ga-2">
                   <UiChip

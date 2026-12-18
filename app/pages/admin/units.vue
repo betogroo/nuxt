@@ -349,6 +349,25 @@
           :items="activeUnits"
           :loading="unitsPending"
         >
+          <template #empty>
+            <UiEmptyState
+              compact
+              description="Cadastre uma unidade de medida oficial e vincule seus registros alternativos."
+              icon="balance"
+              title="Nenhuma unidade oficial cadastrada"
+            >
+              <UiButton
+                color="primary"
+                prepend-icon="add"
+                size="xs"
+                variant="solid"
+                @click="openAddModal"
+              >
+                Nova Unidade
+              </UiButton>
+            </UiEmptyState>
+          </template>
+
           <template #item-aliases="{ item }">
             <div v-if="item.measurement_unit_aliases?.length > 0" class="d-flex flex-wrap gap-1">
               <UiChip
@@ -411,6 +430,25 @@
           :items="allAliases || []"
           :loading="aliasesPending"
         >
+          <template #empty>
+            <UiEmptyState
+              compact
+              description="Cadastre códigos e descrições alternativas para vinculação às unidades oficiais."
+              icon="categories"
+              title="Nenhum registro alternativo cadastrado"
+            >
+              <UiButton
+                color="primary"
+                prepend-icon="add"
+                size="xs"
+                variant="solid"
+                @click="openAddAliasModal"
+              >
+                Novo Registro
+              </UiButton>
+            </UiEmptyState>
+          </template>
+
           <template #item-units="{ item }">
             <div v-if="item.measurement_units?.length > 0" class="d-flex flex-wrap gap-1">
               <UiChip

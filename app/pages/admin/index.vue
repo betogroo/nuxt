@@ -183,30 +183,17 @@
       <!-- 1. Faixa Compacta de Indicadores -->
       <UiRow class="mb-5" density="compact">
         <UiCol v-for="card in metricCards" :key="card.id" cols="6" lg="2" md="4" sm="4">
-          <UiCard
-            border
-            class="kpi-compact-card h-100"
-            :class="{ 'kpi-compact-card--highlight': card.highlight }"
-            elevation="0"
-            rounded="lg"
+          <UiStatCard
+            clickable
+            :color="card.color"
+            compact
+            :highlight="card.highlight"
+            :icon="card.icon"
+            :label="card.label"
             :to="card.id === 'pending' ? undefined : card.to"
+            :value="card.value"
             @click="handleMetricClick(card)"
-          >
-            <div class="d-flex align-center gap-3">
-              <UiAvatar :color="card.color" rounded="lg" size="36" variant="soft">
-                <UiIcon :name="card.icon" size="18" />
-              </UiAvatar>
-              <div class="min-w-0">
-                <div class="text-h6 font-weight-bold lh-1" :class="`text-${card.color}`">
-                  <UiSkeletonLoader v-if="card.value === undefined" type="text" width="32" />
-                  <span v-else>{{ card.value }}</span>
-                </div>
-                <div class="text-caption text-medium-emphasis text-truncate">
-                  {{ card.label }}
-                </div>
-              </div>
-            </div>
-          </UiCard>
+          />
         </UiCol>
       </UiRow>
 
@@ -313,18 +300,16 @@
           </template>
         </UiList>
 
-        <div v-else class="text-center py-10">
-          <UiAvatar class="mb-3" color="default" rounded="circle" size="52" variant="soft">
-            <UiIcon name="search" size="24" />
-          </UiAvatar>
-          <div class="text-subtitle-2 font-weight-bold mb-1">Nenhuma configuração encontrada</div>
-          <div class="text-caption text-medium-emphasis mb-4">
-            Tente buscar por outro termo como "unidades", "minuta", "sla" ou "backup".
-          </div>
+        <UiEmptyState
+          v-else
+          description='Tente buscar por outro termo como "unidades", "minuta", "sla" ou "backup".'
+          icon="search"
+          title="Nenhuma configuração encontrada"
+        >
           <UiButton color="primary" size="sm" variant="soft" @click="clearSearch">
             Voltar ao painel
           </UiButton>
-        </div>
+        </UiEmptyState>
       </UiCard>
 
       <!-- 3. Painel Principal por Abas de Contexto -->
@@ -415,7 +400,7 @@
                 Revise os cadastros sugeridos pelos usuários e solicitações de retorno de demandas.
               </div>
 
-              <UiRow v-if="pendingItems.length > 0" class="mb-2" dense>
+              <UiRow v-if="pendingItems.length > 0" class="mb-2" density="compact">
                 <UiCol v-for="item in pendingItems" :key="item.id" cols="12" md="4" sm="6">
                   <div
                     class="d-flex align-center justify-space-between pa-3 rounded-lg bg-surface border"
@@ -716,12 +701,12 @@
                 </UiTimeline>
               </div>
 
-              <div
-                v-else
-                class="d-flex flex-column align-center py-10 rounded-lg border text-medium-emphasis"
-              >
-                <UiIcon class="mb-2" name="history" size="32" />
-                <span class="text-body-2">Nenhuma atividade registrada recentemente.</span>
+              <div v-else class="rounded-lg border">
+                <UiEmptyState
+                  compact
+                  icon="history"
+                  title="Nenhuma atividade registrada recentemente."
+                />
               </div>
             </UiCol>
           </UiRow>
@@ -739,26 +724,6 @@
   .admin-global-search {
     min-width: 240px;
     max-width: 360px;
-  }
-
-  .kpi-compact-card {
-    transition:
-      transform 0.15s ease,
-      box-shadow 0.15s ease,
-      border-color 0.15s ease;
-    text-decoration: none;
-    cursor: pointer;
-    border: 1px solid rgba(var(--v-border-color), 0.12);
-  }
-
-  .kpi-compact-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06) !important;
-  }
-
-  .kpi-compact-card--highlight {
-    border-color: rgba(var(--v-theme-warning), 0.45) !important;
-    background-color: rgba(var(--v-theme-warning), 0.03) !important;
   }
 
   .backup-spotlight-card {
@@ -781,10 +746,6 @@
 
   .module-list-item {
     transition: background-color 0.15s ease;
-  }
-
-  .lh-1 {
-    line-height: 1.15;
   }
 
   .min-w-0 {

@@ -168,6 +168,39 @@
         :items="citizens || []"
         :loading="pending"
       >
+        <template #empty>
+          <UiEmptyState
+            compact
+            :description="
+              searchQuery.trim()
+                ? 'Verifique o Nome, RG ou CPF informado ou limpe a busca.'
+                : 'Cadastre um novo cidadão para iniciar o histórico de solicitações.'
+            "
+            icon="usersGroup"
+            title="Nenhum cidadão encontrado"
+          >
+            <UiButton
+              v-if="searchQuery.trim()"
+              color="secondary"
+              prepend-icon="clear"
+              size="xs"
+              variant="soft"
+              @click="searchQuery = ''"
+            >
+              Limpar busca
+            </UiButton>
+            <UiButton
+              color="primary"
+              prepend-icon="add"
+              size="xs"
+              variant="solid"
+              @click="openAddModal"
+            >
+              Adicionar Cidadão
+            </UiButton>
+          </UiEmptyState>
+        </template>
+
         <template #item-name="{ item }">
           <NuxtLink
             class="text-decoration-none text-primary font-weight-bold"

@@ -147,6 +147,17 @@
     resetPage()
   })
 
+  const hasActiveFilters = computed(
+    () =>
+      Boolean(searchQuery.value.trim()) ||
+      Boolean(stationCode.value && stationCode.value !== 'Todos'),
+  )
+
+  const clearFilters = () => {
+    searchQuery.value = ''
+    stationCode.value = null
+  }
+
   // Chunk logic
   const consultadosRgsChunks = computed(() => {
     if (group.value !== 'consulted') return []
@@ -461,6 +472,40 @@
         </div>
 
         <UiTable :headers="tableHeaders" :items="demands" :loading="pending">
+          <template #empty>
+            <UiEmptyState
+              compact
+              :description="
+                hasActiveFilters
+                  ? 'Nenhuma demanda corresponde aos filtros selecionados nesta etapa.'
+                  : 'Não há demandas registradas nesta etapa no momento.'
+              "
+              icon="recordsList"
+              :title="`Nenhuma demanda em ${titles[group] || 'lista'}`"
+            >
+              <UiButton
+                v-if="hasActiveFilters"
+                color="secondary"
+                prepend-icon="clear"
+                size="xs"
+                variant="soft"
+                @click="clearFilters"
+              >
+                Limpar filtros
+              </UiButton>
+              <UiButton
+                v-if="group === 'in-progress'"
+                color="primary"
+                prepend-icon="add"
+                size="xs"
+                variant="solid"
+                @click="isNewDemandModalOpen = true"
+              >
+                Nova Demanda
+              </UiButton>
+            </UiEmptyState>
+          </template>
+
           <template #header-select>
             <div class="d-flex justify-center">
               <UiCheckbox

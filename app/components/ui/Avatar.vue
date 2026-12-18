@@ -2,7 +2,7 @@
   import { computed } from 'vue'
 
   defineOptions({ inheritAttrs: false })
-  const props = defineProps<{ variant?: string; size?: string }>()
+  const props = defineProps<{ variant?: string; size?: string | number }>()
 
   const vuetifyVariant = computed(() => {
     const variant = props.variant
@@ -15,7 +15,7 @@
 </script>
 
 <template>
-  <v-avatar v-bind="$attrs" :variant="vuetifyVariant">
+  <v-avatar v-bind="$attrs" :size="size" :variant="vuetifyVariant">
     <template v-for="(_, name) in $slots" #[name]="slotData">
       <slot :name="name" v-bind="slotData || {}" />
     </template>

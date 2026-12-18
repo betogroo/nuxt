@@ -28,6 +28,11 @@ const mockMetrics = {
 mockNuxtImport('useAdminDashboard', () => () => ({
   fetchDashboardMetrics: vi.fn().mockResolvedValue(mockMetrics),
   getLogColor: vi.fn().mockReturnValue('primary'),
+  getBackupHealth: vi.fn().mockReturnValue({
+    status: 'ok',
+    color: 'success',
+    label: 'Backup em dia',
+  }),
 }))
 
 mockNuxtImport('useAsyncData', () => () => ({
@@ -41,6 +46,7 @@ mockNuxtImport('usePendingTasks', () => () => ({
   pendingExpenseNaturesCount: ref(1),
   pendingProductClassesCount: ref(0),
   pendingCharacteristicKeysCount: ref(0),
+  pendingBrandsCount: ref(0),
   pendingIirgdDocumentTypesCount: ref(3),
   pendingReturnsCount: ref(0),
   totalPending: ref(6),
@@ -67,6 +73,13 @@ describe('Admin Index Page', () => {
           UiExpandTransition: true,
           UiSkeletonLoader: true,
           UiProgressCircular: true,
+          UiStatCard: true,
+          UiEmptyState: true,
+          UiTabs: true,
+          UiTab: true,
+          UiList: true,
+          UiListItem: true,
+          UiDivider: true,
         },
       },
     })
@@ -96,32 +109,33 @@ describe('Admin Index Page', () => {
     const wrapper = createWrapper()
     const vm = wrapper.vm as unknown as {
       searchQuery: string
-      filteredModules: Array<{ id: string; title: string }>
+      searchResults: Array<{ id: string; title: string }>
     }
 
-    expect(vm.filteredModules.length).toBeGreaterThan(5)
+    expect(vm.searchResults).toHaveLength(0)
 
     vm.searchQuery = 'SLA'
-    expect(vm.filteredModules).toHaveLength(1)
-    expect(vm.filteredModules[0].id).toBe('iirgd-settings')
+    expect(vm.searchResults).toHaveLength(1)
+    expect(vm.searchResults[0]?.id).toBe('iirgd-settings')
 
     vm.searchQuery = 'backup'
-    expect(vm.filteredModules).toHaveLength(1)
-    expect(vm.filteredModules[0].id).toBe('backup')
+    expect(vm.searchResults).toHaveLength(1)
+    expect(vm.searchResults[0]?.id).toBe('backup')
   })
 
-  it('should filter modules by category filter chip', async () => {
+  it('should partition modules by context tabs', () => {
     const wrapper = createWrapper()
     const vm = wrapper.vm as unknown as {
-      activeCategoryFilter: 'all' | 'catalog' | 'iirgd' | 'governance'
-      filteredModules: Array<{ id: string; category: string }>
+      catalogModules: Array<{ id: string; category: string }>
+      iirgdModules: Array<{ id: string; category: string }>
+      templateModules: Array<{ id: string; category: string }>
+      governanceModules: Array<{ id: string; category: string }>
     }
 
-    vm.activeCategoryFilter = 'iirgd'
-    expect(vm.filteredModules.every((m) => m.category === 'iirgd')).toBe(true)
-
-    vm.activeCategoryFilter = 'governance'
-    expect(vm.filteredModules.every((m) => m.category === 'governance')).toBe(true)
+    expect(vm.catalogModules.every((m) => m.category === 'catalog')).toBe(true)
+    expect(vm.iirgdModules.every((m) => m.category === 'iirgd')).toBe(true)
+    expect(vm.templateModules.every((m) => m.category === 'templates')).toBe(true)
+    expect(vm.governanceModules.every((m) => m.category === 'governance')).toBe(true)
   })
 
   it('should execute handleRefresh without error', async () => {

@@ -232,6 +232,8 @@ describe('Products Admin Page', () => {
           UiSwitch: true,
           UiAutocomplete: true,
           ProductDuplicateModal: true,
+          ProductBatchAddModal: true,
+          ProductTransferToDemandModal: true,
         },
       },
     })
@@ -273,5 +275,28 @@ describe('Products Admin Page', () => {
 
     await vm.onBatchSaved(3)
     expect(mockToastSuccess).toHaveBeenCalledWith(expect.stringContaining('3 produtos cadastrados'))
+  })
+
+  it('tracks hasActiveFilters and resets all filters via clearProductFilters', () => {
+    const wrapper = shallowMount(ProductsPage)
+    const vm = wrapper.vm as unknown as {
+      searchQuery: string
+      selectedExpenseNature: string | null
+      statusFilter: string
+      hasActiveFilters: boolean
+      clearProductFilters: () => void
+    }
+
+    expect(vm.hasActiveFilters).toBe(false)
+    vm.searchQuery = 'Caneta'
+    vm.selectedExpenseNature = '33903000'
+    vm.statusFilter = 'inactive'
+    expect(vm.hasActiveFilters).toBe(true)
+
+    vm.clearProductFilters()
+    expect(vm.searchQuery).toBe('')
+    expect(vm.selectedExpenseNature).toBeNull()
+    expect(vm.statusFilter).toBe('active')
+    expect(vm.hasActiveFilters).toBe(false)
   })
 })

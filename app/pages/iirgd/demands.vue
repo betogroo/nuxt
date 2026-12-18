@@ -351,14 +351,33 @@
             />
           </template>
 
-          <template #no-data>
-            <div class="pa-6 text-center">
-              <UiIcon class="text-medium-emphasis mb-2" name="search" size="xl" />
-              <div class="text-subtitle-1 font-weight-medium">Nenhuma demanda encontrada</div>
-              <div class="text-body-2 text-medium-emphasis mt-1">
-                Tente ajustar os filtros ou digitar um termo diferente de busca.
-              </div>
-            </div>
+          <template #empty>
+            <UiEmptyState
+              compact
+              description="Tente ajustar os filtros ou digitar um termo diferente de busca."
+              icon="search"
+              title="Nenhuma demanda encontrada"
+            >
+              <UiButton
+                v-if="hasActiveFilters"
+                color="secondary"
+                prepend-icon="clear"
+                size="xs"
+                variant="soft"
+                @click="clearFilters"
+              >
+                Limpar Filtros
+              </UiButton>
+              <UiButton
+                color="primary"
+                prepend-icon="playlistAdd"
+                size="xs"
+                variant="soft"
+                @click="isBatchModalOpen = true"
+              >
+                Inserir em Lote
+              </UiButton>
+            </UiEmptyState>
           </template>
         </UiTable>
 
