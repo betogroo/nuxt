@@ -260,7 +260,6 @@ describe('Architecture & Decoupling Guardrails', () => {
       'app/pages/elections/[id]/index.vue',
       'app/pages/iirgd/[id].vue',
       'app/pages/iirgd/citizens/[id].vue',
-      'app/pages/products/[id].vue',
     ] as const
 
     const violations = allAppFiles.filter((file) => {

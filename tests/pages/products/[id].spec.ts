@@ -104,6 +104,9 @@ mockNuxtImport('useProductCharacteristics', () => () => ({
   fetchAllSelectableKeys: vi.fn().mockResolvedValue([]),
   fetchDistinctValuesForKey: vi.fn().mockResolvedValue([]),
 }))
+mockNuxtImport('useBrands', () => () => ({
+  fetchAllActiveBrands: vi.fn().mockResolvedValue([]),
+}))
 mockNuxtImport('useAsyncData', () => {
   return (key: string) => {
     if (key.startsWith('product-demands-')) {
@@ -145,6 +148,11 @@ const stubs = {
   UiDivider: true,
   UiSwitch: true,
   ProductDuplicateModal: true,
+  ProductTransferToDemandModal: true,
+  ProductEditModal: true,
+  ProductCharacteristicModal: true,
+  ProductCharacteristicBatchModal: true,
+  ProductRealProductModal: true,
   UiAutocomplete: { props: ['items'], template: '<div class="ui-autocomplete"><slot /></div>' },
   UiTable: {
     props: ['headers', 'items'],
@@ -254,31 +262,16 @@ describe('Product Detail Page', () => {
     expect(wrapper.text()).toContain('Produto não encontrado.')
   })
 
-  it('allows admin to open edit modal and save updated CATMAT and CATBEC', async () => {
+  it('allows admin to open edit modal', () => {
     const wrapper = mountPage()
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const vm = wrapper.vm as any
+    const vm = wrapper.vm as unknown as {
+      openEditModal: () => void
+      isEditModalOpen: boolean
+    }
 
+    expect(vm.isEditModalOpen).toBe(false)
     vm.openEditModal()
-    expect(vm.editModal.isOpen.value).toBe(true)
-    expect(vm.editName).toBe('Papel A4')
-    expect(vm.editCatMat).toBe(123456)
-    expect(vm.editCatBec).toBe(78910)
-
-    vm.editCatMat = 998877
-    vm.editCatBec = 554433
-
-    await vm.saveProductEdit()
-
-    expect(mockUpdateProduct).toHaveBeenCalledWith(
-      'prod-1',
-      expect.objectContaining({
-        name: 'Papel A4',
-        cat_mat: 998877,
-        cat_bec: 554433,
-      }),
-    )
-    expect(vm.editModal.isOpen.value).toBe(false)
+    expect(vm.isEditModalOpen).toBe(true)
   })
 
   it('provides getBecProductUrl for CATBEC chip link', () => {
@@ -307,61 +300,10 @@ describe('Product Detail Page', () => {
     expect(vm.isDeleteUnitModalOpen).toBe(false)
   })
 
-  it('opens characteristic modal and saves a new characteristic closing modal', async () => {
+  it('opens characteristic modal in add and edit modes with target characteristic', () => {
     const wrapper = mountPage()
     const vm = wrapper.vm as unknown as {
       openAddCharacteristic: () => void
-      isCharacteristicModalOpen: boolean
-      isEditingCharacteristic: boolean
-      characteristicKeyInput: string
-      characteristicValueInput: string
-      saveCharacteristic: (keepOpen?: boolean) => Promise<void>
-    }
-
-    vm.openAddCharacteristic()
-    expect(vm.isCharacteristicModalOpen).toBe(true)
-    expect(vm.isEditingCharacteristic).toBe(false)
-
-    vm.characteristicKeyInput = 'Cor'
-    vm.characteristicValueInput = 'Azul'
-
-    await vm.saveCharacteristic(false)
-
-    expect(mockUpsertProductCharacteristic).toHaveBeenCalledWith('prod-1', 'Cor', 'Azul')
-    expect(mockToast.success).toHaveBeenCalledWith(
-      expect.stringContaining('Característica vinculada ao produto!'),
-    )
-    expect(vm.isCharacteristicModalOpen).toBe(false)
-  })
-
-  it('saves characteristic and keeps modal open when saving and continuing', async () => {
-    const wrapper = mountPage()
-    const vm = wrapper.vm as unknown as {
-      openAddCharacteristic: () => void
-      isCharacteristicModalOpen: boolean
-      characteristicKeyInput: string
-      characteristicValueInput: string
-      saveCharacteristic: (keepOpen?: boolean) => Promise<void>
-    }
-
-    vm.openAddCharacteristic()
-    vm.characteristicKeyInput = 'Voltagem'
-    vm.characteristicValueInput = '220V'
-
-    await vm.saveCharacteristic(true)
-
-    expect(mockUpsertProductCharacteristic).toHaveBeenCalledWith('prod-1', 'Voltagem', '220V')
-    expect(mockToast.success).toHaveBeenCalledWith(
-      expect.stringContaining('Característica vinculada ao produto!'),
-    )
-    expect(vm.characteristicKeyInput).toBe('')
-    expect(vm.characteristicValueInput).toBe('')
-    expect(vm.isCharacteristicModalOpen).toBe(true)
-  })
-
-  it('opens characteristic modal in edit mode with prepopulated values', () => {
-    const wrapper = mountPage()
-    const vm = wrapper.vm as unknown as {
       openEditCharacteristic: (char: {
         id: string
         key_id: string
@@ -371,24 +313,24 @@ describe('Product Detail Page', () => {
         is_active: boolean
       }) => void
       isCharacteristicModalOpen: boolean
-      isEditingCharacteristic: boolean
-      characteristicKeyInput: string
-      characteristicValueInput: string
+      editingCharacteristic: { id: string; key_name: string; value: string } | null
     }
 
-    vm.openEditCharacteristic({
+    vm.openAddCharacteristic()
+    expect(vm.isCharacteristicModalOpen).toBe(true)
+    expect(vm.editingCharacteristic).toBeNull()
+
+    const target = {
       id: 'char-1',
       key_id: 'k-1',
       key_name: 'Ponta',
       value: '1.0mm',
       is_pending: false,
       is_active: true,
-    })
-
+    }
+    vm.openEditCharacteristic(target)
     expect(vm.isCharacteristicModalOpen).toBe(true)
-    expect(vm.isEditingCharacteristic).toBe(true)
-    expect(vm.characteristicKeyInput).toBe('Ponta')
-    expect(vm.characteristicValueInput).toBe('1.0mm')
+    expect(vm.editingCharacteristic).toEqual(target)
   })
 
   it('opens characteristic deletion modal and confirms removal', async () => {
@@ -454,27 +396,16 @@ describe('Product Detail Page', () => {
     expect(wrapper.text()).toContain('Nenhum produto real cadastrado')
   })
 
-  it('opens add real product modal and saves real product', async () => {
+  it('opens add real product modal with null target', () => {
     const wrapper = mountPage()
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const vm = wrapper.vm as any
+    const vm = wrapper.vm as unknown as {
+      openAddRealProduct: () => void
+      isRealProductModalOpen: boolean
+      editingRealProduct: Record<string, unknown> | null
+    }
 
     vm.openAddRealProduct()
     expect(vm.isRealProductModalOpen).toBe(true)
-    expect(vm.isEditingRealProduct).toBe(false)
-
-    vm.realProductBrand = 'Faber-Castell'
-    vm.realProductName = 'Ecolápis Grafite'
-    vm.realProductLink = 'faber-castell.com.br/lapis'
-
-    await vm.saveRealProduct()
-
-    expect(mockAddRealProduct).toHaveBeenCalledWith('prod-1', {
-      brand: 'Faber-Castell',
-      name: 'Ecolápis Grafite',
-      link: 'faber-castell.com.br/lapis',
-    })
-    expect(mockToast.success).toHaveBeenCalledWith('Produto real adicionado com sucesso!')
-    expect(vm.isRealProductModalOpen).toBe(false)
+    expect(vm.editingRealProduct).toBeNull()
   })
 })
