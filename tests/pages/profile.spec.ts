@@ -40,11 +40,15 @@ const mockUpdateProfile = vi.fn().mockResolvedValue(undefined)
 const mockUploadAvatar = vi.fn().mockResolvedValue('https://example.com/new-avatar.png')
 const mockRemoveAvatar = vi.fn().mockResolvedValue(undefined)
 const mockLogAction = vi.fn().mockResolvedValue(undefined)
+const mockChangePassword = vi
+  .fn()
+  .mockResolvedValue({ data: { user: { id: 'usr-123' } }, error: null })
 
 mockNuxtImport('definePageMeta', () => vi.fn())
 mockNuxtImport('useHead', () => vi.fn())
 mockNuxtImport('useAuth', () => () => ({
   user: mockUser,
+  changePassword: mockChangePassword,
 }))
 
 mockNuxtImport('useProfile', () => () => ({
@@ -63,28 +67,41 @@ const formValues = ref<Record<string, string>>({
   avatar_url: 'https://example.com/avatar.png',
 })
 
+const passwordFormValues = ref<Record<string, string>>({
+  currentPassword: '',
+  newPassword: '',
+  confirmPassword: '',
+})
+
 mockNuxtImport('useZodForm', () => {
-  return () => ({
-    errors: ref({}),
-    defineField: (field: string) => [
-      computed({
-        get: () => formValues.value[field] || '',
-        set: (val: string) => {
-          formValues.value[field] = val
+  return (_schema: unknown, initialValues?: Record<string, string>) => {
+    const isPasswordForm = initialValues && 'currentPassword' in initialValues
+    const targetRef = isPasswordForm ? passwordFormValues : formValues
+    return {
+      errors: ref({}),
+      defineField: (field: string) => [
+        computed({
+          get: () => targetRef.value[field] || '',
+          set: (val: string) => {
+            targetRef.value[field] = val
+          },
+        }),
+        {},
+      ],
+      resetForm: (opts?: { values?: Record<string, string> }) => {
+        if (opts?.values) {
+          targetRef.value = { ...opts.values }
+        } else if (isPasswordForm) {
+          targetRef.value = { currentPassword: '', newPassword: '', confirmPassword: '' }
+        }
+      },
+      handleSubmit:
+        (fn: (values: Record<string, string>) => Promise<void>) => async (e?: Event) => {
+          if (e?.preventDefault) e.preventDefault()
+          return await fn({ ...targetRef.value })
         },
-      }),
-      {},
-    ],
-    resetForm: ({ values }: { values?: Record<string, string> }) => {
-      if (values) {
-        formValues.value = { ...values }
-      }
-    },
-    handleSubmit: (fn: (values: Record<string, string>) => Promise<void>) => async (e?: Event) => {
-      if (e?.preventDefault) e.preventDefault()
-      return await fn(formValues.value)
-    },
-  })
+    }
+  }
 })
 
 const stubs = {
@@ -146,6 +163,11 @@ describe('ProfilePage', () => {
     formValues.value = {
       name: 'Test User',
       avatar_url: 'https://example.com/avatar.png',
+    }
+    passwordFormValues.value = {
+      currentPassword: '',
+      newPassword: '',
+      confirmPassword: '',
     }
   })
 
@@ -277,5 +299,45 @@ describe('ProfilePage', () => {
     await nextTick()
 
     expect(wrapper.text()).toContain('Erro ao salvar o perfil: Falha no banco de dados')
+  })
+
+  it('changes password successfully and displays confirmation message', async () => {
+    const wrapper = mount(ProfilePage, { global: { stubs } })
+    await nextTick()
+
+    passwordFormValues.value = {
+      currentPassword: 'oldPassword123',
+      newPassword: 'newPassword123',
+      confirmPassword: 'newPassword123',
+    }
+
+    const passwordForm = wrapper.find('[data-testid="change-password-form"]')
+    await passwordForm.trigger('submit')
+    await nextTick()
+
+    expect(mockChangePassword).toHaveBeenCalledWith('oldPassword123', 'newPassword123')
+    expect(wrapper.text()).toContain('Senha alterada com sucesso!')
+  })
+
+  it('displays error message when changePassword returns an error', async () => {
+    mockChangePassword.mockResolvedValueOnce({
+      data: null,
+      error: new Error('A senha atual está incorreta.'),
+    })
+
+    const wrapper = mount(ProfilePage, { global: { stubs } })
+    await nextTick()
+
+    passwordFormValues.value = {
+      currentPassword: 'wrongPassword',
+      newPassword: 'newPassword123',
+      confirmPassword: 'newPassword123',
+    }
+
+    const passwordForm = wrapper.find('[data-testid="change-password-form"]')
+    await passwordForm.trigger('submit')
+    await nextTick()
+
+    expect(wrapper.text()).toContain('A senha atual está incorreta.')
   })
 })

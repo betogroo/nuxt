@@ -90,6 +90,96 @@ export const useAuth = () => {
     return { data, error }
   }
 
+  const resetPasswordForEmail = async (email: string, redirectTo: string) => {
+    const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo,
+    })
+    return { data, error }
+  }
+
+  const updatePassword = async (
+    newPassword: string,
+    logMeta?: { action?: string; description?: string },
+  ) => {
+    const { data, error } = await supabase.auth.updateUser({
+      password: newPassword,
+    })
+
+    if (!error) {
+      await logAction(
+        logMeta?.action ?? 'RESET_PASSWORD',
+        logMeta?.description ?? 'O usuário redefiniu sua senha via link de recuperação.',
+        data.user?.id,
+      )
+    }
+
+    return { data, error }
+  }
+
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    let email = user.value?.email
+    if (!email) {
+      const { data: userData } = await supabase.auth.getUser()
+      email = userData.user?.email
+    }
+
+    if (!email) {
+      return {
+        data: null,
+        error: new Error('Não foi possível identificar o e-mail do usuário autenticado.'),
+      }
+    }
+
+    const { error: reauthError } = await supabase.auth.signInWithPassword({
+      email,
+      password: currentPassword,
+    })
+
+    if (reauthError) {
+      return {
+        data: null,
+        error: new Error('A senha atual está incorreta.'),
+      }
+    }
+
+    return await updatePassword(newPassword, {
+      action: 'UPDATE_PASSWORD',
+      description: 'O usuário alterou sua própria senha pelo perfil.',
+    })
+  }
+
+  const waitForRecoverySession = async (timeoutMs: number = 3000): Promise<boolean> => {
+    const { data } = await supabase.auth.getSession()
+    if (data.session) {
+      return true
+    }
+
+    return await new Promise<boolean>((resolve) => {
+      let settled = false
+      let timer: ReturnType<typeof setTimeout> | null = null
+
+      const finish = (hasSession: boolean, unsubscribe?: () => void) => {
+        if (settled) return
+        settled = true
+        if (timer) clearTimeout(timer)
+        unsubscribe?.()
+        resolve(hasSession)
+      }
+
+      const {
+        data: { subscription },
+      } = supabase.auth.onAuthStateChange((event, session) => {
+        if ((event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') && session) {
+          finish(true, () => subscription.unsubscribe())
+        }
+      })
+
+      timer = setTimeout(() => {
+        finish(false, () => subscription.unsubscribe())
+      }, timeoutMs)
+    })
+  }
+
   const signOut = async (redirectTo: string = '/login') => {
     if (user.value) {
       await logAction('LOGOUT', 'Usuário fez logoff do sistema.', user.value.id)
@@ -106,6 +196,10 @@ export const useAuth = () => {
     verifyOtpCode,
     getRedirectUrl,
     signUp,
+    resetPasswordForEmail,
+    updatePassword,
+    changePassword,
+    waitForRecoverySession,
     signOut,
   }
 }

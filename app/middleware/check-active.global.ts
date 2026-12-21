@@ -2,7 +2,7 @@ import { useAuthSession } from '~/composables/useAuthSession'
 
 export default defineNuxtRouteMiddleware(async (to) => {
   // Ignora rotas públicas
-  const publicRoutes = ['/login', '/register', '/about']
+  const publicRoutes = ['/login', '/register', '/about', '/forgot-password', '/reset-password']
   if (publicRoutes.includes(to.path)) {
     return
   }

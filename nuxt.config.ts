@@ -17,7 +17,7 @@ export default defineNuxtConfig({
     redirectOptions: {
       login: '/login',
       callback: '/confirm',
-      exclude: ['/about', '/register'],
+      exclude: ['/about', '/register', '/forgot-password', '/reset-password'],
       saveRedirectToCookie: true,
     },
     cookieName: 'sb',
