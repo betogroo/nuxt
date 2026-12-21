@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import DefaultLayout from '~/layouts/default.vue'
+import type { NavSection, NavWorkspaceId, NavWorkspaceMeta } from '~/composables/useNavLinks'
 
 const mockProfile = ref<{ id: string; name: string; role: string; avatar_url?: string | null }>({
   id: 'user-123',
@@ -17,8 +18,15 @@ mockNuxtImport('useProfile', () => () => ({
   profile: mockProfile,
   fetchProfile: vi.fn(),
 }))
+const { mockNavigateTo } = vi.hoisted(() => ({
+  mockNavigateTo: vi.fn(),
+}))
+
+const mockRoute = reactive({ path: '/admin/units' })
+
 mockNuxtImport('usePageIcon', () => () => ({ getIcon: vi.fn(() => 'circle') }))
-mockNuxtImport('useRoute', () => () => ({ path: '/admin/units' }))
+mockNuxtImport('useRoute', () => () => mockRoute)
+mockNuxtImport('navigateTo', () => mockNavigateTo)
 
 const mockPendingTasks = {
   pendingUnitsCount: ref(3),
@@ -32,7 +40,43 @@ const mockPendingTasks = {
 }
 mockNuxtImport('usePendingTasks', () => () => mockPendingTasks)
 
-const mockSections = [
+const mockSections: NavSection[] = [
+  {
+    group: 'management',
+    label: 'Gestão',
+    directLinks: [
+      {
+        path: '/demands',
+        label: 'Demandas',
+        icon: 'recordsList',
+        color: 'primary',
+        roles: ['admin', 'uge'],
+        showIn: ['drawer'],
+        navGroup: 'management',
+        navOrder: 10,
+        subtitle: '',
+      },
+    ],
+    subgroups: [],
+  },
+  {
+    group: 'iirgd',
+    label: 'IIRGD',
+    directLinks: [
+      {
+        path: '/iirgd',
+        label: 'Dashboard IIRGD',
+        icon: 'userBadge',
+        color: 'deep-purple',
+        roles: ['admin', 'iirgd_user', 'iirgd_manager'],
+        showIn: ['drawer'],
+        navGroup: 'iirgd',
+        navOrder: 10,
+        subtitle: '',
+      },
+    ],
+    subgroups: [],
+  },
   {
     group: 'admin',
     label: 'Administração',
@@ -85,10 +129,45 @@ const mockSections = [
   },
 ]
 
+const mockWorkspaces: NavWorkspaceMeta[] = [
+  {
+    id: 'management',
+    label: 'Compras & Licitações',
+    icon: 'recordsList',
+    section: mockSections[0]!,
+  },
+  {
+    id: 'iirgd',
+    label: 'IIRGD',
+    icon: 'userBadge',
+    section: mockSections[1]!,
+  },
+]
+
 mockNuxtImport('useNavLinks', () => () => ({
   drawerSections: ref(mockSections),
   drawerLinks: ref([]),
   drawerByGroup: ref([]),
+  availableWorkspaces: ref(mockWorkspaces),
+  resolveWorkspaceForPath: (currentPath: string): NavWorkspaceId | null => {
+    if (currentPath.startsWith('/demands')) return 'management'
+    if (currentPath.startsWith('/iirgd')) return 'iirgd'
+    return null
+  },
+  getDrawerSectionsForWorkspace: (workspaceId: NavWorkspaceId | null): NavSection[] => {
+    if (!workspaceId) return mockSections
+    return mockSections.filter(
+      (section) =>
+        section.group === 'public' ||
+        section.group === workspaceId ||
+        section.group === 'admin' ||
+        section.group === 'info',
+    )
+  },
+  getWorkspaceHomePath: (workspaceId: NavWorkspaceId): string | null => {
+    const ws = mockWorkspaces.find((w) => w.id === workspaceId)
+    return ws?.section.directLinks[0]?.path ?? null
+  },
   homeLinks: ref([]),
   adminShortcuts: ref([]),
 }))
@@ -104,6 +183,13 @@ const defaultStubs = {
   },
   UiIcon: true,
   UiDivider: true,
+  UiSelect: {
+    name: 'UiSelect',
+    props: ['items', 'modelValue'],
+    emits: ['update:modelValue'],
+    template:
+      '<select class="ui-select" :value="modelValue"><option v-for="i in items" :key="i.value" :value="i.value">{{ i.title }}</option></select>',
+  },
   UiList: {
     props: ['density', 'nav'],
     template: '<nav :data-density="density"><slot /></nav>',
@@ -138,6 +224,7 @@ const defaultStubs = {
 describe('Default Layout Drawer', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockRoute.path = '/admin/units'
   })
 
   it('should render structured navigation with direct links and subgroups', async () => {
@@ -224,5 +311,50 @@ describe('Default Layout Drawer', () => {
 
     expect(wrapper.findAll('img.ui-img').length).toBe(0)
     expect(wrapper.text()).toContain('A')
+  })
+
+  it('should keep admin section visible alongside the selected workspace and exclude admin from workspace switcher', async () => {
+    mockRoute.path = '/demands'
+    const wrapper = mount(DefaultLayout, {
+      global: {
+        stubs: defaultStubs,
+      },
+    })
+    await flushPromises()
+
+    const select = wrapper.findComponent({ name: 'UiSelect' })
+    expect(select.exists()).toBe(true)
+    const optionValues = (select.props('items') as Array<{ value: string }>).map((o) => o.value)
+    expect(optionValues).toEqual(['management', 'iirgd'])
+    expect(optionValues).not.toContain('admin')
+
+    expect(wrapper.text()).toContain('Demandas')
+    expect(wrapper.text()).toContain('Administração')
+    expect(wrapper.text()).toContain('Painel Geral')
+  })
+
+  it('should navigate to the selected workspace home page when switching modules', async () => {
+    mockRoute.path = '/demands'
+    const wrapper = mount(DefaultLayout, {
+      global: {
+        stubs: defaultStubs,
+      },
+    })
+    await flushPromises()
+
+    const select = wrapper.findComponent({ name: 'UiSelect' })
+    select.vm.$emit('update:modelValue', 'iirgd')
+    await flushPromises()
+
+    expect(mockNavigateTo).toHaveBeenCalledTimes(1)
+    expect(mockNavigateTo).toHaveBeenCalledWith('/iirgd')
+
+    // Does not navigate again if already on target path
+    mockNavigateTo.mockClear()
+    mockRoute.path = '/iirgd'
+    select.vm.$emit('update:modelValue', 'iirgd')
+    await flushPromises()
+
+    expect(mockNavigateTo).not.toHaveBeenCalled()
   })
 })

@@ -43,8 +43,12 @@
   // Label do role formatado (usando constante centralizada)
   const roleLabel = ROLE_LABELS
 
-  const { availableWorkspaces, resolveWorkspaceForPath, getDrawerSectionsForWorkspace } =
-    useNavLinks()
+  const {
+    availableWorkspaces,
+    resolveWorkspaceForPath,
+    getDrawerSectionsForWorkspace,
+    getWorkspaceHomePath,
+  } = useNavLinks()
   const route = useRoute()
   const { getIcon } = usePageIcon()
   const workspacePref = useStoredPreference('sidebar-active-workspace')
@@ -89,10 +93,15 @@
 
   const visibleDrawerSections = computed(() => getDrawerSectionsForWorkspace(activeWorkspace.value))
 
-  const handleWorkspaceChange = (val: unknown) => {
-    if (typeof val === 'string') {
-      activeWorkspace.value = val as NavWorkspaceId
-      workspacePref.write(val)
+  const handleWorkspaceChange = async (val: unknown) => {
+    if (typeof val !== 'string') return
+    const nextWorkspace = val as NavWorkspaceId
+    activeWorkspace.value = nextWorkspace
+    workspacePref.write(nextWorkspace)
+
+    const targetPath = getWorkspaceHomePath(nextWorkspace)
+    if (targetPath && route.path !== targetPath) {
+      await navigateTo(targetPath)
     }
   }
 
@@ -195,8 +204,8 @@
       <!-- Navegação principal: limpa, intuitiva e organizada -->
       <UiList v-model:opened="openedGroups" class="px-2" density="compact" nav>
         <template v-for="section in visibleDrawerSections" :key="section.group">
-          <!-- Separador para seção informativa / rodapé -->
-          <UiDivider v-if="section.group === 'info'" class="my-1.5" />
+          <!-- Separador para seção administrativa / informativa -->
+          <UiDivider v-if="section.group === 'admin' || section.group === 'info'" class="my-1.5" />
 
           <!-- Cabeçalho de seção (apenas para grupos com label) -->
           <div v-if="section.label" class="mt-2 mb-0.5">
