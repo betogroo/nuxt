@@ -640,9 +640,9 @@ describe('Demand Items Page', () => {
   it('does not include "Alias:" prefix in the products table alias chip', async () => {
     const fs = await import('node:fs')
     const path = await import('node:path')
-    const filePath = path.resolve(process.cwd(), 'app/pages/demands/[id]/index.vue')
-    const pageContent = fs.readFileSync(filePath, 'utf-8')
-    expect(pageContent).not.toMatch(/<UiChip[^>]*>[\s\n]*Alias:/)
+    const filePath = path.resolve(process.cwd(), 'app/components/demands/DemandItemsTab.vue')
+    const tabContent = fs.readFileSync(filePath, 'utf-8')
+    expect(tabContent).not.toMatch(/<UiChip[^>]*>[\s\n]*Alias:/)
   })
 
   it('opens class balance table modal when handleGenerateClassBalanceTable is called', () => {
@@ -733,12 +733,12 @@ describe('Demand Items Page', () => {
   it('renders external link icon button pointing to supplier details in suppliers tab', async () => {
     const fs = await import('node:fs')
     const path = await import('node:path')
-    const filePath = path.resolve(process.cwd(), 'app/pages/demands/[id]/index.vue')
-    const pageContent = fs.readFileSync(filePath, 'utf-8')
+    const filePath = path.resolve(process.cwd(), 'app/components/demands/DemandSuppliersTab.vue')
+    const tabContent = fs.readFileSync(filePath, 'utf-8')
 
-    expect(pageContent).toContain(':to="APP_ROUTES.suppliers.detail(supplier.id)"')
-    expect(pageContent).toContain('tooltip="Cadastro do Fornecedor"')
-    expect(pageContent).toContain('icon="externalLink"')
+    expect(tabContent).toContain(':to="APP_ROUTES.suppliers.detail(supplier.id)"')
+    expect(tabContent).toContain('tooltip="Cadastro do Fornecedor"')
+    expect(tabContent).toContain('icon="externalLink"')
   })
 
   describe('Batch Execution Status in Items Tab', () => {
