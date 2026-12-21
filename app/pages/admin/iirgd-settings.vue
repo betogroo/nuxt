@@ -21,7 +21,7 @@
   const toast = useToast()
 
   const pending = ref(true)
-  const isSaving = ref(false)
+  const { isSaving, run: runSave } = useSaveState()
   const settingsId = ref<string>('')
   const alertDays = ref<number>(10)
   const delayDays = ref<number>(15)
@@ -43,25 +43,23 @@
 
   const saveSettings = async () => {
     if (!settingsId.value) return
-    isSaving.value = true
-    try {
-      await updateSettings(settingsId.value, {
-        alert_days: Number(alertDays.value),
-        delay_days: Number(delayDays.value),
-      })
-      toast.success('Configurações atualizadas com sucesso.')
-    } catch {
-      toast.error('Erro ao salvar as configurações.')
-    } finally {
-      isSaving.value = false
-    }
+    await runSave(
+      async () => {
+        await updateSettings(settingsId.value, {
+          alert_days: Number(alertDays.value),
+          delay_days: Number(delayDays.value),
+        })
+        toast.success('Configurações atualizadas com sucesso.')
+      },
+      { onError: () => toast.error('Erro ao salvar as configurações.') },
+    )
   }
 </script>
 
 <template>
   <div>
     <UiPageHeader
-      back-to="/admin"
+      :back-to="APP_ROUTES.admin.index"
       subtitle="Definição de dias para prioridade e atraso das demandas"
       title="SLA IIRGD"
     />
@@ -77,7 +75,7 @@
           <span class="ml-2 font-weight-medium">Configurações de SLA (Tempo Limite)</span>
         </template>
 
-        <UiRow dense>
+        <UiRow density="compact">
           <UiCol cols="12" md="6">
             <UiInput v-model="alertDays" label="Dias para Alerta (Amarelo)" min="1" type="number" />
           </UiCol>

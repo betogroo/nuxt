@@ -2,6 +2,7 @@
   import { useToast } from '~/composables/useToast'
   import type { ProfileRow } from '~/composables/useUsers'
   import { useZodForm } from '~/composables/useZodForm'
+  import { USER_ROLE_CONFIG, ROLE_OPTIONS } from '~/constants/roles'
   import {
     adminUserEditSchema,
     adminUserCreateSchema,
@@ -59,8 +60,7 @@
   const [editName, editNameProps] = defineEditField('name')
   const [editRole, editRoleProps] = defineEditField('role')
   const [editIsActive, editIsActiveProps] = defineEditField('is_active')
-  const isSaving = ref(false)
-  const saveError = ref('')
+  const { isSaving, error: saveError, run: runSave } = useSaveState()
 
   const isSelf = computed(() => editingUser.value?.id === loggedProfile.value?.id)
 
@@ -81,28 +81,26 @@
 
   const saveUser = handleEditSubmit(async (values: AdminUserEditInput) => {
     if (!editingUser.value) return
-    isSaving.value = true
-    saveError.value = ''
+    await runSave(
+      async () => {
+        await updateUser(values.id, {
+          name: values.name,
+          role: values.role,
+          is_active: values.is_active,
+        })
 
-    try {
-      await updateUser(values.id, {
-        name: values.name,
-        role: values.role,
-        is_active: values.is_active,
-      })
-
-      await logAction(
-        'ADMIN_UPDATE_USER',
-        `Administrador atualizou o usuário: ${values.id}`,
-        loggedProfile.value?.id,
-      )
-      await refresh()
-      closeEditModal()
-    } catch (e: unknown) {
-      saveError.value = e instanceof Error ? e.message : String(e)
-    } finally {
-      isSaving.value = false
-    }
+        await logAction(
+          'ADMIN_UPDATE_USER',
+          `Administrador atualizou o usuário: ${values.id}`,
+          loggedProfile.value?.id,
+        )
+        await refresh()
+        closeEditModal()
+      },
+      {
+        formatError: (e) => (e instanceof Error ? e.message : String(e)),
+      },
+    )
   })
 
   const toggleUserStatus = async (user: ProfileRow) => {
@@ -181,16 +179,7 @@
     }
   })
 
-  const roleConfig: Record<
-    string,
-    { color: string; label: string; variant: 'flat' | 'tonal' | 'outlined' }
-  > = {
-    admin: { color: 'primary', label: 'Admin', variant: 'flat' },
-    uge: { color: 'warning', label: 'UGE', variant: 'tonal' },
-    iirgd_user: { color: 'info', label: 'IIRGD', variant: 'tonal' },
-    iirgd_manager: { color: 'info', label: 'Gestor IIRGD', variant: 'solid' },
-    user: { color: 'default', label: 'Usuário', variant: 'outlined' },
-  }
+  const roleConfig = USER_ROLE_CONFIG
 </script>
 
 <template>
@@ -228,7 +217,7 @@
             variant="soft"
             @click="refresh"
           />
-          <UiButton color="primary" prepend-icon="addUserSolid" @click="openAddModal"
+          <UiButton color="primary" prepend-icon="addUserSolid" size="sm" @click="openAddModal"
             >Novo Usuário</UiButton
           >
         </div>
@@ -418,16 +407,7 @@
         "
         item-title="title"
         item-value="value"
-        :items="[
-          { title: 'Usuário', value: 'user' },
-          { title: 'UGE', value: 'uge' },
-          { title: 'Administrador', value: 'admin' },
-          { title: 'Usuário IIRGD', value: 'iirgd_user' },
-          { title: 'Gestor IIRGD', value: 'iirgd_manager' },
-          { title: 'Usuário Eleições', value: 'user-election' },
-          { title: 'Gestor Eleições', value: 'manager-election' },
-          { title: 'Administrador Eleições', value: 'admin-election' },
-        ]"
+        :items="ROLE_OPTIONS"
         label="Cargo (Role)"
         persistent-hint
         rounded="lg"
@@ -496,16 +476,7 @@
         :error-messages="createErrors.role"
         item-title="title"
         item-value="value"
-        :items="[
-          { title: 'Usuário', value: 'user' },
-          { title: 'UGE', value: 'uge' },
-          { title: 'Administrador', value: 'admin' },
-          { title: 'Usuário IIRGD', value: 'iirgd_user' },
-          { title: 'Gestor IIRGD', value: 'iirgd_manager' },
-          { title: 'Usuário Eleições', value: 'user-election' },
-          { title: 'Gestor Eleições', value: 'manager-election' },
-          { title: 'Administrador Eleições', value: 'admin-election' },
-        ]"
+        :items="ROLE_OPTIONS"
         label="Cargo (Role)"
         rounded="lg"
         size="md"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { ref, computed, watch, onUnmounted } from 'vue'
+  import { ref, computed, watch } from 'vue'
   import { useZodForm } from '~/composables/useZodForm'
   import { profileFormSchema, type ProfileFormInput } from '~/schemas/forms/profile'
   import UiFileInput from '~/components/ui/UiFileInput.vue'
@@ -21,13 +21,16 @@
   const { profile, updateProfile, uploadAvatar, removeAvatar } = useProfile()
   const { logAction } = useLogger()
 
-  const isSaving = ref(false)
+  const { isSaving, error: saveError, run: runSave } = useSaveState()
   const saveMessage = ref('')
-  const saveError = ref('')
 
   // Avatar local file state
-  const selectedFile = ref<File | null>(null)
-  const previewUrl = ref('')
+  const {
+    file: selectedFile,
+    previewUrl,
+    select: selectPreviewFile,
+    clear: clearPreviewFile,
+  } = useFilePreview()
   const fileError = ref('')
   const isPhotoRemoved = ref(false)
 
@@ -47,21 +50,11 @@
           values: { name: newProfile.name || '', avatar_url: newProfile.avatar_url || '' },
         })
         isPhotoRemoved.value = false
-        selectedFile.value = null
-        if (previewUrl.value) {
-          URL.revokeObjectURL(previewUrl.value)
-          previewUrl.value = ''
-        }
+        clearPreviewFile()
       }
     },
     { immediate: true },
   )
-
-  onUnmounted(() => {
-    if (previewUrl.value) {
-      URL.revokeObjectURL(previewUrl.value)
-    }
-  })
 
   const effectiveAvatarUrl = computed(() => {
     if (isPhotoRemoved.value) return ''
@@ -86,68 +79,53 @@
         return
       }
 
-      if (previewUrl.value) {
-        URL.revokeObjectURL(previewUrl.value)
-      }
-
-      selectedFile.value = file
-      previewUrl.value = URL.createObjectURL(file)
+      selectPreviewFile(file)
       isPhotoRemoved.value = false
     } else {
-      selectedFile.value = null
-      if (previewUrl.value) {
-        URL.revokeObjectURL(previewUrl.value)
-        previewUrl.value = ''
-      }
+      clearPreviewFile()
     }
   }
 
   const handleClearPhoto = () => {
-    if (previewUrl.value) {
-      URL.revokeObjectURL(previewUrl.value)
-      previewUrl.value = ''
-    }
-    selectedFile.value = null
+    clearPreviewFile()
     isPhotoRemoved.value = true
     avatarUrl.value = ''
   }
 
   const saveProfile = handleSubmit(async (values: ProfileFormInput) => {
     if (!profile.value) return
-    isSaving.value = true
     saveMessage.value = ''
-    saveError.value = ''
+    await runSave(
+      async () => {
+        let finalAvatarUrl: string | null = values.avatar_url || null
 
-    try {
-      let finalAvatarUrl: string | null = values.avatar_url || null
+        if (selectedFile.value) {
+          finalAvatarUrl = await uploadAvatar(selectedFile.value)
+        } else if (isPhotoRemoved.value) {
+          await removeAvatar()
+          finalAvatarUrl = null
+        }
 
-      if (selectedFile.value) {
-        finalAvatarUrl = await uploadAvatar(selectedFile.value)
-      } else if (isPhotoRemoved.value) {
-        await removeAvatar()
-        finalAvatarUrl = null
-      }
+        await updateProfile({
+          name: values.name,
+          avatar_url: finalAvatarUrl,
+        })
 
-      await updateProfile({
-        name: values.name,
-        avatar_url: finalAvatarUrl,
-      })
+        clearPreviewFile()
+        isPhotoRemoved.value = false
 
-      selectedFile.value = null
-      if (previewUrl.value) {
-        URL.revokeObjectURL(previewUrl.value)
-        previewUrl.value = ''
-      }
-      isPhotoRemoved.value = false
-
-      saveMessage.value = 'Perfil atualizado com sucesso!'
-      await logAction('UPDATE_PROFILE', 'O usuário atualizou seus dados de perfil.', user.value?.id)
-    } catch (error: unknown) {
-      saveError.value =
-        'Erro ao salvar o perfil: ' + (error instanceof Error ? error.message : String(error))
-    } finally {
-      isSaving.value = false
-    }
+        saveMessage.value = 'Perfil atualizado com sucesso!'
+        await logAction(
+          'UPDATE_PROFILE',
+          'O usuário atualizou seus dados de perfil.',
+          user.value?.id,
+        )
+      },
+      {
+        formatError: (error) =>
+          'Erro ao salvar o perfil: ' + (error instanceof Error ? error.message : String(error)),
+      },
+    )
   })
 
   const roleLabel: Record<string, string> = {

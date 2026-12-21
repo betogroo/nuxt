@@ -1,6 +1,5 @@
 <script setup lang="ts">
   import { useIirgdDemands } from '~/composables/useIirgdDemands'
-  import { ROLES } from '~/constants/roles'
 
   definePageMeta({
     icon: 'userBadge',
@@ -20,8 +19,9 @@
   })
 
   const { fetchDemandCounts, fetchIssuedDemandsTrend } = useIirgdDemands()
+  const { palette: chartPalette } = useChartTheme()
 
-  const { data: trendData } = useAsyncData(
+  const { data: trendData, pending: trendPending } = useAsyncData(
     'iirgd-demand-trend',
     () => fetchIssuedDemandsTrend(30),
     {
@@ -30,9 +30,14 @@
   )
 
   // Buscar contagens de demandas
-  const { data: counts, refresh } = useAsyncData('iirgd-demand-counts', fetchDemandCounts, {
+  const {
+    data: counts,
+    pending: countsPending,
+    refresh,
+  } = useAsyncData('iirgd-demand-counts', fetchDemandCounts, {
     default: () => ({
       inProgress: 0,
+      pendencies: 0,
       consulted: 0,
       released: 0,
       issued: 0,
@@ -45,13 +50,14 @@
     chart: { type: 'donut', fontFamily: 'inherit' },
     labels: [
       'Em Andamento',
+      'Pendências',
       'Consultados',
       'Liberados',
       'RGs Emitidos',
       'Antecedentes Emitidos',
       'Erros',
     ],
-    colors: ['#2196F3', '#1976D2', '#009688', '#4CAF50', '#4F46E5', '#F44336'],
+    colors: chartPalette.value.iirgdStatusColors,
     plotOptions: {
       pie: { donut: { size: '70%' } },
     },
@@ -61,6 +67,7 @@
 
   const statusChartSeries = computed(() => [
     counts.value?.inProgress ?? 0,
+    counts.value?.pendencies ?? 0,
     counts.value?.consulted ?? 0,
     counts.value?.released ?? 0,
     counts.value?.issued ?? 0,
@@ -70,7 +77,7 @@
 
   const trendChartOptions = computed(() => ({
     chart: { type: 'area', fontFamily: 'inherit', toolbar: { show: false } },
-    colors: ['#4CAF50'],
+    colors: [chartPalette.value.accents.success],
     dataLabels: { enabled: false },
     stroke: { curve: 'smooth', width: 2 },
     noData: {
@@ -109,8 +116,9 @@
     { name: 'Demandas Emitidas', data: trendData.value?.series || [] },
   ])
 
-  const { profile } = useProfile()
+  const { isIirgdUser, canManageIirgd } = usePermissions()
   const isModalOpen = ref(false)
+  const isBatchModalOpen = ref(false)
 
   const cards = computed(() => {
     const all = [
@@ -120,6 +128,13 @@
         count: counts.value?.inProgress ?? 0,
         icon: 'time',
         color: 'primary',
+      },
+      {
+        group: 'pendencies',
+        label: 'Pendências',
+        count: counts.value?.pendencies ?? 0,
+        icon: 'warning',
+        color: 'orange',
       },
       {
         group: 'consulted',
@@ -158,9 +173,9 @@
       },
     ]
 
-    if (profile.value?.role === ROLES.IIRGD_USER) {
+    if (isIirgdUser.value) {
       return all.filter((c) =>
-        ['in-progress', 'issued', 'issued-antecedents', 'errors'].includes(c.group),
+        ['in-progress', 'pendencies', 'issued', 'issued-antecedents', 'errors'].includes(c.group),
       )
     }
     return all
@@ -174,6 +189,22 @@
       title="Dashboard IIRGD"
     >
       <template #actions>
+        <UiButton
+          color="secondary"
+          prepend-icon="search"
+          variant="outlined"
+          @click="navigateTo(APP_ROUTES.iirgd.demands)"
+        >
+          Todas as Demandas
+        </UiButton>
+        <UiButton
+          color="primary"
+          prepend-icon="playlistAdd"
+          variant="tonal"
+          @click="isBatchModalOpen = true"
+        >
+          Inserir em Lote
+        </UiButton>
         <UiButton color="primary" prepend-icon="add" @click="isModalOpen = true">
           Nova Demanda
         </UiButton>
@@ -186,12 +217,13 @@
           <UiCard
             class="cursor-pointer transition-swing"
             hover
-            @click="navigateTo(`/iirgd/status/${card.group}`)"
+            @click="navigateTo(APP_ROUTES.iirgd.statusGroup(card.group))"
           >
             <div class="d-flex align-center justify-space-between pa-4">
               <div>
                 <div class="text-subtitle-1 text-medium-emphasis mb-1">{{ card.label }}</div>
-                <div class="text-h4 font-weight-bold">{{ card.count }}</div>
+                <UiSkeletonLoader v-if="countsPending" type="heading" width="64" />
+                <div v-else class="text-h4 font-weight-bold">{{ card.count }}</div>
               </div>
               <UiAvatar :color="card.color" size="lg" variant="soft">
                 <UiIcon :name="card.icon" />
@@ -200,15 +232,31 @@
           </UiCard>
         </UiCol>
       </UiRow>
-      <UiRow
-        v-if="profile?.role === ROLES.ADMIN || profile?.role === ROLES.IIRGD_MANAGER"
-        class="mt-6"
-      >
-        <UiCol cols="12">
+      <UiRow class="mt-6">
+        <UiCol cols="12" :md="canManageIirgd ? 6 : 12">
           <UiCard
             class="cursor-pointer transition-swing"
             hover
-            @click="navigateTo('/iirgd/reports')"
+            @click="navigateTo(APP_ROUTES.iirgd.demands)"
+          >
+            <div class="d-flex align-center justify-space-between pa-4">
+              <div>
+                <div class="text-h6 mb-1">Buscar e Listar Demandas</div>
+                <div class="text-body-2 text-medium-emphasis">
+                  Consulte todas as demandas cadastradas por nome, RG, CPF ou posto.
+                </div>
+              </div>
+              <UiAvatar color="primary" size="lg" variant="soft">
+                <UiIcon name="search" />
+              </UiAvatar>
+            </div>
+          </UiCard>
+        </UiCol>
+        <UiCol v-if="canManageIirgd" cols="12" md="6">
+          <UiCard
+            class="cursor-pointer transition-swing"
+            hover
+            @click="navigateTo(APP_ROUTES.iirgd.reports)"
           >
             <div class="d-flex align-center justify-space-between pa-4">
               <div>
@@ -229,7 +277,9 @@
           <UiCard class="h-100">
             <div class="pa-4">
               <div class="text-h6 mb-4">Distribuição de Status</div>
+              <UiSkeletonLoader v-if="countsPending" height="300" type="image" />
               <UiChart
+                v-else
                 height="300"
                 :options="statusChartOptions"
                 :series="statusChartSeries"
@@ -242,7 +292,9 @@
           <UiCard class="h-100">
             <div class="pa-4">
               <div class="text-h6 mb-4">Emissões (Últimos 30 dias)</div>
+              <UiSkeletonLoader v-if="trendPending" height="300" type="image" />
               <UiChart
+                v-else
                 height="300"
                 :options="trendChartOptions"
                 :series="trendChartSeries"
@@ -256,5 +308,6 @@
 
     <!-- Modal isolado de nova demanda -->
     <IirgdNewDemandModal v-model="isModalOpen" @created="refresh" />
+    <IirgdBatchDemandModal v-model="isBatchModalOpen" @created="refresh" />
   </div>
 </template>

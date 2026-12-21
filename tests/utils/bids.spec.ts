@@ -83,6 +83,22 @@ describe('utils/bids', () => {
       const sorted = [...bids].sort(compareBids)
       expect(sorted.map((b) => b.id)).toEqual(['b1', 'b2', 'b3'])
     })
+
+    it('always places disqualified bids at the end of the list, even with lower amounts', () => {
+      const bids = [
+        { id: 'b-disqualified-cheap', amount: 10, status: 'disqualified' },
+        { id: 'b-valid-expensive', amount: 100, status: 'classified' },
+        { id: 'b-valid-medium', amount: 50, status: 'classified' },
+        { id: 'b-disqualified-expensive', amount: 200, status: 'disqualified' },
+      ]
+      const sorted = [...bids].sort(compareBids)
+      expect(sorted.map((b) => b.id)).toEqual([
+        'b-valid-medium',
+        'b-valid-expensive',
+        'b-disqualified-cheap',
+        'b-disqualified-expensive',
+      ])
+    })
   })
 
   describe('formatBidStatus & getBidStatusColor', () => {
@@ -94,6 +110,52 @@ describe('utils/bids', () => {
       expect(getBidStatusColor('classified')).toBe('success')
       expect(getBidStatusColor('disqualified')).toBe('error')
       expect(getBidStatusColor(undefined)).toBe('success')
+    })
+
+    it('formats status as "Classificado" for winning bid and "Apto" for non-winning valid bids', () => {
+      expect(formatBidStatus('classified', { isWinning: true })).toBe('Classificado')
+      expect(getBidStatusColor('classified', { isWinning: true })).toBe('success')
+
+      expect(formatBidStatus('classified', { isWinning: false })).toBe('Apto')
+      expect(getBidStatusColor('classified', { isWinning: false })).toBe('info')
+
+      // Disqualified bids are always 'Desclassificado' and 'error' regardless of isWinning
+      expect(formatBidStatus('disqualified', { isWinning: true })).toBe('Desclassificado')
+      expect(getBidStatusColor('disqualified', { isWinning: true })).toBe('error')
+      expect(formatBidStatus('disqualified', { isWinning: false })).toBe('Desclassificado')
+      expect(getBidStatusColor('disqualified', { isWinning: false })).toBe('error')
+    })
+
+    it('formats non-winning valid bids as "Não Vencedor" with default color when dispute is closed', () => {
+      expect(formatBidStatus('classified', { isWinning: true, isDisputeClosed: true })).toBe(
+        'Classificado',
+      )
+      expect(getBidStatusColor('classified', { isWinning: true, isDisputeClosed: true })).toBe(
+        'success',
+      )
+
+      expect(formatBidStatus('classified', { isWinning: false, isDisputeClosed: true })).toBe(
+        'Não Vencedor',
+      )
+      expect(getBidStatusColor('classified', { isWinning: false, isDisputeClosed: true })).toBe(
+        'default',
+      )
+
+      // When dispute returns to open (isDisputeClosed: false), non-winning valid bids return to 'Apto'
+      expect(formatBidStatus('classified', { isWinning: false, isDisputeClosed: false })).toBe(
+        'Apto',
+      )
+      expect(getBidStatusColor('classified', { isWinning: false, isDisputeClosed: false })).toBe(
+        'info',
+      )
+
+      // Disqualified bids remain 'Desclassificado' when dispute is closed
+      expect(formatBidStatus('disqualified', { isWinning: false, isDisputeClosed: true })).toBe(
+        'Desclassificado',
+      )
+      expect(getBidStatusColor('disqualified', { isWinning: false, isDisputeClosed: true })).toBe(
+        'error',
+      )
     })
   })
 
@@ -182,22 +244,43 @@ describe('utils/bids', () => {
       expect(result.totalFinal).toBe(85.5 * 3)
     })
 
-    it('defaults quantity to 1 when calculating totalFinal if quantity is missing', () => {
+    it('prioritizes supplier_name_snapshot on winning bid over current suppliers.company_name', () => {
       const result = getItemDisputeResult({
-        quantity: null,
+        quantity: 2,
         demand_product_bids: [
           {
             id: 'b1',
-            amount: 120,
+            amount: 50,
             status: 'classified',
-            suppliers: { company_name: 'Fornecedor X' },
+            supplier_name_snapshot: 'XXX ME',
+            suppliers: { company_name: 'YYY LTDA' },
           },
         ],
       })
       expect(result.outcome).toBe('winner')
-      expect(result.winningAmount).toBe(120)
-      expect(result.totalFinal).toBe(120)
-      expect(result.winnerSupplierName).toBe('Fornecedor X')
+      expect(result.winnerSupplierName).toBe('XXX ME')
+      expect(result.totalFinal).toBe(100)
+    })
+
+    it('returns failed with totalFinal 0 and null winningBid when item execution_status is cancelled', () => {
+      const result = getItemDisputeResult({
+        quantity: 5,
+        execution_status: 'cancelled',
+        demand_product_bids: [
+          {
+            id: 'b1',
+            amount: 50,
+            status: 'classified',
+            suppliers: { company_name: 'Fornecedor Vencedor' },
+          },
+        ],
+      })
+      expect(result.outcome).toBe('failed')
+      expect(result.label).toBe('Fracassado')
+      expect(result.color).toBe('error')
+      expect(result.winningBid).toBeNull()
+      expect(result.winningAmount).toBe(0)
+      expect(result.totalFinal).toBe(0)
     })
   })
 })

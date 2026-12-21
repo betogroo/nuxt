@@ -1,36 +1,81 @@
 <script setup lang="ts">
+  import DemandFormModal from '~/components/demands/DemandFormModal.vue'
+  import DemandDeleteModal from '~/components/demands/DemandDeleteModal.vue'
+  import DemandPipelineBar, {
+    type DemandPipelineStage,
+  } from '~/components/demands/DemandPipelineBar.vue'
   import type { DemandRow } from '~/composables/useDemands'
-  import { useZodForm } from '~/composables/useZodForm'
-  import { demandFormSchema } from '~/schemas/forms/demand'
-  import { ROLES } from '~/constants/roles'
+  import { createEmptyDemandDashboardSummary } from '~/composables/useDemands'
+  import { resolveDemandBudgetCodes } from '~/constants/demand-budget'
+  import { formatDate, formatDemandModality, formatDemandType } from '~/utils/formatters'
+  import { formatDemandStatus, getDemandStatusColor } from '~/utils/demandStatus'
 
   definePageMeta({
     icon: 'recordsList',
     middleware: ['uge'],
     navLabel: 'Demandas',
-    navSubtitle: 'Gerencie processos e demandas de compras',
+    navSubtitle: 'Painel e gestão de processos e demandas de compras',
     navColor: 'primary',
     navGroup: 'management',
     navOrder: 10,
     roles: ['admin', 'uge'],
     showIn: ['drawer', 'home'],
   })
-  useHead({ title: 'Demandas' })
+  useHead({ title: 'Dashboard de Demandas' })
 
-  const { profile } = useProfile()
   const { canEditDemand, canDeleteDemand } = usePermissions()
-  const toast = useToast()
 
-  const { fetchDemands, createDemand, updateDemand, deleteDemand } = useDemands()
+  const { fetchDemands, fetchDemandYears, fetchDemandDashboardSummary } = useDemands()
+  const { fetchProductClassAnnualCeilings } = useSystemSettings()
   const route = useRoute()
+  const router = useRouter()
 
   const { currentPage, itemsPerPage, totalItems, totalPages, resetPage } = usePagination()
   const statusFilter = ref<string | null>((route.query.filter as string) || null)
+  const typeFilter = ref<string | null>(null)
   const searchQuery = ref('')
+  const yearFilter = ref<number | null>(route.query.year ? Number(route.query.year) : null)
+  const hideCompleted = ref<boolean>(route.query.hide_completed === 'true')
+
+  watch(hideCompleted, (val) => {
+    const currentQuery = { ...route.query }
+    if (val) {
+      currentQuery.hide_completed = 'true'
+      if (statusFilter.value === 'completed') {
+        statusFilter.value = null
+      }
+    } else {
+      delete currentQuery.hide_completed
+    }
+    router.replace({ query: currentQuery })
+  })
+
+  watch(yearFilter, (val) => {
+    const currentQuery = { ...route.query }
+    if (val != null) {
+      currentQuery.year = String(val)
+    } else {
+      delete currentQuery.year
+    }
+    router.replace({ query: currentQuery })
+  })
+
+  watch(statusFilter, (val) => {
+    if (val === 'completed' && hideCompleted.value) {
+      hideCompleted.value = false
+    }
+  })
+
+  const isFormModalOpen = ref(false)
+  const editingDemandItem = ref<Partial<DemandRow> | null>(null)
+
+  const openFormModal = (item?: Partial<DemandRow>) => {
+    editingDemandItem.value = item || null
+    isFormModalOpen.value = true
+  }
 
   const isDeleteModalOpen = ref(false)
   const demandToDelete = ref<DemandRow | null>(null)
-  const isDeleting = ref(false)
 
   const openDeleteModal = (demand: DemandRow) => {
     demandToDelete.value = demand
@@ -38,32 +83,47 @@
   }
 
   const closeDeleteModal = () => {
-    if (isDeleting.value) return
     isDeleteModalOpen.value = false
     demandToDelete.value = null
   }
 
-  const handleConfirmDelete = async () => {
-    if (!demandToDelete.value) return
-    isDeleting.value = true
-    try {
-      await deleteDemand(demandToDelete.value.id)
-      toast.success(`Demanda "${demandToDelete.value.name}" excluída com sucesso!`)
-      isDeleteModalOpen.value = false
-      demandToDelete.value = null
-      await refresh()
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Erro ao excluir demanda.'
-      toast.error(msg)
-    } finally {
-      isDeleting.value = false
-    }
-  }
+  const { data: dashboardSummaryData, refresh: refreshSummary } = useAsyncData(
+    'demands-dashboard-summary',
+    fetchDemandDashboardSummary,
+    {
+      default: () => createEmptyDemandDashboardSummary(),
+    },
+  )
+
+  const summary = computed(() => dashboardSummaryData.value || createEmptyDemandDashboardSummary())
+
+  const { data: availableYears, refresh: refreshYears } = useAsyncData(
+    'demand-years',
+    () => fetchDemandYears(),
+    {
+      default: () => [],
+    },
+  )
+
+  const { data: ceilingsMapData } = useAsyncData(
+    'demands-list-annual-ceilings',
+    () => fetchProductClassAnnualCeilings(),
+    {
+      default: () => ({}),
+    },
+  )
+
+  const yearOptions = computed(() => {
+    return (availableYears.value || []).map((yr) => ({
+      title: String(yr),
+      value: yr,
+    }))
+  })
 
   const {
     data: demands,
     pending,
-    refresh,
+    refresh: refreshList,
   } = useAsyncData(
     'demands-list',
     async () => {
@@ -72,59 +132,110 @@
         itemsPerPage.value,
         statusFilter.value,
         searchQuery.value,
+        typeFilter.value,
+        hideCompleted.value,
+        yearFilter.value,
       )
       totalItems.value = result.count
       return result.data
     },
     {
-      watch: [currentPage, statusFilter, searchQuery],
+      watch: [currentPage, statusFilter, typeFilter, searchQuery, hideCompleted, yearFilter],
     },
   )
 
-  watch([statusFilter, searchQuery], () => {
+  const refresh = async () => {
+    await Promise.all([refreshList(), refreshSummary(), refreshYears()])
+  }
+
+  watch([statusFilter, typeFilter, searchQuery, hideCompleted, yearFilter], () => {
     resetPage()
   })
 
-  const { errors, defineField, resetForm, handleSubmit } = useZodForm(demandFormSchema, {
-    name: '',
-    type: 'consumption',
-    internal_process_number: '',
-    process_number: '',
-    id_pca: '',
-    contract_number: '',
-    siafem_number: '',
+  const hasActiveFilters = computed(() => {
+    return Boolean(
+      statusFilter.value ||
+      typeFilter.value ||
+      searchQuery.value.trim() ||
+      hideCompleted.value ||
+      yearFilter.value != null,
+    )
   })
 
-  const [name, nameProps] = defineField('name')
-  const [type, typeProps] = defineField('type')
-  const [internalProcessNumber, internalProcessNumberProps] = defineField('internal_process_number')
-  const [processNumber, processNumberProps] = defineField('process_number')
-  const [idPca, idPcaProps] = defineField('id_pca')
-  const [contractNumber, contractNumberProps] = defineField('contract_number')
-  const [siafemNumber, siafemNumberProps] = defineField('siafem_number')
+  const clearAllFilters = () => {
+    statusFilter.value = null
+    typeFilter.value = null
+    searchQuery.value = ''
+    yearFilter.value = null
+    hideCompleted.value = false
+  }
 
-  const modal = useModal<{ id?: string }>({})
-
-  const originalOpen = modal.open.bind(modal)
-  modal.open = (item?: Partial<DemandRow>) => {
-    if (item) {
-      resetForm({
-        values: {
-          id: item.id,
-          name: item.name || '',
-          type: item.type || 'consumption',
-          internal_process_number: item.internal_process_number || '',
-          process_number: item.process_number || '',
-          id_pca: item.id_pca || '',
-          contract_number: item.contract_number ? String(item.contract_number) : '',
-          siafem_number: item.siafem_number || '',
-        },
-      })
-      originalOpen({ id: item.id })
-    } else {
-      resetForm()
-      originalOpen({})
+  const toggleStatusFilter = (target: string | null) => {
+    if (target === 'completed') {
+      hideCompleted.value = false
     }
+    if (target === null) {
+      statusFilter.value = null
+      typeFilter.value = null
+      return
+    }
+    statusFilter.value = statusFilter.value === target ? null : target
+  }
+
+  const pipelineStages = computed<DemandPipelineStage[]>(() => [
+    {
+      status: 'planning',
+      step: 1,
+      label: 'Planejamento',
+      icon: 'document',
+      color: 'blue-grey',
+      count: summary.value?.byStatus?.planning ?? 0,
+    },
+    {
+      status: 'bidding_notice',
+      step: 2,
+      label: 'Aviso Contratação',
+      icon: 'notifications',
+      color: 'info',
+      count: summary.value?.byStatus?.bidding_notice ?? 0,
+    },
+    {
+      status: 'quotation',
+      step: 3,
+      label: 'Cotação',
+      icon: 'currency',
+      color: 'deep-purple',
+      count: summary.value?.byStatus?.quotation ?? 0,
+    },
+    {
+      status: 'dispute',
+      step: 4,
+      label: 'Disputa',
+      icon: 'balance',
+      color: 'warning',
+      count: summary.value?.byStatus?.dispute ?? 0,
+    },
+    {
+      status: 'homologation',
+      step: 5,
+      label: 'Homologação',
+      icon: 'recordsList',
+      color: 'primary',
+      count: summary.value?.byStatus?.homologation ?? 0,
+    },
+    {
+      status: 'completed',
+      step: 6,
+      label: 'Concluído',
+      icon: 'checkCircle',
+      color: 'success',
+      count: summary.value?.byStatus?.completed ?? 0,
+    },
+  ])
+
+  const getStatusStepNumber = (status: string): number | null => {
+    const found = pipelineStages.value.find((s) => s.status === status)
+    return found ? found.step : null
   }
 
   const canEdit = (demand: DemandRow) => {
@@ -135,95 +246,149 @@
     return canDeleteDemand(demand)
   }
 
-  const saveDemand = handleSubmit(async (values) => {
-    modal.startSaving()
-    modal.error.value = ''
-    try {
-      const payload: {
-        name: string
-        type: 'consumption' | 'permanent'
-        internal_process_number?: string
-        process_number: string | null
-        id_pca: string | null
-        contract_number: string | null
-        siafem_number: string | null
-      } = {
-        name: values.name,
-        type: values.type,
-        process_number: values.process_number || null,
-        id_pca: values.id_pca || null,
-        contract_number: values.contract_number ? String(values.contract_number) : null,
-        siafem_number: values.siafem_number || null,
-      }
-
-      if (profile.value?.role === ROLES.ADMIN && values.internal_process_number) {
-        payload.internal_process_number = values.internal_process_number.trim()
-      }
-
-      if (values.id) {
-        await updateDemand(values.id, payload)
-      } else {
-        await createDemand({ ...payload, user_id: profile.value!.id })
-      }
-
-      await refresh()
-      modal.close()
-    } catch (err: unknown) {
-      if (err instanceof Error) {
-        modal.error.value = err.message
-      } else if (typeof err === 'object' && err !== null && 'message' in err) {
-        modal.error.value = String((err as Record<string, unknown>).message)
-      } else {
-        modal.error.value = 'Ocorreu um erro desconhecido.'
-      }
-    } finally {
-      modal.stopSaving()
-    }
-  })
-
-  const statusOptions = getDemandStatusFilterOptions()
+  const typeOptions = [
+    { title: 'Consumo', value: 'consumption' },
+    { title: 'Permanente', value: 'permanent' },
+  ]
 </script>
 
 <template>
   <div>
-    <UiPageHeader subtitle="Gerencie as demandas e processos" title="Demandas"> </UiPageHeader>
+    <UiPageHeader
+      subtitle="Gerencie contratações, acompanhe etapas e localize processos rapidamente"
+      title="Demandas"
+    >
+      <template #actions>
+        <div class="d-flex align-center ga-2 flex-wrap">
+          <UiMenu>
+            <template #activator="{ props: menuProps }">
+              <UiButton
+                v-bind="menuProps"
+                append-icon="chevronDown"
+                color="default"
+                data-testid="btn-demands-shortcuts"
+                prepend-icon="recordsList"
+                size="sm"
+                variant="outline"
+              >
+                Atalhos
+              </UiButton>
+            </template>
+            <UiCard elevation="4" min-width="230" rounded="lg">
+              <UiList nav size="sm">
+                <UiListItem
+                  prepend-icon="product"
+                  subtitle="Catálogo de itens"
+                  title="Produtos"
+                  :to="APP_ROUTES.products.index"
+                />
+                <UiListItem
+                  prepend-icon="company"
+                  subtitle="Cadastro de empresas"
+                  title="Fornecedores"
+                  :to="APP_ROUTES.suppliers.index"
+                />
+                <UiDivider class="my-1" />
+                <UiListItem
+                  prepend-icon="chart"
+                  subtitle="Controle de teto anual"
+                  title="Gastos por Classe"
+                  :to="APP_ROUTES.demands.classSpending"
+                />
+              </UiList>
+            </UiCard>
+          </UiMenu>
 
-    <UiCard>
+          <UiButton
+            color="primary"
+            data-testid="btn-new-demand"
+            prepend-icon="add"
+            size="sm"
+            variant="solid"
+            @click="openFormModal()"
+          >
+            Nova Demanda
+          </UiButton>
+        </div>
+      </template>
+    </UiPageHeader>
+
+    <!-- Barra Única de Abas por Etapa (Zero Redundância) -->
+    <DemandPipelineBar
+      :active-status="statusFilter"
+      :returns-count="summary.returnsCount"
+      :stages="pipelineStages"
+      :total-active="summary.totalActive"
+      @select="toggleStatusFilter"
+    />
+
+    <!-- Card Principal: Busca Protagonista + Tabela Limpa -->
+    <UiCard variant="outline">
       <template #header>
-        <UiIcon class="mr-2" color="primary" name="recordsList" />
-        Lista de Demandas
-        <UiChip v-if="totalItems > 0" class="ml-2" label size="xs" variant="soft">
-          {{ totalItems }}
-        </UiChip>
-        <UiSpacer />
-        <!-- Filtros inline -->
-        <div class="d-flex gap-2 align-center">
-          <UiInput
-            v-model="searchQuery"
-            clearable
-            hide-details
-            label="Buscar..."
-            prepend-inner-icon="search"
-            rounded="lg"
-            size="sm"
-            style="min-width: 200px; max-width: 260px"
-            variant="outline"
-          />
-          <UiSelect
-            v-model="statusFilter"
-            clearable
-            hide-details
-            item-title="title"
-            item-value="value"
-            :items="statusOptions"
-            label="Status"
-            rounded="lg"
-            size="sm"
-            style="min-width: 180px; max-width: 220px"
-            variant="outline"
-          />
-          <UiDivider class="mx-2" vertical />
-          <div class="d-flex align-center gap-3">
+        <div class="demands-toolbar w-100">
+          <div class="demands-toolbar__search">
+            <UiInput
+              v-model="searchQuery"
+              clearable
+              data-testid="input-search-demands"
+              density="compact"
+              hide-details
+              placeholder="Buscar por nome, nº processo, SIAFEM ou disputa..."
+              prepend-inner-icon="search"
+              rounded="lg"
+              size="sm"
+              variant="outline"
+            />
+          </div>
+
+          <div class="demands-toolbar__filters">
+            <UiSelect
+              v-model="typeFilter"
+              clearable
+              data-testid="select-type-filter"
+              hide-details
+              item-title="title"
+              item-value="value"
+              :items="typeOptions"
+              label="Tipo"
+              rounded="lg"
+              size="sm"
+              style="min-width: 135px; max-width: 155px"
+              variant="outline"
+            />
+            <UiSelect
+              v-model="yearFilter"
+              clearable
+              data-testid="select-year-filter"
+              hide-details
+              item-title="title"
+              item-value="value"
+              :items="yearOptions"
+              label="Ano"
+              rounded="lg"
+              size="sm"
+              style="min-width: 105px; max-width: 125px"
+              variant="outline"
+            />
+            <UiSwitch
+              v-model="hideCompleted"
+              color="primary"
+              data-testid="switch-hide-completed"
+              hide-details
+              label="Ocultar concluídas"
+              size="sm"
+            />
+            <UiButton
+              v-if="hasActiveFilters"
+              color="warning"
+              data-testid="btn-clear-filters"
+              prepend-icon="close"
+              size="xs"
+              variant="ghost"
+              @click="clearAllFilters"
+            >
+              Limpar
+            </UiButton>
             <UiActionButton
               action="refresh"
               :loading="pending"
@@ -231,92 +396,120 @@
               variant="soft"
               @click="refresh"
             />
-            <UiButton color="primary" prepend-icon="add" @click="modal.open()">
-              Nova Demanda
-            </UiButton>
           </div>
         </div>
       </template>
 
       <UiTable
         :headers="[
-          { text: 'Nº Processo', value: 'internal_process_number' },
-          { text: 'Nome', value: 'name' },
-          { text: 'Tipo', value: 'type' },
-          { text: 'Status', value: 'status' },
-          { text: 'Criado por', value: 'creator' },
+          { text: 'Demanda / Processo', value: 'name' },
+          { text: 'Classificação', value: 'type' },
+          { text: 'Etapa', value: 'status' },
+          { text: 'Datas / Criador', value: 'dates' },
           { text: 'Ações', value: 'actions', align: 'right' },
         ]"
         :items="demands || []"
         :loading="pending"
       >
         <template v-if="!demands?.length && !pending" #empty>
-          Nenhuma demanda encontrada.
-        </template>
-        <template #item-internal_process_number="{ item }">
-          <div class="d-flex flex-column" style="line-height: 1.25">
-            <span v-if="item.process_number" class="font-weight-bold text-primary">
-              {{ item.process_number }}
-            </span>
-            <span v-else class="text-caption text-medium-emphasis font-italic">Sem nº oficial</span>
-            <span class="text-caption text-medium-emphasis">
-              Interno: {{ item.internal_process_number || '-' }}
-            </span>
+          <div class="text-center pa-8 text-medium-emphasis">
+            <UiIcon class="mb-2" color="grey" name="searchDocument" size="36" />
+            <div class="font-weight-medium">Nenhuma demanda encontrada para os filtros atuais.</div>
+            <div v-if="hasActiveFilters" class="mt-2">
+              <UiButton color="primary" size="xs" variant="soft" @click="clearAllFilters">
+                Mostrar todas as demandas
+              </UiButton>
+            </div>
           </div>
         </template>
+
         <template #item-name="{ item }">
-          <NuxtLink
-            class="text-decoration-none text-primary font-weight-medium"
-            :to="`/demands/${item.id}`"
-          >
-            {{ item.name }}
-          </NuxtLink>
-        </template>
-        <template #item-type="{ item }">
-          <UiChip
-            :color="item.type === 'consumption' ? 'info' : 'warning'"
-            label
-            size="sm"
-            variant="soft"
-          >
-            {{ formatDemandType(item.type) }}
-          </UiChip>
-        </template>
-        <template #item-status="{ item }">
-          <div class="d-flex align-center gap-1 flex-wrap">
-            <UiChip :color="getDemandStatusColor(item.status)" label size="sm" variant="soft">
-              {{ formatDemandStatus(item.status) }}
-            </UiChip>
-            <UiChip
-              v-if="item.is_return_requested"
-              color="warning"
-              label
-              size="sm"
-              variant="outline"
-            >
-              <UiIcon name="back" size="12" start />
-              Retorno
-            </UiChip>
+          <div class="d-flex flex-column py-1" style="line-height: 1.3">
+            <div class="d-flex align-center ga-2 flex-wrap">
+              <NuxtLink
+                class="text-decoration-none text-high-emphasis font-weight-bold demands-row-link"
+                :to="APP_ROUTES.demands.detail(item.id)"
+              >
+                {{ item.name }}
+              </NuxtLink>
+              <span v-if="item.is_historical" class="demands-meta-tag">Histórica</span>
+            </div>
+            <div class="text-caption text-medium-emphasis mt-1">
+              <span class="font-weight-medium">
+                {{ item.process_number || 'Sem nº oficial' }}
+              </span>
+              <span> · Int. {{ item.internal_process_number || '-' }}</span>
+              <template v-if="item.dispute_number">
+                <span> · Disputa {{ item.dispute_number }}</span>
+              </template>
+              <template v-if="item.siafem_number">
+                <span> · SIAFEM {{ item.siafem_number }}</span>
+              </template>
+            </div>
           </div>
         </template>
-        <template #item-creator="{ item }">
-          <span class="text-body-2 text-medium-emphasis">
-            {{ item.profiles?.name || `Usuário (${item.user_id.split('-')[0]})` }}
-          </span>
+
+        <template #item-type="{ item }">
+          <div class="d-flex flex-column py-1" style="line-height: 1.3">
+            <span class="text-body-2 font-weight-medium">
+              {{ formatDemandType(item.type) }} · {{ formatDemandModality(item.modality) }}
+            </span>
+            <span class="text-caption text-medium-emphasis">
+              PTRES {{ resolveDemandBudgetCodes(item).ptres }}
+            </span>
+          </div>
         </template>
+
+        <template #item-status="{ item }">
+          <div class="d-flex flex-column ga-1 align-start py-1">
+            <div class="d-flex align-center ga-1 flex-wrap">
+              <UiChip :color="getDemandStatusColor(item.status)" label size="sm" variant="soft">
+                {{ formatDemandStatus(item.status) }}
+              </UiChip>
+              <UiChip
+                v-if="item.is_return_requested"
+                color="warning"
+                label
+                size="xs"
+                variant="outline"
+              >
+                <UiIcon name="back" size="12" start />
+                Retorno
+              </UiChip>
+            </div>
+            <span v-if="getStatusStepNumber(item.status)" class="text-caption text-medium-emphasis">
+              Etapa {{ getStatusStepNumber(item.status) }} de 6
+            </span>
+          </div>
+        </template>
+
+        <template #item-dates="{ item }">
+          <div class="d-flex flex-column py-1" style="line-height: 1.3">
+            <span v-if="item.dispute_date" class="text-caption font-weight-medium">
+              Disputa: {{ formatDate(item.dispute_date) }}
+            </span>
+            <span class="text-caption text-medium-emphasis">
+              Criada: {{ formatDate(item.created_at) }}
+            </span>
+            <span class="text-caption text-medium-emphasis">
+              {{ item.profiles?.name || `Usuário (${item.user_id.split('-')[0]})` }}
+            </span>
+          </div>
+        </template>
+
         <template #item-actions="{ item }">
-          <div class="d-flex justify-end gap-2">
+          <div class="d-flex justify-end ga-2">
             <UiActionButton
               action="view"
-              :to="`/demands/${item.id}`"
-              tooltip="Ver detalhes da demanda"
+              :to="APP_ROUTES.demands.detail(item.id)"
+              tooltip="Abrir painel da demanda"
             />
             <UiActionButton
               v-if="canEdit(item)"
               action="edit"
               color="default"
-              tooltip="Editar demanda"
-              @click="modal.open(item)"
+              tooltip="Editar dados básicos"
+              @click="openFormModal(item)"
             />
             <UiActionButton
               v-if="canDelete(item)"
@@ -340,138 +533,61 @@
       </div>
     </UiCard>
 
-    <!-- Modal Form -->
-    <UiModal
-      v-model="modal.isOpen.value"
-      max-width="520px"
-      :title="modal.payload.value?.id ? 'Editar Demanda' : 'Nova Demanda'"
-    >
-      <UiAlert v-if="modal.error.value" class="mb-4" size="sm" type="error" variant="soft">
-        {{ modal.error.value }}
-      </UiAlert>
-
-      <UiInput
-        v-model="name"
-        v-bind="nameProps"
-        :error-messages="errors.name"
-        label="Nome da Demanda *"
-        required
-      />
-
-      <UiInput
-        v-if="profile?.role === ROLES.ADMIN"
-        v-model="internalProcessNumber"
-        v-bind="internalProcessNumberProps"
-        :error-messages="errors.internal_process_number"
-        hint="Exclusivo Administrador. Formato: AAAA-XXXX (ex: 2026-0001)"
-        label="Nº do Processo Interno"
-        placeholder="Ex: 2026-0001"
-      />
-
-      <UiSelect
-        v-model="type"
-        v-bind="typeProps"
-        :error-messages="errors.type"
-        item-title="title"
-        item-value="value"
-        :items="[
-          { title: 'Consumo', value: 'consumption' },
-          { title: 'Permanente', value: 'permanent' },
-        ]"
-        label="Tipo *"
-        required
-      />
-
-      <UiInput
-        v-model="processNumber"
-        v-bind="processNumberProps"
-        :error-messages="errors.process_number"
-        hint="Opcional. Padrão: XXX.XXXXXXXX/YYYY-ZZ"
-        label="Nº do Processo (Oficial)"
-        placeholder="Ex: 058.00100793/2026-21"
-      />
-
-      <UiInput
-        v-model="idPca"
-        v-bind="idPcaProps"
-        :error-messages="errors.id_pca"
-        hint="Opcional. ID do Plano de Contratações Anual"
-        label="ID PCA"
-        placeholder="Ex: 46377800000127-0-000132/2026"
-      />
-
-      <UiInput
-        v-model="contractNumber"
-        v-bind="contractNumberProps"
-        :error-messages="errors.contract_number"
-        hint="Opcional. Número da contratação."
-        label="Nº da Contratação"
-        placeholder="Apenas números"
-        type="number"
-      />
-
-      <UiInput
-        v-model="siafemNumber"
-        v-bind="siafemNumberProps"
-        :error-messages="errors.siafem_number"
-        hint="Opcional. Número SIAFEM."
-        label="Nº SIAFEM"
-        placeholder="Ex: 2026NE000123 ou número SIAFEM"
-      />
-
-      <template #actions>
-        <UiButton :disabled="modal.isSaving.value" variant="ghost" @click="modal.close">
-          Cancelar
-        </UiButton>
-        <UiButton
-          color="primary"
-          :loading="modal.isSaving.value"
-          variant="solid"
-          @click="saveDemand"
-        >
-          Salvar
-        </UiButton>
-      </template>
-    </UiModal>
+    <!-- Modal de Cadastro / Edição -->
+    <DemandFormModal
+      v-model="isFormModalOpen"
+      :ceilings-map="ceilingsMapData || {}"
+      :demand="editingDemandItem"
+      @saved="refresh"
+    />
 
     <!-- Modal de Confirmação de Exclusão (Safe Delete) -->
-    <UiModal v-model="isDeleteModalOpen" max-width="480px" title="Excluir Demanda">
-      <div v-if="demandToDelete" class="pa-1">
-        <UiAlert class="mb-4" color="warning" size="sm" variant="soft">
-          Esta demanda será movida para a lixeira (safe delete) e não aparecerá mais nas listagens
-          ativas.
-        </UiAlert>
-
-        <p class="text-body-2 mb-2">
-          Tem certeza de que deseja excluir a demanda <strong>{{ demandToDelete.name }}</strong
-          >?
-        </p>
-
-        <div v-if="demandToDelete.process_number" class="text-caption text-medium-emphasis mb-1">
-          <strong>Processo Oficial:</strong> {{ demandToDelete.process_number }}
-        </div>
-        <div
-          v-if="demandToDelete.internal_process_number"
-          class="text-caption text-medium-emphasis mb-1"
-        >
-          <strong>Processo Interno:</strong> {{ demandToDelete.internal_process_number }}
-        </div>
-      </div>
-
-      <template #actions>
-        <UiButton :disabled="isDeleting" variant="ghost" @click="closeDeleteModal">
-          Cancelar
-        </UiButton>
-        <UiButton
-          color="error"
-          :loading="isDeleting"
-          prepend-icon="delete"
-          variant="solid"
-          @click="handleConfirmDelete"
-        >
-          Sim, Excluir
-        </UiButton>
-      </template>
-    </UiModal>
+    <DemandDeleteModal
+      v-model="isDeleteModalOpen"
+      :demand="demandToDelete"
+      @deleted="
+        () => {
+          closeDeleteModal()
+          refresh()
+        }
+      "
+    />
   </div>
 </template>
+
+<style scoped>
+  .demands-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .demands-toolbar__search {
+    flex: 1 1 280px;
+    max-width: 440px;
+  }
+
+  .demands-toolbar__filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .demands-row-link:hover {
+    color: rgb(var(--v-theme-primary)) !important;
+    text-decoration: underline !important;
+  }
+
+  .demands-meta-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    background-color: rgba(var(--v-theme-on-surface), 0.08);
+    color: rgba(var(--v-theme-on-surface), 0.7);
+  }
+</style>

@@ -11,7 +11,10 @@
     type DemandItemExecutionStatus,
   } from '~/constants/demand-item-status'
   import type { DemandProductRow } from '~/composables/useDemandProducts'
+  import { normalizeSiafemNumber } from '~/schemas/forms/commitment'
   import { getWinningBid } from '~/utils/bids'
+  import { getTodayDateString } from '~/utils/formatters'
+  import { APP_ROUTES } from '~/utils/routes'
 
   const props = defineProps<{
     modelValue: boolean
@@ -25,24 +28,30 @@
 
   const toast = useToast()
   const { updateDemandItemExecutionStatus } = useDemandProducts()
-  const isSaving = ref(false)
-  const serverError = ref('')
+  const { fetchCommitmentIssueDates } = useCommitments()
+  const { isSaving, error: serverError, run: runSave } = useSaveState()
+  const loadedCommitmentIssueDate = ref<string | null>(null)
 
   const winningBid = computed(() => {
     if (!props.item?.demand_product_bids) return null
     return getWinningBid(props.item.demand_product_bids)
   })
 
-  const statusOptions = ALL_DEMAND_ITEM_EXECUTION_STATUSES.map((status) => ({
-    title: DEMAND_ITEM_EXECUTION_STATUS_LABELS[status],
-    value: status,
-  }))
+  const statusOptions = computed(() =>
+    ALL_DEMAND_ITEM_EXECUTION_STATUSES.filter(
+      (s) => !props.item?.commitment_number || s !== 'cancelled',
+    ).map((status) => ({
+      title: DEMAND_ITEM_EXECUTION_STATUS_LABELS[status],
+      value: status,
+    })),
+  )
 
   const { errors, defineField, resetForm, handleSubmit } = useZodForm(
     demandItemStatusChangeFormSchema,
     {
       status: 'homologated',
       commitment_number: '',
+      commitment_issue_date: getTodayDateString(),
       observation: '',
       error_details: '',
     },
@@ -50,23 +59,40 @@
 
   const [status, statusProps] = defineField('status')
   const [commitmentNumber, commitmentNumberProps] = defineField('commitment_number')
+  const [commitmentIssueDate, commitmentIssueDateProps] = defineField('commitment_issue_date')
   const [observation, observationProps] = defineField('observation')
   const [errorDetails, errorDetailsProps] = defineField('error_details')
 
   watch(
     () => props.modelValue,
-    (isOpen) => {
+    async (isOpen) => {
       if (isOpen && props.item) {
         const current = (props.item.execution_status || 'homologated') as DemandItemExecutionStatus
+        const today = getTodayDateString()
+        loadedCommitmentIssueDate.value = null
         resetForm({
           values: {
-            status: current,
+            status: current === 'cancelled' ? 'homologated' : current,
             commitment_number: props.item.commitment_number || '',
+            commitment_issue_date: today,
             observation: '',
             error_details: props.item.execution_error_details || '',
           },
         })
         serverError.value = ''
+
+        if (props.item.commitment_number && typeof fetchCommitmentIssueDates === 'function') {
+          try {
+            const normalized = normalizeSiafemNumber(props.item.commitment_number)
+            const datesMap = await fetchCommitmentIssueDates([normalized])
+            if (datesMap[normalized]) {
+              loadedCommitmentIssueDate.value = datesMap[normalized]
+              commitmentIssueDate.value = datesMap[normalized]
+            }
+          } catch {
+            // Keep default today date if lookup fails
+          }
+        }
       }
     },
     { immediate: true },
@@ -78,29 +104,40 @@
 
   const onSubmit = handleSubmit(async (values: DemandItemStatusChangeFormValues) => {
     if (!props.item) return
-    isSaving.value = true
-    serverError.value = ''
+    await runSave(
+      async () => {
+        const effectiveIssueDate =
+          values.status === 'commitment_issued'
+            ? values.commitment_issue_date?.trim() || getTodayDateString()
+            : null
 
-    try {
-      await updateDemandItemExecutionStatus({
-        itemId: props.item.id,
-        status: values.status,
-        commitmentNumber: values.commitment_number || null,
-        observation: values.observation || null,
-        errorDetails: values.status === 'error' ? values.error_details || null : null,
-        supplierId: winningBid.value?.supplier_id || null,
-      })
+        const shouldUpdateExistingDate = Boolean(
+          values.status === 'commitment_issued' &&
+          loadedCommitmentIssueDate.value &&
+          effectiveIssueDate &&
+          effectiveIssueDate !== loadedCommitmentIssueDate.value,
+        )
 
-      toast.success('Status de execução do item atualizado com sucesso!')
-      emit('saved', { itemId: props.item.id, status: values.status })
-      closeModal()
-    } catch (err: unknown) {
-      serverError.value =
-        err instanceof Error ? err.message : 'Erro ao atualizar status de execução.'
-      toast.error(serverError.value)
-    } finally {
-      isSaving.value = false
-    }
+        await updateDemandItemExecutionStatus({
+          itemId: props.item.id,
+          status: values.status,
+          commitmentNumber: values.commitment_number || null,
+          commitmentIssueDate: effectiveIssueDate,
+          updateCommitmentIssueDate: shouldUpdateExistingDate,
+          observation: values.observation || null,
+          errorDetails: values.status === 'error' ? values.error_details || null : null,
+          supplierId: winningBid.value?.supplier_id || null,
+        })
+
+        toast.success('Status de execução do item atualizado com sucesso!')
+        emit('saved', { itemId: props.item.id, status: values.status })
+        closeModal()
+      },
+      {
+        fallbackMessage: 'Erro ao atualizar status de execução.',
+        onError: (_err, message) => toast.error(message),
+      },
+    )
   })
 </script>
 
@@ -125,6 +162,27 @@
       </div>
     </div>
 
+    <UiAlert v-if="item?.commitment_number" class="mb-4" size="xs" type="info" variant="soft">
+      <div class="d-flex align-center justify-space-between flex-wrap gap-2">
+        <span>
+          Este item pertence à Nota de Empenho
+          <strong>{{ item.commitment_number }}</strong
+          >. As etapas logísticas, cancelamento do empenho, Notas de Liquidação (NL), PD e Ordem
+          Bancária (OB) são gerenciados na página da NE.
+        </span>
+        <UiButton
+          color="primary"
+          prepend-icon="externalLink"
+          size="xs"
+          :to="APP_ROUTES.commitments.detail(item.commitment_number)"
+          variant="tonal"
+          @click="closeModal"
+        >
+          Abrir Página da NE
+        </UiButton>
+      </div>
+    </UiAlert>
+
     <UiAlert v-if="serverError" class="mb-4" size="sm" type="error" variant="soft">
       {{ serverError }}
     </UiAlert>
@@ -139,15 +197,28 @@
       label="Novo Status de Execução *"
     />
 
-    <UiInput
-      v-if="status === 'commitment_issued'"
-      v-model="commitmentNumber"
-      v-bind="commitmentNumberProps"
-      class="mt-3"
-      :error-messages="errors.commitment_number"
-      label="Número do Empenho *"
-      placeholder="Ex: 2026-NE-00247"
-    />
+    <UiRow v-if="status === 'commitment_issued'" class="mt-1">
+      <UiCol cols="12" sm="7">
+        <UiInput
+          v-model="commitmentNumber"
+          v-bind="commitmentNumberProps"
+          :error-messages="errors.commitment_number"
+          hint="Padrão SIAFEM obrigatório: 2026NE00000"
+          label="Número da Nota de Empenho *"
+          persistent-hint
+          placeholder="Ex: 2026NE00000"
+        />
+      </UiCol>
+      <UiCol cols="12" sm="5">
+        <UiInput
+          v-model="commitmentIssueDate"
+          v-bind="commitmentIssueDateProps"
+          :error-messages="errors.commitment_issue_date"
+          label="Data de Emissão da NE *"
+          type="date"
+        />
+      </UiCol>
+    </UiRow>
 
     <UiTextarea
       v-if="status === 'error'"

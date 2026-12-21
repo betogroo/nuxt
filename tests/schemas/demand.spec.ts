@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { demandFormSchema } from '../../app/schemas/forms/demand'
+import { demandBiddingDocumentsSchema, demandFormSchema } from '../../app/schemas/forms/demand'
 
 describe('demandFormSchema', () => {
   it('validates successfully when siafem_number is omitted (optional initially)', () => {
@@ -68,5 +68,103 @@ describe('demandFormSchema', () => {
       const issue = result.error.issues.find((i) => i.path.includes('internal_process_number'))
       expect(issue?.message).toContain('AAAA-XXXX')
     }
+  })
+
+  it('validates and trims optional work_program and ptres when provided', () => {
+    const data = {
+      name: 'Demanda Orçamentária',
+      type: 'consumption' as const,
+      work_program: '  06181180149890000  ',
+      ptres: '  180205  ',
+    }
+    const result = demandFormSchema.safeParse(data)
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data.work_program).toBe('06181180149890000')
+      expect(result.data.ptres).toBe('180205')
+    }
+  })
+
+  it('allows null or empty work_program and ptres', () => {
+    const data = {
+      name: 'Demanda Padrão',
+      type: 'permanent' as const,
+      work_program: null,
+      ptres: '',
+    }
+    const result = demandFormSchema.safeParse(data)
+    expect(result.success).toBe(true)
+  })
+
+  it('validates bidding document fields with expected formats and normalizes reserve_note_number', () => {
+    const data = {
+      name: 'Demanda Licitação',
+      type: 'consumption' as const,
+      modality: 'bidding' as const,
+      dfd_number: '00012/2026',
+      reserve_note_number: '2026nr00045',
+      risk_matrix_number: '00003/2026',
+    }
+    const result = demandFormSchema.safeParse(data)
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data.dfd_number).toBe('00012/2026')
+      expect(result.data.reserve_note_number).toBe('2026NR00045')
+      expect(result.data.risk_matrix_number).toBe('00003/2026')
+    }
+  })
+
+  it('allows empty string for optional bidding document fields', () => {
+    const data = {
+      name: 'Demanda Licitação Sem Documentos',
+      type: 'consumption' as const,
+      modality: 'bidding' as const,
+      dfd_number: '',
+      reserve_note_number: '',
+      risk_matrix_number: '',
+    }
+    const result = demandFormSchema.safeParse(data)
+    expect(result.success).toBe(true)
+  })
+
+  it('rejects invalid formats for DFD, Nota de Reserva, and Matriz de Risco', () => {
+    const data = {
+      name: 'Demanda Licitação Inválida',
+      type: 'consumption' as const,
+      modality: 'bidding' as const,
+      dfd_number: '12/2026',
+      reserve_note_number: '2026NE00045',
+      risk_matrix_number: '00003-2026',
+    }
+    const result = demandFormSchema.safeParse(data)
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      const paths = result.error.issues.flatMap((i) => i.path)
+      expect(paths).toContain('dfd_number')
+      expect(paths).toContain('reserve_note_number')
+      expect(paths).toContain('risk_matrix_number')
+    }
+  })
+})
+
+describe('demandBiddingDocumentsSchema', () => {
+  it('validates and normalizes bidding documents independently for completed demands', () => {
+    const result = demandBiddingDocumentsSchema.safeParse({
+      dfd_number: '00001/2026',
+      reserve_note_number: '2026nr00010',
+      risk_matrix_number: '00004/2026',
+    })
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data.reserve_note_number).toBe('2026NR00010')
+    }
+  })
+
+  it('rejects malformed bidding document values', () => {
+    const result = demandBiddingDocumentsSchema.safeParse({
+      dfd_number: '99/2026',
+      reserve_note_number: 'INVALID',
+    })
+    expect(result.success).toBe(false)
   })
 })

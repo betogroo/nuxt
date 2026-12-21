@@ -15,9 +15,8 @@
   const isOpen = ref(false)
   const isEditing = ref(false)
   const voterId = ref<string | null>(null)
-  const isSaving = ref(false)
+  const { isSaving, error: formError, run: runSave } = useSaveState()
   const isGeneratingNumber = ref(false)
-  const formError = ref<string | null>(null)
 
   // Form fields
   const name = ref('')
@@ -31,7 +30,7 @@
   }>({})
 
   const open = (voter?: ElectionVoterRow) => {
-    formError.value = null
+    formError.value = ''
     errors.value = {}
 
     if (voter) {
@@ -70,7 +69,7 @@
   }
 
   const handleSave = async () => {
-    formError.value = null
+    formError.value = ''
     errors.value = {}
 
     const payload = {
@@ -89,28 +88,33 @@
       return
     }
 
-    isSaving.value = true
-    try {
-      if (isEditing.value && voterId.value) {
-        await updateVoter(voterId.value, payload as Partial<ElectionVoterInput>)
-        toast.success(`Eleitor "${payload.name}" atualizado com sucesso!`)
-      } else {
-        await createVoter(payload)
-        toast.success(`Eleitor "${payload.name}" cadastrado com sucesso!`)
-      }
+    await runSave(
+      async () => {
+        if (isEditing.value && voterId.value) {
+          await updateVoter(voterId.value, payload as Partial<ElectionVoterInput>)
+          toast.success(`Eleitor "${payload.name}" atualizado com sucesso!`)
+        } else {
+          await createVoter(payload)
+          toast.success(`Eleitor "${payload.name}" cadastrado com sucesso!`)
+        }
 
-      isOpen.value = false
-      emit('saved')
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Falha ao salvar dados do eleitor.'
-      if (msg.includes('duplicate key') || msg.includes('unique constraint')) {
-        errors.value.voter_registration_number = 'Já existe um eleitor cadastrado com este número.'
-      } else {
-        formError.value = msg
-      }
-    } finally {
-      isSaving.value = false
-    }
+        isOpen.value = false
+        emit('saved')
+      },
+      {
+        formatError: (err) => {
+          const msg = err instanceof Error ? err.message : 'Falha ao salvar dados do eleitor.'
+          return msg.includes('duplicate key') || msg.includes('unique constraint') ? '' : msg
+        },
+        onError: (err) => {
+          const msg = err instanceof Error ? err.message : ''
+          if (msg.includes('duplicate key') || msg.includes('unique constraint')) {
+            errors.value.voter_registration_number =
+              'Já existe um eleitor cadastrado com este número.'
+          }
+        },
+      },
+    )
   }
 
   defineExpose({

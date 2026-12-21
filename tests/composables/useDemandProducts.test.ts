@@ -62,6 +62,7 @@ describe('useDemandProducts', () => {
     await fetchDemandProducts('demand-1')
 
     expect(selectMock).toHaveBeenCalledWith(expect.stringContaining('product_characteristics'))
+    expect(selectMock).toHaveBeenCalledWith(expect.stringContaining('product_classes(id, name)'))
     expect(item?.product?.product_characteristics).toHaveLength(1)
     expect(item?.product?.product_characteristics?.[0]?.value).toBe('1.0mm')
   })
@@ -114,6 +115,11 @@ describe('useDemandProducts', () => {
           select: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
               eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+              order: vi.fn().mockReturnValue({
+                limit: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                }),
+              }),
             }),
           }),
           insert: mockDemandProductsInsert,
@@ -230,6 +236,11 @@ describe('useDemandProducts', () => {
           select: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
               eq: vi.fn().mockResolvedValue({ data: [] }),
+              order: vi.fn().mockReturnValue({
+                limit: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                }),
+              }),
             }),
           }),
           insert: vi.fn().mockResolvedValue({ error: null }),
@@ -343,6 +354,11 @@ describe('useDemandProducts', () => {
               eq: vi.fn().mockReturnValue({
                 maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
               }),
+              order: vi.fn().mockReturnValue({
+                limit: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                }),
+              }),
             }),
           }),
           insert: vi.fn().mockResolvedValue({ error: null }),
@@ -415,6 +431,11 @@ describe('useDemandProducts', () => {
           select: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
               eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+              order: vi.fn().mockReturnValue({
+                limit: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                }),
+              }),
             }),
           }),
           insert: mockDemandProductsInsert,
@@ -514,6 +535,11 @@ describe('useDemandProducts', () => {
           select: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
               eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+              order: vi.fn().mockReturnValue({
+                limit: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                }),
+              }),
             }),
           }),
           insert: mockDemandProductsInsert,
@@ -717,6 +743,7 @@ describe('useDemandProducts', () => {
     const mockUpdateEq = vi.fn().mockResolvedValue({ error: null })
     const mockUpdate = vi.fn().mockReturnValue({ eq: mockUpdateEq })
     const mockHistoryInsert = vi.fn().mockResolvedValue({ error: null })
+    const mockCommitmentInsert = vi.fn().mockResolvedValue({ error: null })
 
     mockSupabase.from.mockImplementation((table: string) => {
       if (table === 'demand_products') {
@@ -726,7 +753,30 @@ describe('useDemandProducts', () => {
             ilike: vi.fn().mockReturnValue({
               neq: vi.fn().mockResolvedValue({ data: [], error: null }),
             }),
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  demand_id: 'dem-1',
+                  product: { expense_nature_id: '33903016' },
+                  demand_product_bids: [
+                    { id: 'b-1', supplier_id: 'sup-1', amount: 10, status: 'classified' },
+                  ],
+                },
+                error: null,
+              }),
+              neq: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
           }),
+        }
+      }
+      if (table === 'demand_commitments') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+            }),
+          }),
+          insert: mockCommitmentInsert,
         }
       }
       if (table === 'demand_item_status_history') {
@@ -738,7 +788,7 @@ describe('useDemandProducts', () => {
     await updateDemandItemExecutionStatus({
       itemId: 'dp-1',
       status: 'commitment_issued',
-      commitmentNumber: '2026-NE-00247',
+      commitmentNumber: '2026NE00247',
       observation: 'Nota de empenho gerada',
       supplierId: 'sup-1',
     })
@@ -746,16 +796,123 @@ describe('useDemandProducts', () => {
     expect(mockUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         execution_status: 'commitment_issued',
-        commitment_number: '2026-NE-00247',
+        commitment_number: '2026NE00247',
+      }),
+    )
+    expect(mockCommitmentInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        commitment_number: '2026NE00247',
+        demand_id: 'dem-1',
+        supplier_id: 'sup-1',
       }),
     )
     expect(mockHistoryInsert).toHaveBeenCalledWith(
       expect.objectContaining({
         demand_product_id: 'dp-1',
         status: 'commitment_issued',
-        commitment_number: '2026-NE-00247',
+        commitment_number: '2026NE00247',
         observation: 'Nota de empenho gerada',
       }),
+    )
+  })
+
+  it('updateDemandItemExecutionStatus should synchronize demand_commitments status when item status is updated', async () => {
+    const { updateDemandItemExecutionStatus } = useDemandProducts()
+
+    const mockUpdateEq = vi.fn().mockResolvedValue({ error: null })
+    const mockProductUpdate = vi.fn().mockReturnValue({
+      eq: mockUpdateEq,
+      in: vi.fn().mockResolvedValue({ error: null }),
+    })
+    const mockCommitmentUpdateEq = vi.fn().mockResolvedValue({ error: null })
+    const mockCommitmentUpdate = vi.fn().mockReturnValue({ eq: mockCommitmentUpdateEq })
+    const mockHistoryInsert = vi.fn().mockResolvedValue({ error: null })
+
+    mockSupabase.from.mockImplementation((table: string) => {
+      if (table === 'demand_products') {
+        return {
+          update: mockProductUpdate,
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  demand_id: 'dem-1',
+                  commitment_number: '2026NE00032',
+                  product: { expense_nature_id: '339030' },
+                  demand_product_bids: [
+                    { id: 'b-1', supplier_id: 'sup-1', amount: 50, status: 'classified' },
+                  ],
+                },
+                error: null,
+              }),
+              neq: vi.fn().mockResolvedValue({
+                data: [{ id: 'dp-sibling-2' }],
+                error: null,
+              }),
+            }),
+          }),
+        }
+      }
+      if (table === 'demand_commitments') {
+        return {
+          update: mockCommitmentUpdate,
+        }
+      }
+      if (table === 'demand_item_status_history') {
+        return { insert: mockHistoryInsert }
+      }
+      return {}
+    })
+
+    await updateDemandItemExecutionStatus({
+      itemId: 'dp-1',
+      status: 'commitment_confirmed',
+      observation: 'Empenho confirmado pelo fornecedor',
+    })
+
+    expect(mockProductUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        execution_status: 'commitment_confirmed',
+      }),
+    )
+    expect(mockCommitmentUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'commitment_confirmed',
+        observation: 'Empenho confirmado pelo fornecedor',
+      }),
+    )
+    expect(mockCommitmentUpdateEq).toHaveBeenCalledWith('commitment_number', '2026NE00032')
+  })
+
+  it('batchUpdateDemandItemsExecutionStatus should update each item and log action', async () => {
+    const { batchUpdateDemandItemsExecutionStatus } = useDemandProducts()
+
+    const mockUpdateEq = vi.fn().mockResolvedValue({ error: null })
+    const mockUpdate = vi.fn().mockReturnValue({ eq: mockUpdateEq })
+    const mockHistoryInsert = vi.fn().mockResolvedValue({ error: null })
+
+    mockSupabase.from.mockImplementation((table: string) => {
+      if (table === 'demand_products') {
+        return { update: mockUpdate }
+      }
+      if (table === 'demand_item_status_history') {
+        return { insert: mockHistoryInsert }
+      }
+      return {}
+    })
+
+    await batchUpdateDemandItemsExecutionStatus({
+      itemIds: ['dp-1', 'dp-2', 'dp-3'],
+      status: 'delivered',
+      observation: 'Recebido pelo almoxarifado',
+    })
+
+    expect(mockUpdate).toHaveBeenCalledTimes(3)
+    expect(mockHistoryInsert).toHaveBeenCalledTimes(3)
+    expect(mockLogAction).toHaveBeenCalledWith(
+      'BATCH_UPDATE_DEMAND_ITEMS_EXECUTION_STATUS',
+      'Status de execução atualizado em lote para "delivered" em 3 item(ns).',
+      'user-1',
     )
   })
 
@@ -774,7 +931,7 @@ describe('useDemandProducts', () => {
                   data: [
                     {
                       id: 'dp-2',
-                      commitment_number: '2026-NE-00247',
+                      commitment_number: '2026NE00247',
                       demand_product_bids: [
                         {
                           id: 'bid-2',
@@ -799,7 +956,7 @@ describe('useDemandProducts', () => {
     await expect(
       validateCommitmentNumberSupplier({
         itemId: 'dp-1',
-        commitmentNumber: '2026-NE-00247',
+        commitmentNumber: '2026NE00247',
         supplierId: 'sup-same',
       }),
     ).resolves.not.toThrow()
@@ -820,7 +977,7 @@ describe('useDemandProducts', () => {
                 data: [
                   {
                     id: 'dp-2',
-                    commitment_number: '2026-NE-00247',
+                    commitment_number: '2026NE00247',
                     demand_product_bids: [
                       {
                         id: 'bid-2',
@@ -847,7 +1004,7 @@ describe('useDemandProducts', () => {
     await expect(
       validateCommitmentNumberSupplier({
         itemId: 'dp-1',
-        commitmentNumber: '2026-NE-00247',
+        commitmentNumber: '2026NE00247',
         supplierId: 'sup-1',
       }),
     ).rejects.toThrow(/Empresa Concorrente LTDA/)
@@ -887,8 +1044,8 @@ describe('useDemandProducts', () => {
           demandId: 'dem-1',
           supplierId: 'sup-1',
           updates: [
-            { expenseNatureId: '33903016', commitmentNumber: '2026-NE-00500' },
-            { expenseNatureId: '33903010', commitmentNumber: '2026-NE-00500' },
+            { expenseNatureId: '33903016', commitmentNumber: '2026NE00500' },
+            { expenseNatureId: '33903010', commitmentNumber: '2026NE00500' },
           ],
         }),
       ).rejects.toThrow(/Cada natureza deve possuir uma nota de empenho exclusiva/)
@@ -901,6 +1058,7 @@ describe('useDemandProducts', () => {
         eq: vi.fn().mockResolvedValue({ error: null }),
       })
       const mockInsertHistory = vi.fn().mockResolvedValue({ error: null })
+      const mockCommitmentInsert = vi.fn().mockResolvedValue({ error: null })
 
       mockSupabase.from.mockImplementation((table: string) => {
         if (table === 'demand_products') {
@@ -938,6 +1096,16 @@ describe('useDemandProducts', () => {
             update: mockUpdate,
           }
         }
+        if (table === 'demand_commitments') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+              }),
+            }),
+            insert: mockCommitmentInsert,
+          }
+        }
         if (table === 'demand_item_status_history') {
           return {
             insert: mockInsertHistory,
@@ -949,13 +1117,21 @@ describe('useDemandProducts', () => {
       await batchUpdateCommitmentsByNature({
         demandId: 'dem-1',
         supplierId: 'sup-1',
-        updates: [{ expenseNatureId: '33903016', commitmentNumber: '2026-NE-00999' }],
+        updates: [{ expenseNatureId: '33903016', commitmentNumber: '2026NE00999' }],
       })
 
       expect(mockUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          commitment_number: '2026-NE-00999',
+          commitment_number: '2026NE00999',
           execution_status: 'commitment_issued',
+        }),
+      )
+      expect(mockCommitmentInsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          commitment_number: '2026NE00999',
+          demand_id: 'dem-1',
+          supplier_id: 'sup-1',
+          expense_nature_id: '33903016',
         }),
       )
       expect(mockInsertHistory).toHaveBeenCalledWith(
@@ -963,12 +1139,12 @@ describe('useDemandProducts', () => {
           expect.objectContaining({
             demand_product_id: 'dp-1',
             status: 'commitment_issued',
-            commitment_number: '2026-NE-00999',
+            commitment_number: '2026NE00999',
           }),
           expect.objectContaining({
             demand_product_id: 'dp-2',
             status: 'commitment_issued',
-            commitment_number: '2026-NE-00999',
+            commitment_number: '2026NE00999',
           }),
         ]),
       )
@@ -976,6 +1152,222 @@ describe('useDemandProducts', () => {
         'BATCH_UPDATE_DEMAND_COMMITMENTS',
         expect.stringContaining('sup-1'),
         'user-1',
+      )
+    })
+
+    it('persists custom issueDate on new commitment insert and updates issue_date on existing commitment', async () => {
+      const { batchUpdateCommitmentsByNature } = useDemandProducts()
+
+      const mockProductUpdate = vi.fn().mockReturnValue({
+        eq: vi.fn().mockResolvedValue({ error: null }),
+      })
+      const mockCommitmentInsert = vi.fn().mockResolvedValue({ error: null })
+      const mockCommitmentUpdateEq = vi.fn().mockResolvedValue({ error: null })
+      const mockCommitmentUpdate = vi.fn().mockReturnValue({ eq: mockCommitmentUpdateEq })
+
+      mockSupabase.from.mockImplementation((table: string) => {
+        if (table === 'demand_products') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({
+                data: [
+                  {
+                    id: 'dp-new',
+                    commitment_number: null,
+                    execution_status: 'homologated',
+                    product_id: 'p-1',
+                    product: { expense_nature_id: '33903016' },
+                    demand_product_bids: [
+                      { id: 'b-1', supplier_id: 'sup-1', amount: 10, status: 'classified' },
+                    ],
+                  },
+                  {
+                    id: 'dp-existing',
+                    commitment_number: '2026NE00100',
+                    execution_status: 'commitment_issued',
+                    product_id: 'p-2',
+                    product: { expense_nature_id: '33903010' },
+                    demand_product_bids: [
+                      { id: 'b-2', supplier_id: 'sup-1', amount: 20, status: 'classified' },
+                    ],
+                  },
+                ],
+                error: null,
+              }),
+              ilike: vi.fn().mockReturnValue({
+                neq: vi.fn().mockResolvedValue({ data: [], error: null }),
+              }),
+            }),
+            update: mockProductUpdate,
+          }
+        }
+        if (table === 'demand_commitments') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockImplementation((_col: string, val: string) => ({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data:
+                    val === '2026NE00100'
+                      ? {
+                          id: 'comm-existing',
+                          demand_id: 'dem-1',
+                          supplier_id: 'sup-1',
+                          issue_date: '2026-03-01',
+                        }
+                      : null,
+                  error: null,
+                }),
+              })),
+            }),
+            insert: mockCommitmentInsert,
+            update: mockCommitmentUpdate,
+          }
+        }
+        if (table === 'demand_item_status_history') {
+          return {
+            insert: vi.fn().mockResolvedValue({ error: null }),
+          }
+        }
+        return {}
+      })
+
+      await batchUpdateCommitmentsByNature({
+        demandId: 'dem-1',
+        supplierId: 'sup-1',
+        updates: [
+          {
+            expenseNatureId: '33903016',
+            commitmentNumber: '2026NE00250',
+            issueDate: '2026-04-02',
+          },
+          {
+            expenseNatureId: '33903010',
+            commitmentNumber: '2026NE00100',
+            issueDate: '2026-03-18',
+          },
+        ],
+      })
+
+      expect(mockCommitmentInsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          commitment_number: '2026NE00250',
+          issue_date: '2026-04-02',
+        }),
+      )
+      expect(mockCommitmentUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          issue_date: '2026-03-18',
+        }),
+      )
+      expect(mockCommitmentUpdateEq).toHaveBeenCalledWith('id', 'comm-existing')
+      expect(mockLogAction).toHaveBeenCalledWith(
+        'UPDATE_COMMITMENT_ISSUE_DATE',
+        'Data de emissão da Nota de Empenho 2026NE00100 atualizada para 2026-03-18',
+        'user-1',
+      )
+    })
+
+    it('addDemandItemWithDependencies should calculate next sort_order based on existing items', async () => {
+      const { addDemandItemWithDependencies } = useDemandProducts()
+      const mockDemandProductsInsert = vi.fn().mockResolvedValue({ error: null })
+
+      mockSupabase.from.mockImplementation((table: string) => {
+        if (table === 'measurement_units') {
+          return {
+            select: vi.fn().mockReturnValue({
+              ilike: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { id: 'unit-un-id' },
+                  error: null,
+                }),
+              }),
+            }),
+          }
+        }
+        if (table === 'demand_products') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+                order: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockReturnValue({
+                    maybeSingle: vi.fn().mockResolvedValue({
+                      data: { sort_order: 7 },
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            }),
+            insert: mockDemandProductsInsert,
+          }
+        }
+        const chainable = {
+          maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+          eq: vi.fn(),
+        }
+        chainable.eq.mockReturnValue(chainable)
+        return {
+          select: vi.fn().mockReturnValue(chainable),
+          insert: vi.fn().mockResolvedValue({ error: null }),
+        }
+      })
+
+      await addDemandItemWithDependencies({
+        demandId: 'demand-sort-test',
+        selectedProductId: 'prod-existing',
+        finalUnitId: 'unit-cx-id',
+        itemQuantity: 10,
+        itemReferencePrice: 20,
+      })
+
+      expect(mockDemandProductsInsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          demand_id: 'demand-sort-test',
+          product_id: 'prod-existing',
+          sort_order: 8,
+        }),
+      )
+    })
+
+    it('addDemandProduct should calculate next sort_order when payload.sort_order is not provided', async () => {
+      const { addDemandProduct } = useDemandProducts()
+      const mockInsert = vi.fn().mockResolvedValue({ error: null })
+
+      mockSupabase.from.mockImplementation((table: string) => {
+        if (table === 'demand_products') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                order: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockReturnValue({
+                    maybeSingle: vi.fn().mockResolvedValue({
+                      data: { sort_order: 3 },
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            }),
+            insert: mockInsert,
+          }
+        }
+        return {}
+      })
+
+      await addDemandProduct({
+        demand_id: 'demand-456',
+        product_id: 'prod-789',
+        unit_id: 'unit-1',
+        quantity: 2,
+      })
+
+      expect(mockInsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          demand_id: 'demand-456',
+          product_id: 'prod-789',
+          sort_order: 4,
+        }),
       )
     })
   })

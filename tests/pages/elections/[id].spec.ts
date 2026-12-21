@@ -183,13 +183,21 @@ const mockVoters = [
   },
 ]
 const fetchVotersMock = vi.fn().mockResolvedValue(mockVoters)
+const subscribeToElectionAttendanceMock = vi.fn().mockReturnValue('mock-attendance-channel')
 mockNuxtImport('useElectionVoters', () => () => ({
   fetchVoters: fetchVotersMock,
+  fetchElectionAttendance: vi.fn().mockResolvedValue([]),
+  subscribeToElectionAttendance: subscribeToElectionAttendanceMock,
   fetchVoterByNumber: vi.fn(),
   checkVoterElectionStatus: vi.fn(),
   createVoter: vi.fn(),
   updateVoter: vi.fn(),
   deleteVoter: vi.fn(),
+}))
+
+mockNuxtImport('useRealtimeChannel', () => () => ({
+  subscribeToPostgresChanges: vi.fn(),
+  removeRealtimeChannel: vi.fn(),
 }))
 
 const removeChannelMock = vi.fn()
@@ -526,54 +534,18 @@ describe('Election Detail Page (/elections/[id])', () => {
     windowOpenSpy.mockRestore()
   })
 
-  it('handles committee member creation, editing in modal, and removal with confirmation modal', async () => {
+  it('activates committee tab and exposes loaded committee members', async () => {
     const wrapper = createWrapper()
     const vm = wrapper.vm as unknown as {
-      committeeFormName: string
-      committeeFormRole: string
-      handleSaveCommitteeMember: () => Promise<void>
-      isEditCommitteeModalOpen: boolean
-      editCommitteeFormName: string
-      editCommitteeFormRole: string
-      openEditCommitteeModal: (m: (typeof mockCommitteeMembers)[0]) => void
-      handleSaveEditCommitteeMember: () => Promise<void>
-      isDeleteCommitteeModalOpen: boolean
-      committeeMemberToDelete: (typeof mockCommitteeMembers)[0] | null
-      openDeleteCommitteeModal: (m: (typeof mockCommitteeMembers)[0]) => void
-      handleConfirmDeleteCommitteeMember: () => Promise<void>
+      activeTab: string
+      committeeMembers: typeof mockCommitteeMembers
     }
 
-    vm.committeeFormName = 'José Alencar'
-    vm.committeeFormRole = '1º Secretário'
-    await vm.handleSaveCommitteeMember()
+    vm.activeTab = 'committee'
+    await wrapper.vm.$nextTick()
 
-    expect(addCommitteeMemberMock).toHaveBeenCalledWith({
-      election_id: 'election-123',
-      name: 'José Alencar',
-      role_name: '1º Secretário',
-      sort_order: 2,
-    })
-    expect(refreshCommitteeMock).toHaveBeenCalled()
-
-    vm.openEditCommitteeModal(mockCommitteeMembers[0]!)
-    expect(vm.isEditCommitteeModalOpen).toBe(true)
-    vm.editCommitteeFormName = 'Maria Silva Atualizada'
-    vm.editCommitteeFormRole = 'Presidente'
-    await vm.handleSaveEditCommitteeMember()
-
-    expect(updateCommitteeMemberMock).toHaveBeenCalledWith('cm-1', {
-      name: 'Maria Silva Atualizada',
-      role_name: 'Presidente',
-    })
-    expect(vm.isEditCommitteeModalOpen).toBe(false)
-
-    vm.openDeleteCommitteeModal(mockCommitteeMembers[0]!)
-    expect(vm.isDeleteCommitteeModalOpen).toBe(true)
-    expect(vm.committeeMemberToDelete).toEqual(mockCommitteeMembers[0]!)
-
-    await vm.handleConfirmDeleteCommitteeMember()
-    expect(deleteCommitteeMemberMock).toHaveBeenCalledWith('cm-1', 'Maria Silva')
-    expect(vm.isDeleteCommitteeModalOpen).toBe(false)
+    expect(vm.committeeMembers).toHaveLength(1)
+    expect(vm.committeeMembers[0]?.name).toBe('Maria Silva')
   })
 
   it('opens initial and final election reports modal', () => {
@@ -593,18 +565,18 @@ describe('Election Detail Page (/elections/[id])', () => {
     expect(openSpy).toHaveBeenCalledWith('final')
   })
 
-  it('renders registered voters tab, metrics, and filters voters by search term', async () => {
+  it('computes registered voters metrics and exposes votersWithAttendance for voters tab', async () => {
     const wrapper = createWrapper()
     const vm = wrapper.vm as unknown as {
       activeTab: string
       totalVotersCount: number
       votedVotersCount: number
       pendingVotersCount: number
-      votersSearch: string
-      votersFilter: string
-      filteredVoters: Array<{ name: string; voter_registration_number: string; hasVoted: boolean }>
-      refreshVoters: () => Promise<void>
-      refreshAttendance: () => Promise<void>
+      votersWithAttendance: Array<{
+        name: string
+        voter_registration_number: string
+        hasVoted: boolean
+      }>
     }
 
     vm.activeTab = 'voters'
@@ -613,35 +585,8 @@ describe('Election Detail Page (/elections/[id])', () => {
     expect(vm.totalVotersCount).toBe(1)
     expect(vm.votedVotersCount).toBe(0)
     expect(vm.pendingVotersCount).toBe(1)
-    expect(vm.filteredVoters).toHaveLength(1)
-    expect(vm.filteredVoters[0]?.name).toBe('Bruno Alves Alves')
-
-    vm.votersSearch = 'NonExistent'
-    expect(vm.filteredVoters).toHaveLength(0)
-
-    vm.votersSearch = '100599'
-    expect(vm.filteredVoters).toHaveLength(1)
-  })
-
-  it('includes vote column in voters headers and maps votes when election is not anonymous', async () => {
-    const nonAnonElection = {
-      ...mockElection,
-      is_anonymous: false,
-      voting_mode: 'monitored',
-    }
-    fetchElectionByIdMock.mockResolvedValueOnce(nonAnonElection)
-
-    const wrapper = createWrapper()
-    const vm = wrapper.vm as unknown as {
-      election: typeof nonAnonElection
-      votersTableHeaders: Array<{ text: string; value: string }>
-    }
-
-    vm.election = nonAnonElection
-    await wrapper.vm.$nextTick()
-
-    const hasVoteHeader = vm.votersTableHeaders.some((h) => h.value === 'vote')
-    expect(hasVoteHeader).toBe(true)
+    expect(vm.votersWithAttendance).toHaveLength(1)
+    expect(vm.votersWithAttendance[0]?.name).toBe('Bruno Alves Alves')
   })
 
   it('correctly maps candidate vote details to voters in non-anonymous election', async () => {

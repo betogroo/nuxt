@@ -28,6 +28,283 @@ export type Database = {
   }
   public: {
     Tables: {
+      ballot_boxes: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          current_voter_id: string | null
+          current_voter_name: string | null
+          current_voter_registration_number: string | null
+          deleted_at: string | null
+          device_info: string | null
+          election_id: string
+          id: string
+          is_active: boolean
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          current_voter_id?: string | null
+          current_voter_name?: string | null
+          current_voter_registration_number?: string | null
+          deleted_at?: string | null
+          device_info?: string | null
+          election_id: string
+          id?: string
+          is_active?: boolean
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          current_voter_id?: string | null
+          current_voter_name?: string | null
+          current_voter_registration_number?: string | null
+          deleted_at?: string | null
+          device_info?: string | null
+          election_id?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'ballot_boxes_created_by_fkey'
+            columns: ['created_by']
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ballot_boxes_current_voter_id_fkey'
+            columns: ['current_voter_id']
+            referencedRelation: 'election_voters'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ballot_boxes_election_id_fkey'
+            columns: ['election_id']
+            referencedRelation: 'elections'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      brands: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          is_pending: boolean
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          is_pending?: boolean
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          is_pending?: boolean
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      candidates: {
+        Row: {
+          candidate_number: string
+          created_at: string
+          deleted_at: string | null
+          election_id: string
+          id: string
+          name: string
+          photo_url: string | null
+          updated_at: string
+        }
+        Insert: {
+          candidate_number: string
+          created_at?: string
+          deleted_at?: string | null
+          election_id: string
+          id?: string
+          name: string
+          photo_url?: string | null
+          updated_at?: string
+        }
+        Update: {
+          candidate_number?: string
+          created_at?: string
+          deleted_at?: string | null
+          election_id?: string
+          id?: string
+          name?: string
+          photo_url?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'candidates_election_id_fkey'
+            columns: ['election_id']
+            referencedRelation: 'elections'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      demand_commitment_liquidations: {
+        Row: {
+          commitment_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          ir_retention_amount: number | null
+          is_cancellation: boolean
+          is_ir_retention: boolean
+          issue_date: string
+          liquidation_number: string
+          observation: string | null
+        }
+        Insert: {
+          commitment_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          ir_retention_amount?: number | null
+          is_cancellation?: boolean
+          is_ir_retention?: boolean
+          issue_date?: string
+          liquidation_number: string
+          observation?: string | null
+        }
+        Update: {
+          commitment_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          ir_retention_amount?: number | null
+          is_cancellation?: boolean
+          is_ir_retention?: boolean
+          issue_date?: string
+          liquidation_number?: string
+          observation?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'demand_commitment_liquidations_commitment_id_fkey'
+            columns: ['commitment_id']
+            referencedRelation: 'demand_commitments'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      demand_commitments: {
+        Row: {
+          bank_order_issued_at: string | null
+          bank_order_number: string | null
+          bank_order_observation: string | null
+          bank_order_paid_at: string | null
+          cancellation_commitment_number: string | null
+          cancels_commitment_number: string | null
+          commitment_number: string
+          created_at: string
+          created_by: string | null
+          demand_id: string
+          disbursement_program_issued_at: string | null
+          disbursement_program_number: string | null
+          disbursement_program_observation: string | null
+          disbursement_program_paid_at: string | null
+          error_details: string | null
+          expense_nature_id: string | null
+          id: string
+          issue_date: string
+          observation: string | null
+          status: Database['public']['Enums']['demand_item_execution_status']
+          supplier_id: string
+          supplier_name_snapshot: string | null
+          updated_at: string
+        }
+        Insert: {
+          bank_order_issued_at?: string | null
+          bank_order_number?: string | null
+          bank_order_observation?: string | null
+          bank_order_paid_at?: string | null
+          cancellation_commitment_number?: string | null
+          cancels_commitment_number?: string | null
+          commitment_number: string
+          created_at?: string
+          created_by?: string | null
+          demand_id: string
+          disbursement_program_issued_at?: string | null
+          disbursement_program_number?: string | null
+          disbursement_program_observation?: string | null
+          disbursement_program_paid_at?: string | null
+          error_details?: string | null
+          expense_nature_id?: string | null
+          id?: string
+          issue_date?: string
+          observation?: string | null
+          status?: Database['public']['Enums']['demand_item_execution_status']
+          supplier_id: string
+          supplier_name_snapshot?: string | null
+          updated_at?: string
+        }
+        Update: {
+          bank_order_issued_at?: string | null
+          bank_order_number?: string | null
+          bank_order_observation?: string | null
+          bank_order_paid_at?: string | null
+          cancellation_commitment_number?: string | null
+          cancels_commitment_number?: string | null
+          commitment_number?: string
+          created_at?: string
+          created_by?: string | null
+          demand_id?: string
+          disbursement_program_issued_at?: string | null
+          disbursement_program_number?: string | null
+          disbursement_program_observation?: string | null
+          disbursement_program_paid_at?: string | null
+          error_details?: string | null
+          expense_nature_id?: string | null
+          id?: string
+          issue_date?: string
+          observation?: string | null
+          status?: Database['public']['Enums']['demand_item_execution_status']
+          supplier_id?: string
+          supplier_name_snapshot?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'demand_commitments_demand_id_fkey'
+            columns: ['demand_id']
+            referencedRelation: 'demands'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'demand_commitments_expense_nature_id_fkey'
+            columns: ['expense_nature_id']
+            referencedRelation: 'expense_natures'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'demand_commitments_supplier_id_fkey'
+            columns: ['supplier_id']
+            referencedRelation: 'suppliers'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       demand_item_status_history: {
         Row: {
           commitment_number: string | null
@@ -84,6 +361,7 @@ export type Database = {
           id: string
           status: Database['public']['Enums']['bid_status']
           supplier_id: string
+          supplier_name_snapshot: string | null
         }
         Insert: {
           amount: number
@@ -94,6 +372,7 @@ export type Database = {
           id?: string
           status?: Database['public']['Enums']['bid_status']
           supplier_id: string
+          supplier_name_snapshot?: string | null
         }
         Update: {
           amount?: number
@@ -104,6 +383,7 @@ export type Database = {
           id?: string
           status?: Database['public']['Enums']['bid_status']
           supplier_id?: string
+          supplier_name_snapshot?: string | null
         }
         Relationships: [
           {
@@ -257,6 +537,147 @@ export type Database = {
           },
         ]
       }
+      demand_etps: {
+        Row: {
+          id: string
+          etp_number: string
+          demand_id: string
+          status: string
+          sections_data: Json
+          issue_date: string
+          justification: string | null
+          observation: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          etp_number: string
+          demand_id: string
+          status?: string
+          sections_data?: Json
+          issue_date?: string
+          justification?: string | null
+          observation?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          etp_number?: string
+          demand_id?: string
+          status?: string
+          sections_data?: Json
+          issue_date?: string
+          justification?: string | null
+          observation?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'demand_etps_demand_id_fkey'
+            columns: ['demand_id']
+            referencedRelation: 'demands'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      demand_trs: {
+        Row: {
+          id: string
+          tr_number: string
+          demand_id: string
+          status: string
+          sections_data: Json
+          issue_date: string
+          observation: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          tr_number: string
+          demand_id: string
+          status?: string
+          sections_data?: Json
+          issue_date?: string
+          observation?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          tr_number?: string
+          demand_id?: string
+          status?: string
+          sections_data?: Json
+          issue_date?: string
+          observation?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'demand_trs_demand_id_fkey'
+            columns: ['demand_id']
+            referencedRelation: 'demands'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      demand_contracting_notices: {
+        Row: {
+          id: string
+          notice_number: string
+          demand_id: string
+          status: string
+          sections_data: Json
+          issue_date: string
+          observation: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          notice_number: string
+          demand_id: string
+          status?: string
+          sections_data?: Json
+          issue_date?: string
+          observation?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          notice_number?: string
+          demand_id?: string
+          status?: string
+          sections_data?: Json
+          issue_date?: string
+          observation?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'demand_contracting_notices_demand_id_fkey'
+            columns: ['demand_id']
+            referencedRelation: 'demands'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       demands: {
         Row: {
           bidding_notice_number: string | null
@@ -268,6 +689,7 @@ export type Database = {
           id: string
           id_pca: string | null
           internal_process_number: string | null
+          is_historical: boolean
           is_return_requested: boolean | null
           name: string
           offer_opening_date: string | null
@@ -275,6 +697,12 @@ export type Database = {
           siafem_number: string | null
           status: Database['public']['Enums']['demand_status']
           type: Database['public']['Enums']['demand_type']
+          modality: Database['public']['Enums']['demand_modality']
+          work_program: string | null
+          ptres: string | null
+          dfd_number: string | null
+          reserve_note_number: string | null
+          risk_matrix_number: string | null
           updated_at: string
           user_id: string
         }
@@ -288,6 +716,7 @@ export type Database = {
           id?: string
           id_pca?: string | null
           internal_process_number?: string | null
+          is_historical?: boolean
           is_return_requested?: boolean | null
           name: string
           offer_opening_date?: string | null
@@ -295,6 +724,12 @@ export type Database = {
           siafem_number?: string | null
           status?: Database['public']['Enums']['demand_status']
           type: Database['public']['Enums']['demand_type']
+          modality?: Database['public']['Enums']['demand_modality']
+          work_program?: string | null
+          ptres?: string | null
+          dfd_number?: string | null
+          reserve_note_number?: string | null
+          risk_matrix_number?: string | null
           updated_at?: string
           user_id: string
         }
@@ -308,6 +743,7 @@ export type Database = {
           id?: string
           id_pca?: string | null
           internal_process_number?: string | null
+          is_historical?: boolean
           is_return_requested?: boolean | null
           name?: string
           offer_opening_date?: string | null
@@ -315,6 +751,12 @@ export type Database = {
           siafem_number?: string | null
           status?: Database['public']['Enums']['demand_status']
           type?: Database['public']['Enums']['demand_type']
+          modality?: Database['public']['Enums']['demand_modality']
+          work_program?: string | null
+          ptres?: string | null
+          dfd_number?: string | null
+          reserve_note_number?: string | null
+          risk_matrix_number?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -322,6 +764,259 @@ export type Database = {
           {
             foreignKeyName: 'demands_user_id_fkey'
             columns: ['user_id']
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      election_committee_members: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          election_id: string
+          id: string
+          name: string
+          role_name: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          election_id: string
+          id?: string
+          name: string
+          role_name: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          election_id?: string
+          id?: string
+          name?: string
+          role_name?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'election_committee_members_created_by_fkey'
+            columns: ['created_by']
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'election_committee_members_election_id_fkey'
+            columns: ['election_id']
+            referencedRelation: 'elections'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      election_voter_attendance: {
+        Row: {
+          ballot_box_id: string | null
+          created_at: string
+          election_id: string
+          id: string
+          released_by: string | null
+          voted_at: string
+          voter_id: string | null
+          voter_registration_number: string
+        }
+        Insert: {
+          ballot_box_id?: string | null
+          created_at?: string
+          election_id: string
+          id?: string
+          released_by?: string | null
+          voted_at?: string
+          voter_id?: string | null
+          voter_registration_number: string
+        }
+        Update: {
+          ballot_box_id?: string | null
+          created_at?: string
+          election_id?: string
+          id?: string
+          released_by?: string | null
+          voted_at?: string
+          voter_id?: string | null
+          voter_registration_number?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'election_voter_attendance_ballot_box_id_fkey'
+            columns: ['ballot_box_id']
+            referencedRelation: 'ballot_boxes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'election_voter_attendance_election_id_fkey'
+            columns: ['election_id']
+            referencedRelation: 'elections'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'election_voter_attendance_released_by_fkey'
+            columns: ['released_by']
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'election_voter_attendance_voter_id_fkey'
+            columns: ['voter_id']
+            referencedRelation: 'election_voters'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      election_voters: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          updated_at: string
+          voter_registration_number: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          updated_at?: string
+          voter_registration_number: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          updated_at?: string
+          voter_registration_number?: string
+        }
+        Relationships: []
+      }
+      election_votes: {
+        Row: {
+          ballot_box_id: string | null
+          candidate_id: string | null
+          candidate_number: string | null
+          created_at: string
+          election_id: string
+          id: string
+          is_blank: boolean
+          is_null: boolean
+          voter_id: string | null
+          voter_name: string | null
+          voter_registration_number: string | null
+        }
+        Insert: {
+          ballot_box_id?: string | null
+          candidate_id?: string | null
+          candidate_number?: string | null
+          created_at?: string
+          election_id: string
+          id?: string
+          is_blank?: boolean
+          is_null?: boolean
+          voter_id?: string | null
+          voter_name?: string | null
+          voter_registration_number?: string | null
+        }
+        Update: {
+          ballot_box_id?: string | null
+          candidate_id?: string | null
+          candidate_number?: string | null
+          created_at?: string
+          election_id?: string
+          id?: string
+          is_blank?: boolean
+          is_null?: boolean
+          voter_id?: string | null
+          voter_name?: string | null
+          voter_registration_number?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'election_votes_ballot_box_id_fkey'
+            columns: ['ballot_box_id']
+            referencedRelation: 'ballot_boxes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'election_votes_candidate_id_fkey'
+            columns: ['candidate_id']
+            referencedRelation: 'candidates'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'election_votes_election_id_fkey'
+            columns: ['election_id']
+            referencedRelation: 'elections'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'election_votes_voter_id_fkey'
+            columns: ['voter_id']
+            referencedRelation: 'election_voters'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      elections: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          description: string | null
+          digits_count: number
+          election_date: string
+          id: string
+          is_anonymous: boolean
+          is_uppercase: boolean
+          name: string
+          status: Database['public']['Enums']['election_status']
+          updated_at: string
+          voting_mode: Database['public']['Enums']['election_voting_mode']
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          description?: string | null
+          digits_count?: number
+          election_date: string
+          id?: string
+          is_anonymous?: boolean
+          is_uppercase?: boolean
+          name: string
+          status?: Database['public']['Enums']['election_status']
+          updated_at?: string
+          voting_mode?: Database['public']['Enums']['election_voting_mode']
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          description?: string | null
+          digits_count?: number
+          election_date?: string
+          id?: string
+          is_anonymous?: boolean
+          is_uppercase?: boolean
+          name?: string
+          status?: Database['public']['Enums']['election_status']
+          updated_at?: string
+          voting_mode?: Database['public']['Enums']['election_voting_mode']
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'elections_created_by_fkey'
+            columns: ['created_by']
             referencedRelation: 'profiles'
             referencedColumns: ['id']
           },
@@ -763,6 +1458,37 @@ export type Database = {
         }
         Relationships: []
       }
+      product_keywords: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          keyword: string
+          product_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          keyword: string
+          product_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          keyword?: string
+          product_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'product_keywords_product_id_fkey'
+            columns: ['product_id']
+            referencedRelation: 'products'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       product_units: {
         Row: {
           created_at: string
@@ -882,6 +1608,144 @@ export type Database = {
         }
         Relationships: []
       }
+      real_products: {
+        Row: {
+          brand: string
+          brand_id: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          link: string | null
+          name: string
+          product_id: string
+          updated_at: string
+        }
+        Insert: {
+          brand: string
+          brand_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          link?: string | null
+          name: string
+          product_id: string
+          updated_at?: string
+        }
+        Update: {
+          brand?: string
+          brand_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          link?: string | null
+          name?: string
+          product_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'real_products_brand_id_fkey'
+            columns: ['brand_id']
+            referencedRelation: 'brands'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'real_products_product_id_fkey'
+            columns: ['product_id']
+            referencedRelation: 'products'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      school_incident_participants: {
+        Row: {
+          classroom: string | null
+          created_at: string
+          id: string
+          incident_id: string
+          name: string
+          role: string
+          updated_at: string
+        }
+        Insert: {
+          classroom?: string | null
+          created_at?: string
+          id?: string
+          incident_id: string
+          name: string
+          role: string
+          updated_at?: string
+        }
+        Update: {
+          classroom?: string | null
+          created_at?: string
+          id?: string
+          incident_id?: string
+          name?: string
+          role?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'school_incident_participants_incident_id_fkey'
+            columns: ['incident_id']
+            referencedRelation: 'school_incidents'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      school_incidents: {
+        Row: {
+          created_at: string
+          created_by: string
+          description: string
+          id: string
+          read_at: string | null
+          read_by: string | null
+          status: Database['public']['Enums']['school_incident_status']
+          terms_accepted: boolean
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string
+          description: string
+          id?: string
+          read_at?: string | null
+          read_by?: string | null
+          status?: Database['public']['Enums']['school_incident_status']
+          terms_accepted?: boolean
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          description?: string
+          id?: string
+          read_at?: string | null
+          read_by?: string | null
+          status?: Database['public']['Enums']['school_incident_status']
+          terms_accepted?: boolean
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'school_incidents_created_by_fkey'
+            columns: ['created_by']
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'school_incidents_read_by_fkey'
+            columns: ['read_by']
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       suppliers: {
         Row: {
           address: string | null
@@ -891,6 +1755,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           email: string | null
+          former_company_names: string[]
           has_bb_account: string | null
           id: string
           is_active: boolean
@@ -908,6 +1773,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           email?: string | null
+          former_company_names?: string[]
           has_bb_account?: string | null
           id?: string
           is_active?: boolean
@@ -925,6 +1791,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           email?: string | null
+          former_company_names?: string[]
           has_bb_account?: string | null
           id?: string
           is_active?: boolean
@@ -967,11 +1834,139 @@ export type Database = {
           },
         ]
       }
+      warehouse_sheet_items: {
+        Row: {
+          created_at: string
+          id: string
+          notes: string | null
+          previous_year_quantity: number
+          product_id: string
+          requested_quantity: number | null
+          sheet_id: string
+          sort_order: number
+          transferred_at: string | null
+          transferred_by: string | null
+          transferred_demand_id: string | null
+          unit_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          notes?: string | null
+          previous_year_quantity?: number
+          product_id: string
+          requested_quantity?: number | null
+          sheet_id: string
+          sort_order?: number
+          transferred_at?: string | null
+          transferred_by?: string | null
+          transferred_demand_id?: string | null
+          unit_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          notes?: string | null
+          previous_year_quantity?: number
+          product_id?: string
+          requested_quantity?: number | null
+          sheet_id?: string
+          sort_order?: number
+          transferred_at?: string | null
+          transferred_by?: string | null
+          transferred_demand_id?: string | null
+          unit_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'warehouse_sheet_items_product_id_fkey'
+            columns: ['product_id']
+            referencedRelation: 'products'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'warehouse_sheet_items_sheet_id_fkey'
+            columns: ['sheet_id']
+            referencedRelation: 'warehouse_sheets'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'warehouse_sheet_items_transferred_by_fkey'
+            columns: ['transferred_by']
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'warehouse_sheet_items_transferred_demand_id_fkey'
+            columns: ['transferred_demand_id']
+            referencedRelation: 'demands'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'warehouse_sheet_items_unit_id_fkey'
+            columns: ['unit_id']
+            referencedRelation: 'measurement_units'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      warehouse_sheets: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          expense_nature_ids: string[]
+          id: string
+          reference_year: number
+          target_year: number
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          expense_nature_ids?: string[]
+          id?: string
+          reference_year: number
+          target_year: number
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          expense_nature_ids?: string[]
+          id?: string
+          reference_year?: number
+          target_year?: number
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'warehouse_sheets_created_by_fkey'
+            columns: ['created_by']
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      backfill_demand_commitments_from_products: {
+        Args: never
+        Returns: number
+      }
+      can_create_school_incidents: { Args: never; Returns: boolean }
+      can_manage_school_incidents: { Args: never; Returns: boolean }
       can_read_own_profile: { Args: { profile_id: string }; Returns: boolean }
       can_read_profile_for_history: { Args: never; Returns: boolean }
       generate_system_backup: { Args: never; Returns: Json }
@@ -980,6 +1975,28 @@ export type Database = {
         Returns: Database['public']['Enums']['user_role']
       }
       is_admin: { Args: never; Returns: boolean }
+      is_demand_responsible: { Args: { p_demand_id: string }; Returns: boolean }
+      mark_school_incident_as_read: {
+        Args: { p_incident_id: string }
+        Returns: {
+          created_at: string
+          created_by: string
+          description: string
+          id: string
+          read_at: string | null
+          read_by: string | null
+          status: Database['public']['Enums']['school_incident_status']
+          terms_accepted: boolean
+          title: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: '*'
+          to: 'school_incidents'
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       restore_system_backup: { Args: { p_payload: Json }; Returns: Json }
     }
     Enums: {
@@ -991,9 +2008,12 @@ export type Database = {
         | 'commitment_confirmed'
         | 'shipped'
         | 'delivered'
-        | 'received'
+        | 'bank_order_issued'
+        | 'commitment_published'
         | 'completed'
         | 'error'
+        | 'cancelled'
+      demand_modality: 'dispensation' | 'bidding'
       demand_status:
         | 'planning'
         | 'quotation'
@@ -1003,6 +2023,8 @@ export type Database = {
         | 'completed'
         | 'cancelled'
       demand_type: 'consumption' | 'permanent'
+      election_status: 'awaiting_release' | 'released' | 'tallying' | 'finished'
+      election_voting_mode: 'simple' | 'monitored'
       iirgd_demand_status:
         | 'new'
         | 'confronted'
@@ -1015,7 +2037,19 @@ export type Database = {
         | 'protocol_cancelled'
         | 'awaiting_collection'
         | 'confrontation_failed'
-      user_role: 'user' | 'admin' | 'iirgd_user' | 'uge' | 'iirgd_manager'
+        | 'unknown_error'
+      school_incident_status: 'new' | 'under_review' | 'in_progress' | 'resolved' | 'archived'
+      user_role:
+        | 'user'
+        | 'admin'
+        | 'iirgd_user'
+        | 'uge'
+        | 'iirgd_manager'
+        | 'user-election'
+        | 'manager-election'
+        | 'admin-election'
+        | 'school-user'
+        | 'school-manager'
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1148,10 +2182,13 @@ export const Constants = {
         'commitment_confirmed',
         'shipped',
         'delivered',
-        'received',
+        'bank_order_issued',
+        'commitment_published',
         'completed',
         'error',
+        'cancelled',
       ],
+      demand_modality: ['dispensation', 'bidding'],
       demand_status: [
         'planning',
         'quotation',
@@ -1162,6 +2199,8 @@ export const Constants = {
         'cancelled',
       ],
       demand_type: ['consumption', 'permanent'],
+      election_status: ['awaiting_release', 'released', 'tallying', 'finished'],
+      election_voting_mode: ['simple', 'monitored'],
       iirgd_demand_status: [
         'new',
         'confronted',
@@ -1174,8 +2213,21 @@ export const Constants = {
         'protocol_cancelled',
         'awaiting_collection',
         'confrontation_failed',
+        'unknown_error',
       ],
-      user_role: ['user', 'admin', 'iirgd_user', 'uge', 'iirgd_manager'],
+      school_incident_status: ['new', 'under_review', 'in_progress', 'resolved', 'archived'],
+      user_role: [
+        'user',
+        'admin',
+        'iirgd_user',
+        'uge',
+        'iirgd_manager',
+        'user-election',
+        'manager-election',
+        'admin-election',
+        'school-user',
+        'school-manager',
+      ],
     },
   },
 } as const

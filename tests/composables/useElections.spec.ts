@@ -39,7 +39,8 @@ describe('useElections Composable', () => {
     ]
 
     const rangeMock = vi.fn().mockResolvedValue({ data: mockData, count: 1, error: null })
-    const orderMock = vi.fn().mockReturnValue({ range: rangeMock })
+    const orderMock = vi.fn()
+    orderMock.mockReturnValue({ order: orderMock, range: rangeMock })
     const inMock = vi.fn().mockReturnValue({ order: orderMock })
     const ilikeMock = vi.fn().mockReturnValue({ in: inMock })
     const isMock = vi.fn().mockReturnValue({ ilike: ilikeMock, order: orderMock })

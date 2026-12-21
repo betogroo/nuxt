@@ -31,6 +31,7 @@ export const publicIirgdDemandStatusSchema = z.enum([
   'protocol_cancelled',
   'awaiting_collection',
   'confrontation_failed',
+  'unknown_error',
 ])
 
 export const publicUserRoleSchema = z.enum(['user', 'admin', 'iirgd_user', 'uge', 'iirgd_manager'])
@@ -224,6 +225,9 @@ export const publicDemandsRowSchema = z.object({
   name: z.string(),
   offer_opening_date: z.string().nullable(),
   process_number: z.string().nullable(),
+  dfd_number: z.string().nullable().optional(),
+  reserve_note_number: z.string().nullable().optional(),
+  risk_matrix_number: z.string().nullable().optional(),
   status: publicDemandStatusSchema,
   type: publicDemandTypeSchema,
   updated_at: z.string(),
@@ -243,6 +247,9 @@ export const publicDemandsInsertSchema = z.object({
   name: z.string(),
   offer_opening_date: z.string().optional().nullable(),
   process_number: z.string().optional().nullable(),
+  dfd_number: z.string().optional().nullable(),
+  reserve_note_number: z.string().optional().nullable(),
+  risk_matrix_number: z.string().optional().nullable(),
   status: publicDemandStatusSchema.optional(),
   type: publicDemandTypeSchema,
   updated_at: z.string().optional(),
@@ -262,6 +269,9 @@ export const publicDemandsUpdateSchema = z.object({
   name: z.string().optional(),
   offer_opening_date: z.string().optional().nullable(),
   process_number: z.string().optional().nullable(),
+  dfd_number: z.string().optional().nullable(),
+  reserve_note_number: z.string().optional().nullable(),
+  risk_matrix_number: z.string().optional().nullable(),
   status: publicDemandStatusSchema.optional(),
   type: publicDemandTypeSchema.optional(),
   updated_at: z.string().optional(),

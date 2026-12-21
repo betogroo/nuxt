@@ -12,20 +12,22 @@
   import type { ElectionStatus, ElectionVotingMode } from '~/types/election'
   import type { CandidateRow } from '~/types/candidate'
   import type { BallotBoxRow } from '~/types/ballot-box'
-  import type { ElectionCommitteeMemberRow } from '~/types/election-committee'
-  import type { ElectionVoterRow } from '~/types/election-voter'
   import ElectionFormModal from '~/components/elections/ElectionFormModal.vue'
   import CandidateFormModal from '~/components/elections/CandidateFormModal.vue'
   import BallotBoxFormModal from '~/components/elections/BallotBoxFormModal.vue'
   import BallotBoxCard from '~/components/elections/BallotBoxCard.vue'
   import ElectionReportModal from '~/components/elections/ElectionReportModal.vue'
+  import ElectionCommitteeTab from '~/components/elections/ElectionCommitteeTab.vue'
+  import ElectionVotersTab, {
+    type ElectionVoterWithAttendanceAndVote,
+  } from '~/components/elections/ElectionVotersTab.vue'
+  import ElectionResultsTab from '~/components/elections/ElectionResultsTab.vue'
   import { useCandidates } from '~/composables/useCandidates'
   import { useBallotBoxes } from '~/composables/useBallotBoxes'
   import { useElectionCommittee } from '~/composables/useElectionCommittee'
   import { useElectionVotes } from '~/composables/useElectionVotes'
   import { useElectionVoters } from '~/composables/useElectionVoters'
-  import { formatPercentageBr } from '~/composables/useElectionReports'
-  import { useSupabaseClient } from '#imports'
+  import { useRealtimeChannel } from '~/composables/useRealtimeChannel'
 
   definePageMeta({
     middleware: ['elections'],
@@ -41,14 +43,11 @@
 
   const { fetchElectionById, updateElection, deleteElection } = useElections()
   const { fetchCandidates, deleteCandidate: deleteCandidateApi } = useCandidates()
-  const {
-    fetchCommitteeMembers,
-    addCommitteeMember,
-    updateCommitteeMember,
-    deleteCommitteeMember,
-  } = useElectionCommittee()
+  const { fetchCommitteeMembers } = useElectionCommittee()
   const { fetchElectionVotes, computeElectionTally } = useElectionVotes()
-  const { fetchVoters } = useElectionVoters()
+  const { fetchVoters, fetchElectionAttendance, subscribeToElectionAttendance } =
+    useElectionVoters()
+  const { removeRealtimeChannel } = useRealtimeChannel()
   const { canManageElections, canDeleteElections } = usePermissions()
 
   // Tab State
@@ -118,10 +117,7 @@
     computeElectionTally(candidates.value || [], electionVotes.value || []),
   )
 
-  // Voters & Attendance state
-  const votersSearch = ref('')
-  const votersFilter = ref<'all' | 'voted' | 'pending'>('all')
-
+  // Voters & Attendance data
   const {
     data: electionVoters,
     pending: votersPending,
@@ -135,33 +131,11 @@
     pending: attendancePending,
     refresh: refreshAttendance,
   } = useAsyncData(`election-attendance-${electionId.value}`, async () => {
-    const supabase = useSupabaseClient()
-    const { data, error: attErr } = await supabase
-      .from('election_voter_attendance')
-      .select('id, voter_id, voter_registration_number, ballot_box_id, voted_at')
-      .eq('election_id', electionId.value)
-
-    if (attErr) throw attErr
-    return (data || []) as Array<{
-      id: string
-      voter_id: string | null
-      voter_registration_number: string
-      ballot_box_id: string | null
-      voted_at: string
-    }>
+    return await fetchElectionAttendance(electionId.value)
   })
 
-  interface VoterWithAttendance extends ElectionVoterRow {
-    hasVoted: boolean
-    votedAt: string | null
-    ballotBoxId: string | null
-  }
-
-  interface VoterWithAttendanceAndVote extends VoterWithAttendance {
-    isBlank?: boolean
-    isNull?: boolean
-    candidateName?: string | null
-    candidateNumber?: string | null
+  const handleRefreshVotersAndAttendance = async () => {
+    await Promise.all([refreshVoters(), refreshAttendance()])
   }
 
   const attendanceMap = computed(() => {
@@ -218,7 +192,7 @@
     return map
   })
 
-  const votersWithAttendance = computed<VoterWithAttendanceAndVote[]>(() => {
+  const votersWithAttendance = computed<ElectionVoterWithAttendanceAndVote[]>(() => {
     const list = electionVoters.value || []
     const attMap = attendanceMap.value
     const voteMap = votesByVoterMap.value
@@ -249,24 +223,6 @@
     })
   })
 
-  const filteredVoters = computed<VoterWithAttendanceAndVote[]>(() => {
-    let list = votersWithAttendance.value
-    const term = votersSearch.value.trim().toLowerCase()
-    if (term) {
-      list = list.filter(
-        (v) =>
-          v.name.toLowerCase().includes(term) ||
-          v.voter_registration_number.toLowerCase().includes(term),
-      )
-    }
-    if (votersFilter.value === 'voted') {
-      list = list.filter((v) => v.hasVoted)
-    } else if (votersFilter.value === 'pending') {
-      list = list.filter((v) => !v.hasVoted)
-    }
-    return list
-  })
-
   const totalVotersCount = computed(() => electionVoters.value?.length || 0)
   const votedVotersCount = computed(() => electionAttendance.value?.length || 0)
   const pendingVotersCount = computed(() =>
@@ -276,172 +232,6 @@
     if (totalVotersCount.value === 0) return 0
     return (votedVotersCount.value / totalVotersCount.value) * 100
   })
-
-  const votersTableHeaders = computed(() => {
-    const headers: Array<{
-      text: string
-      value: string
-      align?: 'left' | 'center' | 'right'
-      width?: string | number
-    }> = [
-      { text: 'Nº do Título', value: 'voter_registration_number', width: 140 },
-      { text: 'Nome do Eleitor', value: 'name' },
-      { text: 'Comparecimento nesta Eleição', value: 'attendance', align: 'center', width: 220 },
-    ]
-
-    if (election.value?.is_anonymous === false) {
-      headers.push({ text: 'Voto Registrado', value: 'vote', align: 'center', width: 220 })
-    }
-
-    headers.push({ text: 'Situação', value: 'is_active', align: 'center', width: 120 })
-    return headers
-  })
-
-  // Committee Form & Actions state
-  const committeeFormName = ref('')
-  const committeeFormRole = ref('')
-  const isSavingCommitteeMember = ref(false)
-
-  // Edit committee member modal state
-  const isEditCommitteeModalOpen = ref(false)
-  const editCommitteeFormName = ref('')
-  const editCommitteeFormRole = ref('')
-  const editingCommitteeMember = ref<ElectionCommitteeMemberRow | null>(null)
-  const isSavingEditCommittee = ref(false)
-
-  // Delete committee member modal state
-  const isDeleteCommitteeModalOpen = ref(false)
-  const committeeMemberToDelete = ref<ElectionCommitteeMemberRow | null>(null)
-  const isDeletingCommitteeMember = ref(false)
-
-  const committeeTableHeaders = computed(() => {
-    const base: Array<{
-      text: string
-      value: string
-      align?: 'left' | 'center' | 'right'
-      width?: string | number
-    }> = [
-      { text: '#', value: 'order', width: 70 },
-      { text: 'Nome do Integrante', value: 'name' },
-      { text: 'Cargo na Comissão', value: 'role_name' },
-    ]
-    if (canManageElections() && election.value?.status !== 'finished') {
-      base.push({ text: 'Ações', value: 'actions', align: 'right', width: 130 })
-    }
-    return base
-  })
-
-  const rankingTableHeaders: Array<{
-    text: string
-    value: string
-    align?: 'left' | 'center' | 'right'
-    width?: string | number
-  }> = [
-    { text: 'Classificação', value: 'rank', align: 'center', width: 120 },
-    { text: 'Foto', value: 'photo', align: 'center', width: 80 },
-    { text: 'Número', value: 'candidate_number', width: 100 },
-    { text: 'Candidato', value: 'name' },
-    { text: 'Votos', value: 'votesCount', align: 'right', width: 120 },
-    { text: 'Porcentagem', value: 'percentage', align: 'right', width: 190 },
-  ]
-
-  const openEditCommitteeModal = (member: ElectionCommitteeMemberRow) => {
-    editingCommitteeMember.value = member
-    editCommitteeFormName.value = member.name
-    editCommitteeFormRole.value = member.role_name
-    isEditCommitteeModalOpen.value = true
-  }
-
-  const closeEditCommitteeModal = () => {
-    isEditCommitteeModalOpen.value = false
-    editingCommitteeMember.value = null
-    editCommitteeFormName.value = ''
-    editCommitteeFormRole.value = ''
-  }
-
-  const handleSaveEditCommitteeMember = async () => {
-    if (!editingCommitteeMember.value) return
-    const cleanName = editCommitteeFormName.value.trim()
-    const cleanRole = editCommitteeFormRole.value.trim()
-    if (!cleanName || !cleanRole) {
-      toast.warning('Informe o nome e o cargo do membro da comissão.')
-      return
-    }
-
-    isSavingEditCommittee.value = true
-    try {
-      await updateCommitteeMember(editingCommitteeMember.value.id, {
-        name: cleanName,
-        role_name: cleanRole,
-      })
-      toast.success('Membro da comissão atualizado com sucesso.')
-      closeEditCommitteeModal()
-      await refreshCommittee()
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Erro ao atualizar membro da comissão.'
-      toast.error(msg)
-    } finally {
-      isSavingEditCommittee.value = false
-    }
-  }
-
-  const handleSaveCommitteeMember = async () => {
-    if (!election.value) return
-    const cleanName = committeeFormName.value.trim()
-    const cleanRole = committeeFormRole.value.trim()
-    if (!cleanName || !cleanRole) {
-      toast.warning('Informe o nome e o cargo do membro da comissão.')
-      return
-    }
-
-    isSavingCommitteeMember.value = true
-    try {
-      await addCommitteeMember({
-        election_id: election.value.id,
-        name: cleanName,
-        role_name: cleanRole,
-        sort_order: (committeeMembers.value?.length || 0) + 1,
-      })
-      toast.success('Membro adicionado à comissão eleitoral.')
-      committeeFormName.value = ''
-      committeeFormRole.value = ''
-      await refreshCommittee()
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Erro ao salvar membro da comissão.'
-      toast.error(msg)
-    } finally {
-      isSavingCommitteeMember.value = false
-    }
-  }
-
-  const openDeleteCommitteeModal = (member: ElectionCommitteeMemberRow) => {
-    committeeMemberToDelete.value = member
-    isDeleteCommitteeModalOpen.value = true
-  }
-
-  const closeDeleteCommitteeModal = () => {
-    isDeleteCommitteeModalOpen.value = false
-    committeeMemberToDelete.value = null
-  }
-
-  const handleConfirmDeleteCommitteeMember = async () => {
-    if (!committeeMemberToDelete.value) return
-    isDeletingCommitteeMember.value = true
-    try {
-      await deleteCommitteeMember(
-        committeeMemberToDelete.value.id,
-        committeeMemberToDelete.value.name,
-      )
-      toast.success(`Membro "${committeeMemberToDelete.value.name}" removido da comissão.`)
-      closeDeleteCommitteeModal()
-      await refreshCommittee()
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Erro ao remover membro da comissão.'
-      toast.error(msg)
-    } finally {
-      isDeletingCommitteeMember.value = false
-    }
-  }
 
   const openCreateCandidateModal = () => {
     candidateModalRef.value?.open()
@@ -554,17 +344,17 @@
     }
   }
 
+  const { openPopup } = useWindowActions()
+
   const handleOpenBallotBoxTerminal = (box: BallotBoxRow) => {
-    const terminalUrl = `/elections/${electionId.value}/ballot-box/${box.id}`
-    if (typeof window !== 'undefined') {
-      const win = window.open(
-        terminalUrl,
-        `BallotBoxKiosk_${box.id}`,
-        'popup=yes,fullscreen=yes,menubar=no,toolbar=no',
-      )
-      if (!win || win.closed || typeof win.closed === 'undefined') {
-        router.push(terminalUrl)
-      }
+    const terminalUrl = APP_ROUTES.elections.ballotBox(electionId.value, box.id)
+    const opened = openPopup(
+      terminalUrl,
+      `BallotBoxKiosk_${box.id}`,
+      'popup=yes,fullscreen=yes,menubar=no,toolbar=no',
+    )
+    if (!opened) {
+      router.push(terminalUrl)
     }
   }
 
@@ -590,31 +380,14 @@
       refreshBallotBoxes()
     })
 
-    const supabase = useSupabaseClient()
-    attendanceChannel = supabase
-      .channel(`attendance_election_${electionId.value}_${Date.now()}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'election_voter_attendance',
-          filter: `election_id=eq.${electionId.value}`,
-        },
-        () => {
-          refreshAttendance()
-        },
-      )
-      .subscribe()
+    attendanceChannel = subscribeToElectionAttendance(electionId.value, () => {
+      refreshAttendance()
+    })
   })
 
   onUnmounted(() => {
-    if (ballotBoxesChannel) {
-      useSupabaseClient().removeChannel(ballotBoxesChannel)
-    }
-    if (attendanceChannel) {
-      useSupabaseClient().removeChannel(attendanceChannel)
-    }
+    removeRealtimeChannel(ballotBoxesChannel)
+    removeRealtimeChannel(attendanceChannel)
   })
 
   useHead({
@@ -738,7 +511,7 @@
       await deleteElection(election.value.id)
       toast.success('Eleição excluída com sucesso.')
       isDeleteModalOpen.value = false
-      router.push('/elections')
+      router.push(APP_ROUTES.elections.index)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Falha ao excluir eleição.'
       toast.error(msg)
@@ -748,7 +521,7 @@
   }
 
   const goBack = () => {
-    router.push('/elections')
+    router.push(APP_ROUTES.elections.index)
   }
 </script>
 
@@ -1239,365 +1012,29 @@
           </div>
 
           <!-- ABA: COMISSÃO ELEITORAL -->
-          <div v-else-if="activeTab === 'committee'">
-            <div class="d-flex flex-wrap align-center justify-space-between mb-4 ga-3">
-              <div>
-                <h3 class="text-subtitle-1 font-weight-bold mb-1">Equipe e Comissão Eleitoral</h3>
-                <p class="text-caption text-medium-emphasis mb-0">
-                  Cadastre os nomes e os cargos dos membros da comissão. Todos os integrantes
-                  listarão com local de assinatura nos relatórios Inicial (Zerésima) e Final.
-                </p>
-              </div>
-              <div class="d-flex align-center ga-2">
-                <UiButton
-                  color="info"
-                  prepend-icon="printer"
-                  size="sm"
-                  variant="soft"
-                  @click="openReportModal('initial')"
-                >
-                  Emitir Relatório Inicial (Zerésima)
-                </UiButton>
-              </div>
-            </div>
-
-            <!-- Formulário de Adição de Membro da Comissão -->
-            <UiCard
-              v-if="canManageElections() && election.status !== 'finished'"
-              class="pa-4 mb-5 bg-surface-variant"
-              variant="outline"
-            >
-              <div class="text-subtitle-2 font-weight-bold mb-3">
-                Adicionar Membro à Comissão Eleitoral
-              </div>
-              <UiRow align="center" dense>
-                <UiCol cols="12" md="5">
-                  <UiInput
-                    v-model="committeeFormName"
-                    data-testid="input-committee-member-name"
-                    density="compact"
-                    hide-details
-                    label="Nome Completo da Pessoa *"
-                    placeholder="Ex: Maria Aparecida Silva"
-                    @keyup.enter="handleSaveCommitteeMember"
-                  />
-                </UiCol>
-                <UiCol cols="12" md="5">
-                  <UiInput
-                    v-model="committeeFormRole"
-                    data-testid="input-committee-member-role"
-                    density="compact"
-                    hide-details
-                    label="Cargo na Comissão (Texto Livre) *"
-                    placeholder="Ex: Presidente da Comissão, 1º Mesário, Secretário..."
-                    @keyup.enter="handleSaveCommitteeMember"
-                  />
-                </UiCol>
-                <UiCol cols="12" md="2">
-                  <UiButton
-                    block
-                    color="primary"
-                    data-testid="btn-save-committee-member"
-                    :loading="isSavingCommitteeMember"
-                    prepend-icon="add"
-                    variant="solid"
-                    @click="handleSaveCommitteeMember"
-                  >
-                    Adicionar
-                  </UiButton>
-                </UiCol>
-              </UiRow>
-            </UiCard>
-
-            <!-- Loading de Comissão -->
-            <div v-if="committeePending" class="text-center py-8">
-              <UiProgressCircular color="primary" indeterminate size="32" />
-              <div class="text-caption text-medium-emphasis mt-2">
-                Carregando membros da comissão...
-              </div>
-            </div>
-
-            <!-- Empty State da Comissão -->
-            <UiCard
-              v-else-if="!committeeMembers || committeeMembers.length === 0"
-              class="text-center py-8 px-4"
-              variant="outline"
-            >
-              <UiAvatar class="mb-3" color="primary" rounded="lg" size="48">
-                <UiIcon color="white" name="usersGroup" size="24" />
-              </UiAvatar>
-              <h4 class="text-subtitle-1 font-weight-bold mb-1">
-                Nenhum membro cadastrado na comissão
-              </h4>
-              <p class="text-caption text-medium-emphasis mb-0">
-                Utilize os campos acima para informar o nome e o cargo de cada membro da equipe que
-                assinará os relatórios oficiais da eleição.
-              </p>
-            </UiCard>
-
-            <!-- Tabela de Membros da Comissão -->
-            <UiCard v-else variant="outline">
-              <UiTable
-                density="comfortable"
-                :headers="committeeTableHeaders"
-                :items="(committeeMembers || []) as unknown as Record<string, unknown>[]"
-              >
-                <template #item-order="{ index }">
-                  <span class="text-medium-emphasis font-weight-bold">{{ index + 1 }}</span>
-                </template>
-                <template #item-name="{ item }">
-                  <span class="font-weight-bold">{{
-                    (item as unknown as ElectionCommitteeMemberRow).name
-                  }}</span>
-                </template>
-                <template #item-role_name="{ item }">
-                  <UiChip color="primary" size="sm" variant="soft">
-                    {{ (item as unknown as ElectionCommitteeMemberRow).role_name }}
-                  </UiChip>
-                </template>
-                <template #item-actions="{ item }">
-                  <div class="d-inline-flex ga-1">
-                    <UiActionButton
-                      action="edit"
-                      tooltip="Editar membro"
-                      variant="ghost"
-                      @click="openEditCommitteeModal(item as unknown as ElectionCommitteeMemberRow)"
-                    />
-                    <UiActionButton
-                      action="delete"
-                      tooltip="Remover membro"
-                      variant="ghost"
-                      @click="
-                        openDeleteCommitteeModal(item as unknown as ElectionCommitteeMemberRow)
-                      "
-                    />
-                  </div>
-                </template>
-              </UiTable>
-            </UiCard>
-          </div>
+          <ElectionCommitteeTab
+            v-else-if="activeTab === 'committee'"
+            :can-manage="canManageElections()"
+            :election-id="election.id"
+            :election-status="election.status"
+            :loading="committeePending"
+            :members="committeeMembers || []"
+            @open-report="openReportModal"
+            @refresh="refreshCommittee"
+          />
 
           <!-- ABA: ELEITORES CADASTRADOS & COMPARECIMENTO -->
-          <div v-else-if="activeTab === 'voters'">
-            <div class="d-flex flex-wrap align-center justify-space-between mb-4 ga-3">
-              <div>
-                <h3 class="text-subtitle-1 font-weight-bold mb-1">
-                  Eleitores Cadastrados & Comparecimento
-                </h3>
-                <p class="text-caption text-medium-emphasis mb-0">
-                  Consulte a relação de eleitores aptos e acompanhe o registro de presença em tempo
-                  real.
-                </p>
-              </div>
-
-              <UiButton
-                color="primary"
-                :loading="votersPending || attendancePending"
-                prepend-icon="refresh"
-                size="sm"
-                variant="tonal"
-                @click="
-                  async () => {
-                    await refreshVoters()
-                    await refreshAttendance()
-                  }
-                "
-              >
-                Atualizar Lista
-              </UiButton>
-            </div>
-
-            <!-- Cards de Métricas dos Eleitores -->
-            <UiRow class="g-3 mb-4">
-              <UiCol cols="12" sm="4">
-                <UiCard class="pa-3 text-center" variant="outline">
-                  <span class="text-caption text-medium-emphasis d-block mb-1"
-                    >Total de Eleitores Aptos</span
-                  >
-                  <div class="text-h6 font-weight-bold text-primary">
-                    {{ totalVotersCount }}
-                  </div>
-                </UiCard>
-              </UiCol>
-              <UiCol cols="12" sm="4">
-                <UiCard class="pa-3 text-center" variant="outline">
-                  <span class="text-caption text-medium-emphasis d-block mb-1"
-                    >Compareceram (Votaram)</span
-                  >
-                  <div class="text-h6 font-weight-bold text-success">
-                    {{ votedVotersCount }}
-                    <span class="text-caption text-medium-emphasis font-weight-regular">
-                      ({{ turnoutPercentage.toFixed(1) }}%)
-                    </span>
-                  </div>
-                </UiCard>
-              </UiCol>
-              <UiCol cols="12" sm="4">
-                <UiCard class="pa-3 text-center" variant="outline">
-                  <span class="text-caption text-medium-emphasis d-block mb-1"
-                    >Aguardando Votação</span
-                  >
-                  <div class="text-h6 font-weight-bold text-warning">
-                    {{ pendingVotersCount }}
-                  </div>
-                </UiCard>
-              </UiCol>
-            </UiRow>
-
-            <!-- Barra de Busca e Filtros -->
-            <UiCard class="pa-3 mb-4" variant="outline">
-              <UiRow align="center" class="g-2">
-                <UiCol cols="12" md="6">
-                  <UiInput
-                    v-model="votersSearch"
-                    clearable
-                    density="compact"
-                    hide-details
-                    placeholder="Buscar por nome ou nº do título..."
-                    prepend-inner-icon="search"
-                    size="sm"
-                    variant="outline"
-                  />
-                </UiCol>
-                <UiCol cols="12" md="6">
-                  <div class="d-flex align-center justify-md-end ga-2 flex-wrap">
-                    <UiButton
-                      :color="votersFilter === 'all' ? 'primary' : 'default'"
-                      size="xs"
-                      :variant="votersFilter === 'all' ? 'solid' : 'tonal'"
-                      @click="votersFilter = 'all'"
-                    >
-                      Todos ({{ totalVotersCount }})
-                    </UiButton>
-                    <UiButton
-                      :color="votersFilter === 'voted' ? 'success' : 'default'"
-                      size="xs"
-                      :variant="votersFilter === 'voted' ? 'solid' : 'tonal'"
-                      @click="votersFilter = 'voted'"
-                    >
-                      Já Votaram ({{ votedVotersCount }})
-                    </UiButton>
-                    <UiButton
-                      :color="votersFilter === 'pending' ? 'warning' : 'default'"
-                      size="xs"
-                      :variant="votersFilter === 'pending' ? 'solid' : 'tonal'"
-                      @click="votersFilter = 'pending'"
-                    >
-                      Pendentes ({{ pendingVotersCount }})
-                    </UiButton>
-                  </div>
-                </UiCol>
-              </UiRow>
-            </UiCard>
-
-            <!-- Tabela de Eleitores -->
-            <UiCard variant="outline">
-              <UiTable
-                :headers="votersTableHeaders"
-                :items="filteredVoters as unknown as Array<Record<string, unknown>>"
-                :loading="votersPending || attendancePending"
-              >
-                <template #item-voter_registration_number="{ item }">
-                  <span class="font-weight-bold text-caption font-monospace">
-                    {{ (item as unknown as VoterWithAttendanceAndVote).voter_registration_number }}
-                  </span>
-                </template>
-
-                <template #item-name="{ item }">
-                  <span class="font-weight-medium">
-                    {{ (item as unknown as VoterWithAttendanceAndVote).name }}
-                  </span>
-                </template>
-
-                <template #item-attendance="{ item }">
-                  <UiChip
-                    v-if="(item as unknown as VoterWithAttendanceAndVote).hasVoted"
-                    color="success"
-                    label
-                    size="xs"
-                    variant="tonal"
-                  >
-                    <UiIcon class="mr-1" name="check" size="12" />
-                    Votou em
-                    {{ formatDateTime((item as unknown as VoterWithAttendanceAndVote).votedAt) }}
-                  </UiChip>
-                  <UiChip v-else color="warning" label size="xs" variant="tonal">
-                    <UiIcon class="mr-1" name="clockOutline" size="12" />
-                    Não votou
-                  </UiChip>
-                </template>
-
-                <template v-if="election.is_anonymous === false" #item-vote="{ item }">
-                  <template v-if="(item as unknown as VoterWithAttendanceAndVote).hasVoted">
-                    <UiChip
-                      v-if="(item as unknown as VoterWithAttendanceAndVote).isBlank"
-                      color="default"
-                      label
-                      size="xs"
-                      variant="tonal"
-                    >
-                      Voto em Branco
-                    </UiChip>
-                    <UiChip
-                      v-else-if="(item as unknown as VoterWithAttendanceAndVote).isNull"
-                      color="error"
-                      label
-                      size="xs"
-                      variant="tonal"
-                    >
-                      Voto Nulo
-                    </UiChip>
-                    <UiChip
-                      v-else-if="
-                        (item as unknown as VoterWithAttendanceAndVote).candidateNumber ||
-                        (item as unknown as VoterWithAttendanceAndVote).candidateName
-                      "
-                      color="primary"
-                      label
-                      size="xs"
-                      variant="tonal"
-                    >
-                      <UiIcon class="mr-1" name="account" size="12" />
-                      {{ (item as unknown as VoterWithAttendanceAndVote).candidateNumber }} -
-                      {{
-                        (item as unknown as VoterWithAttendanceAndVote).candidateName || 'Candidato'
-                      }}
-                    </UiChip>
-                    <span v-else class="text-caption text-medium-emphasis">Voto Registrado</span>
-                  </template>
-                  <span v-else class="text-caption text-medium-emphasis text-disabled">
-                    Aguardando voto
-                  </span>
-                </template>
-
-                <template #item-is_active="{ item }">
-                  <UiChip
-                    :color="
-                      (item as unknown as VoterWithAttendanceAndVote).is_active
-                        ? 'success'
-                        : 'error'
-                    "
-                    label
-                    size="xs"
-                    variant="tonal"
-                  >
-                    {{
-                      (item as unknown as VoterWithAttendanceAndVote).is_active
-                        ? 'Ativo'
-                        : 'Inativo'
-                    }}
-                  </UiChip>
-                </template>
-
-                <template #empty>
-                  <span v-if="votersSearch"
-                    >Nenhum eleitor encontrado para o termo pesquisado.</span
-                  >
-                  <span v-else>Nenhum eleitor cadastrado no sistema.</span>
-                </template>
-              </UiTable>
-            </UiCard>
-          </div>
+          <ElectionVotersTab
+            v-else-if="activeTab === 'voters'"
+            :is-anonymous="election.is_anonymous !== false"
+            :loading="votersPending || attendancePending"
+            :pending-voters-count="pendingVotersCount"
+            :total-voters-count="totalVotersCount"
+            :turnout-percentage="turnoutPercentage"
+            :voted-voters-count="votedVotersCount"
+            :voters="votersWithAttendance"
+            @refresh="handleRefreshVotersAndAttendance"
+          />
 
           <!-- ABA 3: URNAS VIRTUAIS & TERMINAL DE VOTAÇÃO -->
           <div v-else-if="activeTab === 'voting'">
@@ -1728,221 +1165,12 @@
           </div>
 
           <!-- ABA 4: APURAÇÃO & RESULTADOS -->
-          <div v-else-if="activeTab === 'results'">
-            <div class="d-flex flex-wrap align-center justify-space-between mb-4 ga-3">
-              <div>
-                <h3 class="text-subtitle-1 font-weight-bold mb-1">
-                  Boletim de Urna e Totalização de Votos
-                </h3>
-                <p class="text-caption text-medium-emphasis mb-0">
-                  Contagem de votos nominais, porcentagens, fotos, classificação e emissão de
-                  relatórios oficiais.
-                </p>
-              </div>
-              <div class="d-flex align-center ga-2">
-                <UiButton
-                  color="info"
-                  prepend-icon="printer"
-                  size="sm"
-                  variant="soft"
-                  @click="openReportModal('initial')"
-                >
-                  Relatório Inicial (Zerésima)
-                </UiButton>
-                <UiButton
-                  v-if="election.status === 'tallying' || election.status === 'finished'"
-                  color="primary"
-                  prepend-icon="document"
-                  size="sm"
-                  variant="solid"
-                  @click="openReportModal('final')"
-                >
-                  Emitir Relatório Final de Apuração
-                </UiButton>
-              </div>
-            </div>
-
-            <UiAlert
-              v-if="election.status === 'awaiting_release' || election.status === 'released'"
-              title="Apuração Indisponível no Momento"
-              type="info"
-              variant="soft"
-            >
-              Os resultados da apuração serão computados e exibidos assim que a fase de votação for
-              concluída e a apuração for iniciada. Antes de iniciar a votação, você pode emitir o
-              <strong>Relatório Inicial (Zerésima)</strong> para comprovar a condição inicial da
-              urna.
-            </UiAlert>
-
-            <div v-else>
-              <UiRow class="g-4 mb-5">
-                <UiCol cols="12" sm="3">
-                  <div class="pa-4 border rounded-lg text-center bg-surface-variant">
-                    <div class="text-caption text-medium-emphasis font-weight-bold">
-                      VOTOS VÁLIDOS
-                    </div>
-                    <div class="text-h4 font-weight-bold text-success mt-1">
-                      {{ electionTally.validVotes }}
-                    </div>
-                    <div class="text-caption text-medium-emphasis mt-1">
-                      {{ formatPercentageBr(electionTally.validPercentage) }} do total
-                    </div>
-                  </div>
-                </UiCol>
-                <UiCol cols="12" sm="3">
-                  <div class="pa-4 border rounded-lg text-center bg-surface-variant">
-                    <div class="text-caption text-medium-emphasis font-weight-bold">
-                      VOTOS EM BRANCO
-                    </div>
-                    <div class="text-h4 font-weight-bold text-primary mt-1">
-                      {{ electionTally.blankVotes }}
-                    </div>
-                    <div class="text-caption text-medium-emphasis mt-1">
-                      {{ formatPercentageBr(electionTally.blankPercentage) }} do total
-                    </div>
-                  </div>
-                </UiCol>
-                <UiCol cols="12" sm="3">
-                  <div class="pa-4 border rounded-lg text-center bg-surface-variant">
-                    <div class="text-caption text-medium-emphasis font-weight-bold">
-                      VOTOS NULOS
-                    </div>
-                    <div class="text-h4 font-weight-bold text-warning mt-1">
-                      {{ electionTally.nullVotes }}
-                    </div>
-                    <div class="text-caption text-medium-emphasis mt-1">
-                      {{ formatPercentageBr(electionTally.nullPercentage) }} do total
-                    </div>
-                  </div>
-                </UiCol>
-                <UiCol cols="12" sm="3">
-                  <div class="pa-4 border rounded-lg text-center bg-surface-variant">
-                    <div class="text-caption text-medium-emphasis font-weight-bold">
-                      TOTAL DE VOTANTES
-                    </div>
-                    <div class="text-h4 font-weight-bold text-high-emphasis mt-1">
-                      {{ electionTally.totalVotes }}
-                    </div>
-                    <div class="text-caption text-medium-emphasis mt-1">100,00% computados</div>
-                  </div>
-                </UiCol>
-              </UiRow>
-
-              <h4 class="text-subtitle-2 font-weight-bold text-uppercase text-primary mb-3">
-                Ordem de Classificação dos Candidatos
-              </h4>
-              <UiCard class="mb-4" variant="outline">
-                <UiTable
-                  density="comfortable"
-                  :headers="rankingTableHeaders"
-                  :items="electionTally.candidatesRanking as unknown as Record<string, unknown>[]"
-                >
-                  <template #item-rank="{ item }">
-                    <UiChip
-                      class="font-weight-bold"
-                      :color="
-                        (item as unknown as (typeof electionTally.candidatesRanking)[0]).rank === 1
-                          ? 'warning'
-                          : 'secondary'
-                      "
-                      size="sm"
-                      :variant="
-                        (item as unknown as (typeof electionTally.candidatesRanking)[0]).rank === 1
-                          ? 'solid'
-                          : 'soft'
-                      "
-                    >
-                      {{ (item as unknown as (typeof electionTally.candidatesRanking)[0]).rank }}º
-                      Lugar
-                    </UiChip>
-                  </template>
-                  <template #item-photo="{ item }">
-                    <div class="py-1">
-                      <UiAvatar color="primary" size="44">
-                        <img
-                          :alt="
-                            (item as unknown as (typeof electionTally.candidatesRanking)[0])
-                              .candidate.name
-                          "
-                          class="w-100 h-100 object-cover"
-                          :src="
-                            (item as unknown as (typeof electionTally.candidatesRanking)[0])
-                              .candidate.photo_url ||
-                            'https://picsum.photos/seed/' +
-                              (item as unknown as (typeof electionTally.candidatesRanking)[0])
-                                .candidate.candidate_number +
-                              '/300/300'
-                          "
-                        />
-                      </UiAvatar>
-                    </div>
-                  </template>
-                  <template #item-candidate_number="{ item }">
-                    <UiChip color="primary" label size="sm" variant="outlined">
-                      Nº
-                      {{
-                        (item as unknown as (typeof electionTally.candidatesRanking)[0]).candidate
-                          .candidate_number
-                      }}
-                    </UiChip>
-                  </template>
-                  <template #item-name="{ item }">
-                    <span class="font-weight-bold">{{
-                      (item as unknown as (typeof electionTally.candidatesRanking)[0]).candidate
-                        .name
-                    }}</span>
-                  </template>
-                  <template #item-votesCount="{ item }">
-                    <span class="font-weight-bold text-body-1">
-                      {{
-                        (item as unknown as (typeof electionTally.candidatesRanking)[0]).votesCount
-                      }}
-                      voto(s)
-                    </span>
-                  </template>
-                  <template #item-percentage="{ item }">
-                    <div class="font-weight-bold text-primary">
-                      {{
-                        formatPercentageBr(
-                          (item as unknown as (typeof electionTally.candidatesRanking)[0])
-                            .percentageOfValid,
-                        )
-                      }}
-                      dos válidos
-                    </div>
-                    <div class="text-caption text-medium-emphasis">
-                      {{
-                        formatPercentageBr(
-                          (item as unknown as (typeof electionTally.candidatesRanking)[0])
-                            .percentageOfTotal,
-                        )
-                      }}
-                      do total
-                    </div>
-                  </template>
-                  <template #empty> Nenhum candidato registrado nesta eleição. </template>
-                </UiTable>
-              </UiCard>
-
-              <UiAlert type="success" variant="soft">
-                <div class="d-flex flex-wrap align-center justify-space-between ga-2">
-                  <span>
-                    Boletim de urna consolidado e pronto para impressão e assinatura da comissão
-                    eleitoral.
-                  </span>
-                  <UiButton
-                    color="success"
-                    prepend-icon="printer"
-                    size="sm"
-                    variant="solid"
-                    @click="openReportModal('final')"
-                  >
-                    Visualizar / Imprimir Relatório Final
-                  </UiButton>
-                </div>
-              </UiAlert>
-            </div>
-          </div>
+          <ElectionResultsTab
+            v-else-if="activeTab === 'results'"
+            :election-status="election.status"
+            :tally="electionTally"
+            @open-report="openReportModal"
+          />
         </div>
       </UiCard>
     </div>
@@ -2113,82 +1341,6 @@
           @click="handleConfirmDeleteBallotBox"
         >
           Excluir Urna
-        </UiButton>
-      </template>
-    </UiModal>
-
-    <!-- Modal de Edição de Membro da Comissão -->
-    <UiModal v-model="isEditCommitteeModalOpen" max-width="520px" title="Editar Membro da Comissão">
-      <div class="py-2 d-flex flex-column ga-3">
-        <UiInput
-          v-model="editCommitteeFormName"
-          label="Nome Completo da Pessoa *"
-          placeholder="Ex: Maria Aparecida Silva"
-          @keyup.enter="handleSaveEditCommitteeMember"
-        />
-        <UiInput
-          v-model="editCommitteeFormRole"
-          label="Cargo na Comissão (Texto Livre) *"
-          placeholder="Ex: Presidente da Comissão, 1º Mesário..."
-          @keyup.enter="handleSaveEditCommitteeMember"
-        />
-      </div>
-
-      <template #actions>
-        <UiButton
-          color="default"
-          :disabled="isSavingEditCommittee"
-          variant="outline"
-          @click="closeEditCommitteeModal"
-        >
-          Cancelar
-        </UiButton>
-        <UiButton
-          color="primary"
-          :loading="isSavingEditCommittee"
-          prepend-icon="save"
-          variant="solid"
-          @click="handleSaveEditCommitteeMember"
-        >
-          Salvar Alterações
-        </UiButton>
-      </template>
-    </UiModal>
-
-    <!-- Modal de Confirmação de Exclusão de Membro da Comissão -->
-    <UiModal
-      v-model="isDeleteCommitteeModalOpen"
-      max-width="480px"
-      title="Confirmar Remoção de Membro"
-    >
-      <div class="py-2">
-        <p class="text-body-1 mb-2">
-          Deseja realmente remover
-          <strong>"{{ committeeMemberToDelete?.name }}"</strong> ({{
-            committeeMemberToDelete?.role_name
-          }}) da comissão eleitoral?
-        </p>
-        <UiAlert color="warning" size="sm" variant="soft">
-          O membro não constará mais nos relatórios oficiais e listas de assinatura desta eleição.
-        </UiAlert>
-      </div>
-
-      <template #actions>
-        <UiButton
-          color="default"
-          :disabled="isDeletingCommitteeMember"
-          variant="outline"
-          @click="closeDeleteCommitteeModal"
-        >
-          Cancelar
-        </UiButton>
-        <UiButton
-          color="error"
-          :loading="isDeletingCommitteeMember"
-          variant="solid"
-          @click="handleConfirmDeleteCommitteeMember"
-        >
-          Confirmar Remoção
         </UiButton>
       </template>
     </UiModal>

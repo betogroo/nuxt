@@ -1,5 +1,6 @@
 {
   "name": "nuxt",
+  "version": "1.0.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -52,6 +53,10 @@
     "vitest": "^5.0.1",
     "vue-tsc": "^3.3.11",
     "vuetify": "^4.2.1"
+  },
+  "optionalDependencies": {
+    "@unrs/resolver-binding-wasm32-wasi": "^1.12.2",
+    "@unrs/resolver-binding-win32-x64-msvc": "^1.12.2"
   },
   "allowScripts": {
     "unrs-resolver@1.12.2": true,

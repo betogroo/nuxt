@@ -2,16 +2,18 @@
   import { ref, computed } from 'vue'
 
   import { usePagination } from '~/composables/usePagination'
+  import { useRowSelection } from '~/composables/useRowSelection'
   import { useIirgdDemands, type IirgdDemand } from '~/composables/useIirgdDemands'
   import {
     IIRGD_STATUS_LABELS,
     IIRGD_STATUS_COLORS,
-    IIRGD_STATUS_GROUPS,
+    IIRGD_STATUS_GROUP_TITLES,
+    getIirgdStatusSelectOptions,
     type IirgdDemandStatus,
   } from '~/constants/iirgd-status'
   import { IIRGD_STATION_CODES } from '~/constants/iirgd-stations'
   import { padAndFormatRg, formatCitizenName } from '~/utils/formatters'
-  import { ROLES } from '~/constants/roles'
+  import { usePermissions } from '~/composables/usePermissions'
 
   definePageMeta({
     middleware: ['iirgd'],
@@ -19,46 +21,49 @@
   })
 
   const route = useRoute()
-  const { profile } = useProfile()
-  const group = route.params.group as string
+  const {
+    isIirgdUser,
+    canEditIirgdStatus: canEditStatus,
+    canManageIirgd: canBatchEdit,
+  } = usePermissions()
+  const group = computed(() => (route.params.group as string) || '')
 
   // Restringir acesso para iirgd_user
-  if (profile.value?.role === ROLES.IIRGD_USER && ['consulted', 'released'].includes(group)) {
-    throw createError({ statusCode: 403, message: 'Acesso negado' })
-  }
+  watchEffect(() => {
+    if (isIirgdUser.value && ['consulted', 'released'].includes(group.value)) {
+      throw createError({ statusCode: 403, message: 'Acesso negado' })
+    }
+  })
 
   // Para o UiTabs e navegação
   const currentTab = computed({
-    get: () => group,
-    set: (val) => navigateTo(`/iirgd/status/${val}`),
+    get: () => group.value,
+    set: (val) => {
+      if (val && val !== group.value) {
+        navigateTo(APP_ROUTES.iirgd.statusGroup(val))
+      }
+    },
   })
 
-  const titles: Record<string, string> = {
-    'in-progress': 'Em Andamento',
-    consulted: 'Consultados',
-    released: 'Liberados',
-    issued: 'RGs Emitidos',
-    'issued-antecedents': 'Antecedentes Emitidos',
-    errors: 'Erros e Pendências',
-  }
+  const titles: Record<string, string> = IIRGD_STATUS_GROUP_TITLES
 
   useHead({
-    title: `${titles[group] || 'Demandas'} - IIRGD`,
+    title: computed(() => `${titles[group.value] || 'Demandas'} - IIRGD`),
   })
 
-  const { fetchDemands, updateDemand, updateDemandsBatch } = useIirgdDemands()
+  const { fetchDemands, updateDemand, updateDemandsBatch, checkBlockedDemands } = useIirgdDemands()
   const toast = useToast()
+
+  const blockedDemandsMap = ref<
+    Map<string, { isBlocked: boolean; olderDemandId?: string; olderCreatedAt?: string }>
+  >(new Map())
 
   // Pagination and Filters
   const { currentPage, itemsPerPage, totalItems, totalPages, resetPage } = usePagination()
   const searchQuery = ref('')
   const stationCode = ref<string | null>(null)
 
-  const isUnpaginated = group === 'consulted'
-  const canEditStatus = computed(() => profile.value?.role !== ROLES.IIRGD_USER)
-  const canBatchEdit = computed(() => {
-    return profile.value?.role === ROLES.ADMIN || profile.value?.role === ROLES.IIRGD_MANAGER
-  })
+  const isUnpaginated = computed(() => group.value === 'consulted')
 
   const tableHeaders = computed(() => {
     const headers = [
@@ -68,6 +73,9 @@
       { text: 'RG', value: 'rg' },
       { text: 'CPF', value: 'cpf' },
       { text: 'Status', value: 'status', align: 'center' as const },
+      ...(group.value === 'errors' || group.value === 'in-progress' || group.value === 'pendencies'
+        ? [{ text: 'Observações', value: 'observation' }]
+        : []),
       { text: 'Data', value: 'created_at', align: 'right' as const },
     ]
     if (canBatchEdit.value) {
@@ -75,9 +83,6 @@
     }
     return headers
   })
-
-  // Selection state for batch operations
-  const selectedDemandIds = ref<string[]>([])
 
   const { fetchSettings, computePriority } = useIirgdSettings()
   const { data: slaSettings } = useAsyncData('iirgd-settings', fetchSettings)
@@ -87,22 +92,22 @@
     pending,
     refresh,
   } = useAsyncData(
-    `iirgd-demands-${group}`,
+    () => `iirgd-demands-${group.value}`,
     async () => {
       const res = await fetchDemands({
         page: currentPage.value,
         itemsPerPage: itemsPerPage.value,
-        statusGroup: group,
+        statusGroup: group.value,
         searchQuery: searchQuery.value,
         stationCode:
           stationCode.value === 'Todos' || !stationCode.value ? undefined : stationCode.value,
-        noPagination: isUnpaginated,
+        noPagination: isUnpaginated.value,
       })
       totalItems.value = res.count
       return res.data as IirgdDemand[]
     },
     {
-      watch: [currentPage, searchQuery, stationCode],
+      watch: [currentPage, searchQuery, stationCode, group],
       default: () => [],
     },
   )
@@ -114,55 +119,48 @@
     }))
   })
 
-  const isAllPageSelected = computed(() => {
-    if (!demands.value || demands.value.length === 0) return false
-    return demands.value.every((d) => d.id && selectedDemandIds.value.includes(d.id))
-  })
+  watch(
+    demands,
+    async (newDemands) => {
+      if (newDemands && newDemands.length > 0) {
+        blockedDemandsMap.value = await checkBlockedDemands(newDemands)
+      } else {
+        blockedDemandsMap.value = new Map()
+      }
+    },
+    { immediate: true },
+  )
 
-  const isSomePageSelected = computed(() => {
-    if (!demands.value || demands.value.length === 0) return false
-    const selectedCount = demands.value.filter(
-      (d) => d.id && selectedDemandIds.value.includes(d.id),
-    ).length
-    return selectedCount > 0 && selectedCount < demands.value.length
-  })
+  // Selection state for batch operations
+  const {
+    selectedIds: selectedDemandIds,
+    isAllPageSelected,
+    isSomePageSelected,
+    isRowSelected,
+    toggleSelectRow,
+    toggleSelectAllPage,
+    clearSelection,
+  } = useRowSelection(demands, (d) => d.id)
 
-  const toggleSelectAllPage = (value: boolean | null) => {
-    const pageIds = demands.value.map((d) => d.id).filter((id): id is string => Boolean(id))
-    if (value) {
-      const set = new Set([...selectedDemandIds.value, ...pageIds])
-      selectedDemandIds.value = Array.from(set)
-    } else {
-      selectedDemandIds.value = selectedDemandIds.value.filter((id) => !pageIds.includes(id))
-    }
-  }
-
-  const toggleSelectRow = (id?: string) => {
-    if (!id) return
-    const idx = selectedDemandIds.value.indexOf(id)
-    if (idx > -1) {
-      selectedDemandIds.value.splice(idx, 1)
-    } else {
-      selectedDemandIds.value.push(id)
-    }
-  }
-
-  const isRowSelected = (id?: string) => {
-    return id ? selectedDemandIds.value.includes(id) : false
-  }
-
-  const clearSelection = () => {
-    selectedDemandIds.value = []
-  }
-
-  watch([searchQuery, stationCode, () => route.params.group], () => {
+  watch([searchQuery, stationCode, group], () => {
     clearSelection()
     resetPage()
   })
 
+  const hasActiveFilters = computed(
+    () =>
+      Boolean(searchQuery.value.trim()) ||
+      Boolean(stationCode.value && stationCode.value !== 'Todos'),
+  )
+
+  const clearFilters = () => {
+    searchQuery.value = ''
+    stationCode.value = null
+  }
+
   // Chunk logic
   const consultadosRgsChunks = computed(() => {
-    if (group !== 'consulted') return []
+    if (group.value !== 'consulted') return []
     const validDemands = demands.value.filter((d) => d.iirgd_citizens?.rg)
     const chunks: Array<{ text: string; demands: IirgdDemand[] }> = []
     for (let i = 0; i < validDemands.length; i += 8) {
@@ -202,6 +200,15 @@
     releaseModal.value.isSaving = true
     releaseModal.value.error = ''
     try {
+      const blockedItem = releaseModal.value.demands.find(
+        (d) => d.id && blockedDemandsMap.value.get(d.id)?.isBlocked,
+      )
+      if (blockedItem) {
+        const citName = blockedItem.iirgd_citizens?.name || 'do cidadão'
+        throw new Error(
+          `A solicitação de ${citName} possui uma demanda anterior ainda não concluída e não pode ser liberada.`,
+        )
+      }
       for (const demand of releaseModal.value.demands) {
         if (demand.id) await updateDemand(demand.id, { status: 'released' })
       }
@@ -221,17 +228,16 @@
     isSaving: false,
     demand: null as IirgdDemand | null,
     newStatus: '' as string,
+    observation: '',
     error: '',
   })
 
-  const statusOptions = Object.entries(IIRGD_STATUS_LABELS).map(([value, title]) => ({
-    title,
-    value,
-  }))
+  const statusOptions = computed(() => getIirgdStatusSelectOptions())
 
   const openStatusModal = (demand: IirgdDemand) => {
     statusModal.value.demand = demand
     statusModal.value.newStatus = demand.status as string
+    statusModal.value.observation = demand.observation || ''
     statusModal.value.isOpen = true
     statusModal.value.error = ''
   }
@@ -244,6 +250,7 @@
     try {
       await updateDemand(statusModal.value.demand.id, {
         status: statusModal.value.newStatus as IirgdDemandStatus,
+        observation: statusModal.value.observation,
       })
       toast.success('Status atualizado!')
       statusModal.value.isOpen = false
@@ -264,14 +271,7 @@
     error: '',
   })
 
-  const batchStatusOptions = computed(() => {
-    return IIRGD_STATUS_GROUPS.flatMap((g) =>
-      g.options.map((opt) => ({
-        title: `${IIRGD_STATUS_LABELS[opt]} (${g.label})`,
-        value: opt,
-      })),
-    )
-  })
+  const batchStatusOptions = statusOptions
 
   const selectedDemandsPreview = computed(() => {
     const map = new Map(demands.value.map((d) => [d.id, d]))
@@ -294,6 +294,16 @@
     batchModal.value.isSaving = true
     batchModal.value.error = ''
     try {
+      const blockedItem = selectedDemandsPreview.value.find(
+        (d) => d.id && blockedDemandsMap.value.get(d.id)?.isBlocked,
+      )
+      if (blockedItem) {
+        const citName = blockedItem.iirgd_citizens?.name || 'do cidadão'
+        throw new Error(
+          `Não é possível atualizar em lote: a solicitação de ${citName} possui uma demanda anterior ainda não concluída.`,
+        )
+      }
+
       const count = selectedDemandIds.value.length
       await updateDemandsBatch(selectedDemandIds.value, {
         status: batchModal.value.newStatus as IirgdDemandStatus,
@@ -314,6 +324,8 @@
   }
 
   const isNewDemandModalOpen = ref(false)
+  const isBatchDemandModalOpen = ref(false)
+  const isErrorReportModalOpen = ref(false)
 </script>
 
 <template>
@@ -323,7 +335,7 @@
         color="default"
         prepend-icon="arrowLeft"
         variant="ghost"
-        @click="navigateTo('/iirgd')"
+        @click="navigateTo(APP_ROUTES.iirgd.index)"
       >
         Voltar ao Dashboard
       </UiButton>
@@ -333,8 +345,9 @@
       <!-- Navegação Facilitada entre status -->
       <UiTabs v-model="currentTab" class="mb-4">
         <UiTab value="in-progress">Em Andamento</UiTab>
-        <UiTab v-if="profile?.role !== ROLES.IIRGD_USER" value="consulted">Consultados</UiTab>
-        <UiTab v-if="profile?.role !== ROLES.IIRGD_USER" value="released">Liberados</UiTab>
+        <UiTab value="pendencies">Pendências</UiTab>
+        <UiTab v-if="canEditStatus" value="consulted">Consultados</UiTab>
+        <UiTab v-if="canEditStatus" value="released">Liberados</UiTab>
         <UiTab value="issued">RGs Emitidos</UiTab>
         <UiTab value="issued-antecedents">Antecedentes Emitidos</UiTab>
         <UiTab value="errors">Erros</UiTab>
@@ -360,6 +373,16 @@
               >
                 Alterar Status ({{ selectedDemandIds.length }})
               </UiButton>
+              <UiButton
+                v-if="group === 'errors'"
+                color="error"
+                prepend-icon="printer"
+                size="sm"
+                variant="solid"
+                @click="isErrorReportModalOpen = true"
+              >
+                Relatório de Erros
+              </UiButton>
               <UiActionButton
                 action="refresh"
                 :loading="pending"
@@ -367,6 +390,15 @@
                 variant="soft"
                 @click="refresh"
               />
+              <UiButton
+                v-if="group === 'in-progress'"
+                color="primary"
+                prepend-icon="playlistAdd"
+                variant="tonal"
+                @click="isBatchDemandModalOpen = true"
+              >
+                Inserir em Lote
+              </UiButton>
               <UiButton
                 v-if="group === 'in-progress'"
                 color="primary"
@@ -418,6 +450,16 @@
           <div class="d-flex align-center ga-2">
             <UiButton size="sm" variant="ghost" @click="clearSelection"> Limpar seleção </UiButton>
             <UiButton
+              v-if="group === 'errors'"
+              color="error"
+              prepend-icon="printer"
+              size="sm"
+              variant="soft"
+              @click="isErrorReportModalOpen = true"
+            >
+              Relatório das Selecionadas
+            </UiButton>
+            <UiButton
               color="primary"
               prepend-icon="edit"
               size="sm"
@@ -430,6 +472,40 @@
         </div>
 
         <UiTable :headers="tableHeaders" :items="demands" :loading="pending">
+          <template #empty>
+            <UiEmptyState
+              compact
+              :description="
+                hasActiveFilters
+                  ? 'Nenhuma demanda corresponde aos filtros selecionados nesta etapa.'
+                  : 'Não há demandas registradas nesta etapa no momento.'
+              "
+              icon="recordsList"
+              :title="`Nenhuma demanda em ${titles[group] || 'lista'}`"
+            >
+              <UiButton
+                v-if="hasActiveFilters"
+                color="secondary"
+                prepend-icon="clear"
+                size="xs"
+                variant="soft"
+                @click="clearFilters"
+              >
+                Limpar filtros
+              </UiButton>
+              <UiButton
+                v-if="group === 'in-progress'"
+                color="primary"
+                prepend-icon="add"
+                size="xs"
+                variant="solid"
+                @click="isNewDemandModalOpen = true"
+              >
+                Nova Demanda
+              </UiButton>
+            </UiEmptyState>
+          </template>
+
           <template #header-select>
             <div class="d-flex justify-center">
               <UiCheckbox
@@ -465,7 +541,7 @@
             <div class="d-flex align-center gap-2">
               <NuxtLink
                 class="text-decoration-none text-primary font-weight-bold"
-                :to="`/iirgd/${item.id}`"
+                :to="APP_ROUTES.iirgd.detail(item.id)"
               >
                 {{ formatCitizenName(item.iirgd_citizens?.name) || 'Cidadão não identificado' }}
               </NuxtLink>
@@ -504,16 +580,39 @@
             {{ item.iirgd_citizens?.cpf || '-' }}
           </template>
           <template #item-status="{ item }">
-            <UiChip
-              :color="IIRGD_STATUS_COLORS[item.status as IirgdDemandStatus] || 'grey'"
-              size="sm"
-              :style="canEditStatus ? 'cursor: pointer' : ''"
-              variant="soft"
-              @click="canEditStatus ? openStatusModal(item) : undefined"
+            <div class="d-flex align-center ga-1">
+              <UiChip
+                :color="IIRGD_STATUS_COLORS[item.status as IirgdDemandStatus] || 'grey'"
+                size="sm"
+                :style="canEditStatus ? 'cursor: pointer' : ''"
+                variant="soft"
+                @click="canEditStatus ? openStatusModal(item) : undefined"
+              >
+                {{ IIRGD_STATUS_LABELS[item.status as IirgdDemandStatus] || item.status }}
+                <UiIcon v-if="canEditStatus" class="ml-1" name="edit" size="xs" />
+              </UiChip>
+              <UiChip
+                v-if="blockedDemandsMap.get(item.id)?.isBlocked"
+                color="warning"
+                size="xs"
+                title="Aguardando conclusão de demanda anterior deste cidadão"
+                variant="soft"
+              >
+                <UiIcon class="mr-1" name="alert" size="xs" />
+                Aguardando anterior
+              </UiChip>
+            </div>
+          </template>
+          <template #item-observation="{ item }">
+            <span
+              v-if="item.observation"
+              class="text-body-2 text-truncate d-inline-block"
+              style="max-width: 250px"
+              :title="item.observation"
             >
-              {{ IIRGD_STATUS_LABELS[item.status as IirgdDemandStatus] || item.status }}
-              <UiIcon v-if="canEditStatus" class="ml-1" name="edit" size="xs" />
-            </UiChip>
+              {{ item.observation }}
+            </span>
+            <span v-else class="text-medium-emphasis">-</span>
           </template>
           <template #item-created_at="{ item }">
             <span class="text-caption text-medium-emphasis">
@@ -573,9 +672,24 @@
       </UiCard>
 
       <!-- Modais -->
+      <IirgdErrorReportModal
+        v-if="group === 'errors'"
+        v-model="isErrorReportModalOpen"
+        :search-query="searchQuery"
+        :selected-demands="selectedDemandsPreview"
+        :station-filter="stationCode"
+        :total-filtered-count="totalItems"
+      />
+
       <IirgdNewDemandModal
         v-if="group === 'in-progress'"
         v-model="isNewDemandModalOpen"
+        @created="refresh"
+      />
+
+      <IirgdBatchDemandModal
+        v-if="group === 'in-progress'"
+        v-model="isBatchDemandModalOpen"
         @created="refresh"
       />
 
@@ -616,10 +730,22 @@
       </UiModal>
 
       <!-- Modal de Mudança de Status Inline -->
-      <UiModal v-model="statusModal.isOpen" max-width="400px" title="Alterar Status">
+      <UiModal v-model="statusModal.isOpen" max-width="480px" title="Alterar Status">
         <UiAlert v-if="statusModal.error" class="mb-4" size="sm" type="error" variant="soft">
           {{ statusModal.error }}
         </UiAlert>
+
+        <UiAlert
+          v-if="statusModal.demand && blockedDemandsMap.get(statusModal.demand.id)?.isBlocked"
+          class="mb-3"
+          size="sm"
+          type="warning"
+          variant="soft"
+        >
+          Alteração de status bloqueada: este cidadão possui uma solicitação anterior ainda não
+          concluída.
+        </UiAlert>
+
         <p class="mb-4 text-body-2 text-medium-emphasis">
           Selecione o novo status para a demanda de
           <strong>{{
@@ -629,15 +755,35 @@
         </p>
         <UiSelect
           v-model="statusModal.newStatus"
+          class="mb-3"
+          :disabled="
+            Boolean(statusModal.demand && blockedDemandsMap.get(statusModal.demand.id)?.isBlocked)
+          "
           item-title="title"
           item-value="value"
           :items="statusOptions"
           label="Novo Status"
         />
+
+        <UiTextarea
+          v-model="statusModal.observation"
+          :hint="
+            statusModal.newStatus === 'unknown_error'
+              ? 'Descreva o motivo do erro desconhecido.'
+              : 'Opcional. Registre observações sobre este status.'
+          "
+          label="Observação"
+          persistent-hint
+          placeholder="Ex: Motivo do erro ou observações sobre a solicitação..."
+          :rows="3"
+        />
         <template #actions>
           <UiButton variant="ghost" @click="statusModal.isOpen = false">Cancelar</UiButton>
           <UiButton
             color="primary"
+            :disabled="
+              Boolean(statusModal.demand && blockedDemandsMap.get(statusModal.demand.id)?.isBlocked)
+            "
             :loading="statusModal.isSaving"
             variant="solid"
             @click="confirmStatusChange"

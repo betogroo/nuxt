@@ -2,14 +2,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { ref } from 'vue'
+import { ref, reactive } from 'vue'
 import GroupPage from '~/pages/iirgd/status/[group].vue'
 
 mockNuxtImport('useHead', () => vi.fn())
 mockNuxtImport('definePageMeta', () => vi.fn())
 
-const mockRoute = ref({ params: { group: 'in-progress' } })
-mockNuxtImport('useRoute', () => () => mockRoute.value)
+const mockRoute = reactive({ params: { group: 'in-progress' } })
+mockNuxtImport('useRoute', () => () => mockRoute)
 mockNuxtImport('useRouter', () => () => ({ push: vi.fn() }))
 mockNuxtImport('useSupabaseClient', () => () => ({}))
 mockNuxtImport('useSupabaseUser', () => () => ({ value: { id: 'test-user' } }))
@@ -20,11 +20,13 @@ mockNuxtImport('useProfile', () => () => ({ profile: mockProfile }))
 const updateDemandsBatchMock = vi.fn().mockResolvedValue([])
 const updateDemandMock = vi.fn().mockResolvedValue({})
 const fetchDemandsMock = vi.fn()
+const checkBlockedDemandsMock = vi.fn().mockResolvedValue(new Map())
 mockNuxtImport('useIirgdDemands', () => {
   return () => ({
     fetchDemands: fetchDemandsMock,
     updateDemand: updateDemandMock,
     updateDemandsBatch: updateDemandsBatchMock,
+    checkBlockedDemands: checkBlockedDemandsMock,
   })
 })
 
@@ -105,12 +107,16 @@ const defaultStubs = {
     template:
       '<input type="checkbox" :checked="modelValue" @change="$emit(\'update:modelValue\', $event.target.checked)" />',
   },
+  IirgdErrorReportModal: {
+    props: ['modelValue'],
+    template: '<div v-if="modelValue" class="mock-error-report-modal">Error Report Modal</div>',
+  },
 }
 
 describe('IIRGD Group Status Page - Batch Status Update', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockRoute.value = { params: { group: 'in-progress' } }
+    mockRoute.params.group = 'in-progress'
     mockProfile.value = { role: 'admin' }
   })
 
@@ -223,7 +229,7 @@ describe('IIRGD Group Status Page - Batch Status Update', () => {
   })
 
   it('should support issued-antecedents group for iirgd_user', async () => {
-    mockRoute.value = { params: { group: 'issued-antecedents' } }
+    mockRoute.params.group = 'issued-antecedents'
     mockProfile.value = { role: 'iirgd_user' }
     const wrapper = mount(GroupPage, {
       global: {
@@ -236,5 +242,114 @@ describe('IIRGD Group Status Page - Batch Status Update', () => {
     expect(vm.titles['issued-antecedents']).toBe('Antecedentes Emitidos')
     expect(vm.titles['issued']).toBe('RGs Emitidos')
     expect(vm.currentTab).toBe('issued-antecedents')
+  })
+
+  it('should include observation column in tableHeaders when group is errors', async () => {
+    mockRoute.params.group = 'errors'
+    mockProfile.value = { role: 'admin' }
+    const wrapper = mount(GroupPage, {
+      global: {
+        stubs: defaultStubs,
+      },
+    })
+    await flushPromises()
+
+    const vm = wrapper.vm as any
+    expect(vm.tableHeaders.some((h: { value: string }) => h.value === 'observation')).toBe(true)
+  })
+
+  it('should open status modal with observation and pass it to updateDemand on confirmStatusChange', async () => {
+    mockRoute.params.group = 'errors'
+    mockProfile.value = { role: 'admin' }
+    const wrapper = mount(GroupPage, {
+      global: {
+        stubs: defaultStubs,
+      },
+    })
+    await flushPromises()
+
+    const vm = wrapper.vm as any
+    const sampleDemand = {
+      id: 'dem-99',
+      status: 'new',
+      observation: 'Observação anterior',
+      iirgd_citizens: { name: 'CARLOS SILVA' },
+    }
+
+    vm.openStatusModal(sampleDemand)
+    expect(vm.statusModal.isOpen).toBe(true)
+    expect(vm.statusModal.newStatus).toBe('new')
+    expect(vm.statusModal.observation).toBe('Observação anterior')
+
+    // Alterar para unknown_error e atualizar a observação
+    vm.statusModal.newStatus = 'unknown_error'
+    vm.statusModal.observation = 'Erro desconhecido na verificação biométrica'
+
+    await vm.confirmStatusChange()
+
+    expect(updateDemandMock).toHaveBeenCalledWith('dem-99', {
+      status: 'unknown_error',
+      observation: 'Erro desconhecido na verificação biométrica',
+    })
+    expect(toastSuccessMock).toHaveBeenCalledWith('Status atualizado!')
+    expect(vm.statusModal.isOpen).toBe(false)
+  })
+
+  it('should render error report button and update modal state when group is errors', async () => {
+    mockRoute.params.group = 'errors'
+    mockProfile.value = { role: 'admin' }
+    const wrapper = mount(GroupPage, {
+      global: {
+        stubs: defaultStubs,
+      },
+    })
+    await flushPromises()
+
+    const vm = wrapper.vm as any
+    expect(vm.group).toBe('errors')
+    expect(wrapper.text()).toContain('Relatório de Erros')
+
+    expect(vm.isErrorReportModalOpen).toBe(false)
+    const reportBtn = wrapper.findAll('button').find((b) => b.text().includes('Relatório de Erros'))
+    expect(reportBtn).toBeDefined()
+    await reportBtn?.trigger('click')
+    expect(vm.isErrorReportModalOpen).toBe(true)
+  })
+
+  it('should reactively show error report button when route group transitions to errors', async () => {
+    mockRoute.params.group = 'in-progress'
+    mockProfile.value = { role: 'admin' }
+    const wrapper = mount(GroupPage, {
+      global: {
+        stubs: defaultStubs,
+      },
+    })
+    await flushPromises()
+
+    const vm = wrapper.vm as any
+    expect(vm.group).toBe('in-progress')
+    expect(wrapper.text()).not.toContain('Relatório de Erros')
+
+    // Simulate clicking the "errors" tab / route parameter transition
+    mockRoute.params.group = 'errors'
+    await flushPromises()
+
+    expect(vm.group).toBe('errors')
+    expect(wrapper.text()).toContain('Relatório de Erros')
+  })
+
+  it('should include observation header when group is pendencies', async () => {
+    mockRoute.params.group = 'pendencies'
+    mockProfile.value = { role: 'admin' }
+    const wrapper = mount(GroupPage, {
+      global: {
+        stubs: defaultStubs,
+      },
+    })
+    await flushPromises()
+
+    const vm = wrapper.vm as any
+    expect(vm.group).toBe('pendencies')
+    expect(vm.tableHeaders.some((h: { value: string }) => h.value === 'observation')).toBe(true)
   })
 })

@@ -7,14 +7,12 @@
     IIRGD_STATUS_COLORS,
     type IirgdDemandStatus,
   } from '~/constants/iirgd-status'
-  import { ROLES } from '~/constants/roles'
 
   definePageMeta({ middleware: ['iirgd'] })
   const route = useRoute()
   const router = useRouter()
 
-  const { profile } = useProfile()
-  const isAdmin = computed(() => profile.value?.role === ROLES.ADMIN)
+  const { isAdmin } = usePermissions()
 
   const { fetchCitizenById, updateCitizen } = useIirgdCitizens()
 
@@ -123,7 +121,7 @@
         color="default"
         prepend-icon="arrowLeft"
         variant="ghost"
-        @click="router.push('/iirgd/citizens')"
+        @click="router.push(APP_ROUTES.iirgd.citizens)"
       >
         Voltar para Cidadãos
       </UiButton>
@@ -157,7 +155,7 @@
                 <div class="text-subtitle-1 font-weight-bold">Dados Pessoais e Cadastro</div>
               </div>
 
-              <UiRow dense>
+              <UiRow density="compact">
                 <UiCol v-if="citizen.rg || !citizen.other_document" cols="12" sm="3">
                   <div class="text-caption text-medium-emphasis">RG (SP)</div>
                   <div class="text-body-1 font-weight-mono">
@@ -256,7 +254,7 @@
                 <UiActionButton
                   action="view"
                   icon="externalLink"
-                  :to="`/iirgd/${item.id}`"
+                  :to="APP_ROUTES.iirgd.detail(item.id)"
                   tooltip="Acessar Demanda"
                 />
               </template>

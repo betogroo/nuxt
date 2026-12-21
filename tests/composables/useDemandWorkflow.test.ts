@@ -5,6 +5,15 @@ import { useDemandWorkflow } from '../../app/composables/useDemandWorkflow'
 import type { DemandRow } from '../../app/composables/useDemands'
 import type { DemandProductRow } from '../../app/composables/useDemandProducts'
 
+const getFutureDate = (daysAhead: number): string => {
+  const d = new Date()
+  d.setDate(d.getDate() + daysAhead)
+  const yyyy = d.getFullYear()
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+}
+
 const mockAdvanceDemandStatus = vi.fn().mockResolvedValue({})
 const mockRevertDemandStatus = vi.fn().mockResolvedValue({})
 const mockRequestDemandReturn = vi.fn().mockResolvedValue({})
@@ -58,6 +67,8 @@ describe('useDemandWorkflow', () => {
         quantity: 10,
         unit_id: 'unit-1',
         reference_price: 5.5,
+        bid_interval: 3,
+        bid_interval_type: 'percentage',
       } as unknown as DemandProductRow,
     ])
   })
@@ -100,10 +111,13 @@ describe('useDemandWorkflow', () => {
     const workflow = useDemandWorkflow('demand-123', demandRef, itemsRef)
     workflow.openAdvanceModal()
 
+    const disputeDate = getFutureDate(10)
+    const offerDate = getFutureDate(6)
+
     workflow.advanceModal.payload.value.bidding_notice_number = '001/2026'
     workflow.advanceModal.payload.value.dispute_number = '99/2026'
-    workflow.advanceModal.payload.value.dispute_date = '2026-11-10'
-    workflow.advanceModal.payload.value.offer_opening_date = '2026-11-05'
+    workflow.advanceModal.payload.value.dispute_date = disputeDate
+    workflow.advanceModal.payload.value.offer_opening_date = offerDate
     workflow.advanceModal.payload.value.offer_opening_time = '09:00'
 
     await workflow.confirmAdvanceStatus()
@@ -115,7 +129,7 @@ describe('useDemandWorkflow', () => {
       expect.objectContaining({
         bidding_notice_number: '001/2026',
         dispute_number: '99/2026',
-        dispute_date: '2026-11-10',
+        dispute_date: disputeDate,
       }),
     )
   })
@@ -131,6 +145,81 @@ describe('useDemandWorkflow', () => {
     expect(mockAdvanceDemandStatus).not.toHaveBeenCalled()
   })
 
+  it('blocks advancing to bidding_notice when an item has no bid interval', async () => {
+    itemsRef.value = [
+      {
+        id: 'item-1',
+        product_name_snapshot: 'Caneta Azul',
+        quantity: 10,
+        unit_id: 'unit-1',
+        reference_price: 5.5,
+        bid_interval: null,
+        bid_interval_type: null,
+      } as unknown as DemandProductRow,
+      {
+        id: 'item-2',
+        product_name_snapshot: 'Papel A4',
+        quantity: 2,
+        unit_id: 'unit-1',
+        reference_price: 20,
+        bid_interval: 5,
+        bid_interval_type: 'monetary',
+      } as unknown as DemandProductRow,
+    ]
+    const workflow = useDemandWorkflow('demand-123', demandRef, itemsRef)
+    workflow.openAdvanceModal()
+
+    await workflow.confirmAdvanceStatus()
+
+    expect(workflow.advanceModal.error.value).toContain('intervalo de lances')
+    expect(workflow.advanceModal.error.value).toContain('Caneta Azul')
+    expect(workflow.advanceModal.error.value).not.toContain('Papel A4')
+    expect(mockAdvanceDemandStatus).not.toHaveBeenCalled()
+  })
+
+  it('blocks advancing to bidding_notice when bid interval type or value is missing or zero', async () => {
+    itemsRef.value = [
+      {
+        id: 'item-1',
+        quantity: 1,
+        unit_id: 'unit-1',
+        reference_price: 1,
+        bid_interval: 3,
+        bid_interval_type: null,
+      } as unknown as DemandProductRow,
+    ]
+    const workflow = useDemandWorkflow('demand-123', demandRef, itemsRef)
+    workflow.openAdvanceModal()
+    await workflow.confirmAdvanceStatus()
+    expect(workflow.advanceModal.error.value).toContain('intervalo de lances')
+
+    itemsRef.value = [
+      {
+        id: 'item-1',
+        quantity: 1,
+        unit_id: 'unit-1',
+        reference_price: 1,
+        bid_interval: 0,
+        bid_interval_type: 'percentage',
+      } as unknown as DemandProductRow,
+    ]
+    await workflow.confirmAdvanceStatus()
+    expect(workflow.advanceModal.error.value).toContain('intervalo de lances')
+    expect(mockAdvanceDemandStatus).not.toHaveBeenCalled()
+  })
+
+  it('applies the bid interval requirement to historical demands as well', async () => {
+    demandRef.value!.is_historical = true
+    itemsRef.value![0]!.bid_interval = null
+    const workflow = useDemandWorkflow('demand-123', demandRef, itemsRef)
+    workflow.openAdvanceModal()
+
+    await workflow.confirmAdvanceStatus()
+
+    expect(workflow.advanceModal.error.value).toContain('intervalo de lances')
+    expect(mockAdvanceDemandStatus).not.toHaveBeenCalled()
+  })
+
   describe('Advancing to Dispute', () => {
     beforeEach(() => {
       demandRef.value!.status = 'bidding_notice'
@@ -142,8 +231,8 @@ describe('useDemandWorkflow', () => {
       workflow.advanceModal.payload.value = {
         bidding_notice_number: '',
         dispute_number: '123',
-        dispute_date: '2026-11-10',
-        offer_opening_date: '2026-11-05',
+        dispute_date: getFutureDate(10),
+        offer_opening_date: getFutureDate(6),
         offer_opening_time: '10:00',
         contract_number: '',
       }
@@ -160,8 +249,8 @@ describe('useDemandWorkflow', () => {
       workflow.advanceModal.payload.value = {
         bidding_notice_number: '01/2026',
         dispute_number: '',
-        dispute_date: '2026-11-10',
-        offer_opening_date: '2026-11-05',
+        dispute_date: getFutureDate(10),
+        offer_opening_date: getFutureDate(6),
         offer_opening_time: '10:00',
         contract_number: '',
       }
@@ -179,7 +268,7 @@ describe('useDemandWorkflow', () => {
         bidding_notice_number: '01/2026',
         dispute_number: '55/2026',
         dispute_date: '',
-        offer_opening_date: '2026-11-05',
+        offer_opening_date: getFutureDate(6),
         offer_opening_time: '10:00',
         contract_number: '',
       }
@@ -196,7 +285,7 @@ describe('useDemandWorkflow', () => {
       workflow.advanceModal.payload.value = {
         bidding_notice_number: '01/2026',
         dispute_number: '55/2026',
-        dispute_date: '2026-11-10',
+        dispute_date: getFutureDate(10),
         offer_opening_date: '',
         offer_opening_time: '',
         contract_number: '',
@@ -211,12 +300,12 @@ describe('useDemandWorkflow', () => {
     it('strictly forbids advancing to dispute if offer_opening_date violates interval rules', async () => {
       const workflow = useDemandWorkflow('demand-123', demandRef, itemsRef)
       workflow.openAdvanceModal()
-      // Dispute on 2026-11-10, opening on 2026-11-09 (only 1 day before dispute, requires 3)
+      // Dispute on day 10, opening on day 9 (only 1 day before dispute, requires 3)
       workflow.advanceModal.payload.value = {
         bidding_notice_number: '01/2026',
         dispute_number: '55/2026',
-        dispute_date: '2026-11-10',
-        offer_opening_date: '2026-11-09',
+        dispute_date: getFutureDate(10),
+        offer_opening_date: getFutureDate(9),
         offer_opening_time: '10:00',
         contract_number: '',
       }
@@ -233,8 +322,8 @@ describe('useDemandWorkflow', () => {
       workflow.advanceModal.payload.value = {
         bidding_notice_number: '01/2026',
         dispute_number: '55/2026',
-        dispute_date: '2026-11-10',
-        offer_opening_date: '2026-11-05',
+        dispute_date: getFutureDate(10),
+        offer_opening_date: getFutureDate(6),
         offer_opening_time: '07:30',
         contract_number: '',
       }
@@ -248,11 +337,13 @@ describe('useDemandWorkflow', () => {
     it('successfully advances to dispute when all 4 fields are provided and valid', async () => {
       const workflow = useDemandWorkflow('demand-123', demandRef, itemsRef)
       workflow.openAdvanceModal()
+      const disputeDate = getFutureDate(10)
+      const offerDate = getFutureDate(6)
       workflow.advanceModal.payload.value = {
         bidding_notice_number: '01/2026',
         dispute_number: '55/2026',
-        dispute_date: '2026-11-10',
-        offer_opening_date: '2026-11-05',
+        dispute_date: disputeDate,
+        offer_opening_date: offerDate,
         offer_opening_time: '14:30',
         contract_number: '',
       }
@@ -266,7 +357,7 @@ describe('useDemandWorkflow', () => {
         expect.objectContaining({
           bidding_notice_number: '01/2026',
           dispute_number: '55/2026',
-          dispute_date: '2026-11-10',
+          dispute_date: disputeDate,
         }),
       )
       expect(workflow.advanceModal.isOpen.value).toBe(false)
@@ -403,6 +494,24 @@ describe('useDemandWorkflow', () => {
 
       expect(workflow.advanceModal.error.value).toBe('')
       expect(mockAdvanceDemandStatus).toHaveBeenCalledWith('demand-123', 'quotation', {})
+    })
+
+    it('surfaces error message in advanceModal when advanceDemandStatus fails due to permission', async () => {
+      demandRef.value!.siafem_number = '2026NE000123'
+      mockAdvanceDemandStatus.mockRejectedValueOnce(
+        new Error(
+          'Não foi possível atualizar a demanda. Verifique se você é um dos responsáveis por esta demanda.',
+        ),
+      )
+
+      const workflow = useDemandWorkflow('demand-123', demandRef, itemsRef)
+      workflow.openAdvanceModal()
+      await workflow.confirmAdvanceStatus()
+
+      expect(workflow.advanceModal.error.value).toContain(
+        'Verifique se você é um dos responsáveis por esta demanda',
+      )
+      expect(workflow.advanceModal.isOpen.value).toBe(true)
     })
   })
 })

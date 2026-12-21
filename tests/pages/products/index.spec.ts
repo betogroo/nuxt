@@ -8,6 +8,14 @@ const mockCreateProduct = vi.fn().mockResolvedValue({})
 const mockUpdateProduct = vi.fn().mockResolvedValue({})
 const mockToggleProductStatus = vi.fn().mockResolvedValue({})
 const mockRegisterPendingExpenseNature = vi.fn()
+const mockToastSuccess = vi.fn()
+
+mockNuxtImport('useToast', () => () => ({
+  success: mockToastSuccess,
+  error: vi.fn(),
+  warning: vi.fn(),
+  info: vi.fn(),
+}))
 
 vi.mock('~/composables/useProducts', () => ({
   useProducts: () => ({
@@ -59,6 +67,18 @@ mockNuxtImport('definePageMeta', () => vi.fn())
 describe('Products Admin Page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('initializes searchQuery with empty string and resets page when searchQuery changes', async () => {
+    const wrapper = shallowMount(ProductsPage)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const vm = wrapper.vm as any
+
+    expect(vm.searchQuery).toBe('')
+    vm.currentPage = 3
+    vm.searchQuery = 'Monitor'
+    await wrapper.vm.$nextTick()
+    expect(vm.currentPage).toBe(1)
   })
 
   it('initializes add modal with empty CATMAT and CATBEC and saves new product', async () => {
@@ -211,6 +231,9 @@ describe('Products Admin Page', () => {
           UiInput: true,
           UiSwitch: true,
           UiAutocomplete: true,
+          ProductDuplicateModal: true,
+          ProductBatchAddModal: true,
+          ProductTransferToDemandModal: true,
         },
       },
     })
@@ -226,5 +249,54 @@ describe('Products Admin Page', () => {
       expect(cell.find('.ui-chip-stub').text()).toBe('33903000')
       expect(cell.text()).not.toContain('Material de Consumo')
     })
+  })
+
+  it('opens duplicate modal with selected product id when openDuplicateModal is called', () => {
+    const wrapper = shallowMount(ProductsPage)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const vm = wrapper.vm as any
+
+    expect(vm.isDuplicateModalOpen).toBe(false)
+    expect(vm.selectedDuplicateProductId).toBeNull()
+
+    vm.openDuplicateModal('prod-42')
+    expect(vm.selectedDuplicateProductId).toBe('prod-42')
+    expect(vm.isDuplicateModalOpen).toBe(true)
+  })
+
+  it('manages batch add modal state and triggers toast onBatchSaved', async () => {
+    const wrapper = shallowMount(ProductsPage)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const vm = wrapper.vm as any
+
+    expect(vm.isBatchModalOpen).toBe(false)
+    vm.isBatchModalOpen = true
+    expect(vm.isBatchModalOpen).toBe(true)
+
+    await vm.onBatchSaved(3)
+    expect(mockToastSuccess).toHaveBeenCalledWith(expect.stringContaining('3 produtos cadastrados'))
+  })
+
+  it('tracks hasActiveFilters and resets all filters via clearProductFilters', () => {
+    const wrapper = shallowMount(ProductsPage)
+    const vm = wrapper.vm as unknown as {
+      searchQuery: string
+      selectedExpenseNature: string | null
+      statusFilter: string
+      hasActiveFilters: boolean
+      clearProductFilters: () => void
+    }
+
+    expect(vm.hasActiveFilters).toBe(false)
+    vm.searchQuery = 'Caneta'
+    vm.selectedExpenseNature = '33903000'
+    vm.statusFilter = 'inactive'
+    expect(vm.hasActiveFilters).toBe(true)
+
+    vm.clearProductFilters()
+    expect(vm.searchQuery).toBe('')
+    expect(vm.selectedExpenseNature).toBeNull()
+    expect(vm.statusFilter).toBe('active')
+    expect(vm.hasActiveFilters).toBe(false)
   })
 })

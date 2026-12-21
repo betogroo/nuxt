@@ -3,7 +3,9 @@
     ProductCharacteristicKeyRow,
     ProductCharacteristicKeyWithStats,
   } from '~/composables/useProductCharacteristics'
+  import { useRowSelection } from '~/composables/useRowSelection'
   import { useZodForm } from '~/composables/useZodForm'
+  import { useFormModal } from '~/composables/useFormModal'
   import {
     adminCharacteristicKeyFormSchema,
     adminCharacteristicKeyResolveSchema,
@@ -39,6 +41,7 @@
     toggleCharacteristicKeyStatus,
     deleteCharacteristicKey,
     approvePendingCharacteristicKey,
+    approveMultiplePendingCharacteristicKeys,
     mergeCharacteristicKeys,
   } = useProductCharacteristics()
 
@@ -94,10 +97,16 @@
   }
 
   // --- Add / Edit Official Key Modal ---
-  const isModalOpen = ref(false)
-  const isEditing = ref(false)
-  const isSaving = ref(false)
-  const saveError = ref('')
+  const {
+    isOpen: isModalOpen,
+    isEditing,
+    isSaving,
+    error: saveError,
+    openAdd: openAddKeyState,
+    openEdit: openEditKeyState,
+    close: closeModal,
+    executeSave: executeKeySave,
+  } = useFormModal<ProductCharacteristicKeyRow>()
 
   const {
     errors: saveErrors,
@@ -113,36 +122,25 @@
   const [name, nameProps] = defineSaveField('name')
   const [isActive, isActiveProps] = defineSaveField('is_active')
 
-  const openAddModal = () => {
-    resetSaveForm({ values: { id: '', name: '', is_active: true } })
-    isEditing.value = false
-    saveError.value = ''
-    isModalOpen.value = true
-  }
-
-  const openEditModal = (item: ProductCharacteristicKeyRow) => {
-    resetSaveForm({
-      values: {
-        id: item.id,
-        name: item.name,
-        is_active: item.is_active,
-      },
+  const openAddModal = () =>
+    openAddKeyState(() => {
+      resetSaveForm({ values: { id: '', name: '', is_active: true } })
     })
-    isEditing.value = true
-    saveError.value = ''
-    isModalOpen.value = true
-  }
 
-  const closeModal = () => {
-    isModalOpen.value = false
-  }
+  const openEditModal = (item: ProductCharacteristicKeyRow) =>
+    openEditKeyState(item, () => {
+      resetSaveForm({
+        values: {
+          id: item.id,
+          name: item.name,
+          is_active: item.is_active,
+        },
+      })
+    })
 
   const saveCharacteristicKey = handleSaveSubmit(
     async (values: AdminCharacteristicKeyFormInput) => {
-      try {
-        isSaving.value = true
-        saveError.value = ''
-
+      await executeKeySave(async () => {
         if (isEditing.value && values.id) {
           await updateCharacteristicKey(values.id, {
             name: values.name,
@@ -159,11 +157,7 @@
 
         await refreshAll()
         closeModal()
-      } catch (e: unknown) {
-        saveError.value = getErrorMessage(e)
-      } finally {
-        isSaving.value = false
-      }
+      })
     },
   )
 
@@ -182,7 +176,12 @@
       item.usage_count > 0
         ? ` Atenção: ${item.usage_count} produto(s) possuem esta característica e perderão este vínculo se você não unificá-la antes.`
         : ''
-    if (!confirm(`Tem certeza que deseja excluir a chave "${item.name}"?${usageWarning}`)) return
+    if (
+      !(await toast.confirm(
+        `Tem certeza que deseja excluir a chave "${item.name}"?${usageWarning}`,
+      ))
+    )
+      return
     try {
       await deleteCharacteristicKey(item.id)
       toast.success('Chave de característica excluída!')
@@ -193,10 +192,15 @@
   }
 
   // --- Resolve Pending Key Modal (Approve or Merge) ---
-  const isResolveModalOpen = ref(false)
-  const isResolving = ref(false)
-  const resolveError = ref('')
-  const targetPendingKey = ref<ProductCharacteristicKeyWithStats | null>(null)
+  const {
+    isOpen: isResolveModalOpen,
+    isSaving: isResolving,
+    error: resolveError,
+    target: targetPendingKey,
+    openForTarget: openResolveTarget,
+    close: closeResolveModal,
+    executeSave: executeResolveSave,
+  } = useFormModal<ProductCharacteristicKeyWithStats>()
 
   const {
     errors: resolveErrors,
@@ -213,31 +217,22 @@
   const [newName, newNameProps] = defineResolveField('newName')
   const [targetKeyId, targetKeyIdProps] = defineResolveField('targetKeyId')
 
-  const openResolveModal = async (item: ProductCharacteristicKeyWithStats) => {
-    targetPendingKey.value = item
-    resetResolveForm({
-      values: {
-        resolveMode: 'approve',
-        newName: item.name,
-        targetKeyId: '',
-      },
+  const openResolveModal = async (item: ProductCharacteristicKeyWithStats) =>
+    await openResolveTarget(item, async () => {
+      resetResolveForm({
+        values: {
+          resolveMode: 'approve',
+          newName: item.name,
+          targetKeyId: '',
+        },
+      })
+      await refreshAllOfficial()
     })
-    resolveError.value = ''
-    await refreshAllOfficial()
-    isResolveModalOpen.value = true
-  }
-
-  const closeResolveModal = () => {
-    isResolveModalOpen.value = false
-    targetPendingKey.value = null
-  }
 
   const submitResolve = handleResolveSubmit(async (values: AdminCharacteristicKeyResolveInput) => {
     if (!targetPendingKey.value) return
-    try {
-      isResolving.value = true
-      resolveError.value = ''
-
+    await executeResolveSave(async () => {
+      if (!targetPendingKey.value) return
       if (values.resolveMode === 'approve') {
         await approvePendingCharacteristicKey(targetPendingKey.value, values.newName || '')
         toast.success('Chave padronizada e aprovada com sucesso!')
@@ -247,19 +242,22 @@
       }
 
       await refreshAll()
+      const { refreshAll: refreshPendingTasks } = usePendingTasks()
+      await refreshPendingTasks()
       closeResolveModal()
-    } catch (e: unknown) {
-      resolveError.value = getErrorMessage(e)
-    } finally {
-      isResolving.value = false
-    }
+    })
   })
 
   // --- Direct Unification Modal (Official Key -> Official Key) ---
-  const isMergeModalOpen = ref(false)
-  const isMerging = ref(false)
-  const mergeError = ref('')
-  const sourceMergeKey = ref<ProductCharacteristicKeyWithStats | null>(null)
+  const {
+    isOpen: isMergeModalOpen,
+    isSaving: isMerging,
+    error: mergeError,
+    target: sourceMergeKey,
+    openForTarget: openMergeTarget,
+    close: closeMergeModal,
+    executeSave: executeMergeSave,
+  } = useFormModal<ProductCharacteristicKeyWithStats>()
 
   const {
     errors: mergeErrors,
@@ -276,36 +274,84 @@
     (allOfficialKeys.value || []).filter((k) => k.id !== sourceMergeKey.value?.id),
   )
 
-  const openMergeModal = async (item: ProductCharacteristicKeyWithStats) => {
-    sourceMergeKey.value = item
-    resetMergeForm({ values: { targetKeyId: '' } })
-    mergeError.value = ''
-    await refreshAllOfficial()
-    isMergeModalOpen.value = true
-  }
-
-  const closeMergeModal = () => {
-    isMergeModalOpen.value = false
-    sourceMergeKey.value = null
-  }
+  const openMergeModal = async (item: ProductCharacteristicKeyWithStats) =>
+    await openMergeTarget(item, async () => {
+      resetMergeForm({ values: { targetKeyId: '' } })
+      await refreshAllOfficial()
+    })
 
   const submitDirectMerge = handleMergeSubmit(async (values: AdminCharacteristicKeyMergeInput) => {
     if (!sourceMergeKey.value) return
-    try {
-      isMerging.value = true
-      mergeError.value = ''
-
+    await executeMergeSave(async () => {
+      if (!sourceMergeKey.value) return
       await mergeCharacteristicKeys(sourceMergeKey.value, values.targetKeyId)
       toast.success(`Chave "${sourceMergeKey.value.name}" unificada com sucesso!`)
 
       await refreshAll()
       closeMergeModal()
-    } catch (e: unknown) {
-      mergeError.value = getErrorMessage(e)
-    } finally {
-      isMerging.value = false
-    }
+    })
   })
+
+  // --- Row Selection (Pending Characteristics) ---
+  const pendingItemsList = computed(() => pendingKeys.value || [])
+
+  const {
+    selectedIds: selectedPendingIds,
+    isAllPageSelected: isAllPendingSelected,
+    isSomePageSelected: isSomePendingSelected,
+    isRowSelected: isPendingRowSelected,
+    toggleSelectRow: toggleSelectPendingRow,
+    toggleSelectAllPage: toggleSelectAllPending,
+    clearSelection: clearPendingSelection,
+  } = useRowSelection<ProductCharacteristicKeyWithStats>(pendingItemsList, (item) => item.id)
+
+  const selectedPendingItems = computed(() =>
+    pendingItemsList.value.filter((k) => selectedPendingIds.value.includes(k.id)),
+  )
+
+  watch(activeTab, () => {
+    clearPendingSelection()
+  })
+
+  // --- Batch Approval Modal ---
+  const isBatchApproveModalOpen = ref(false)
+  const isApprovingBatch = ref(false)
+  const batchApproveError = ref('')
+
+  const openBatchApproveModal = () => {
+    if (selectedPendingIds.value.length === 0) return
+    batchApproveError.value = ''
+    isBatchApproveModalOpen.value = true
+  }
+
+  const closeBatchApproveModal = () => {
+    isBatchApproveModalOpen.value = false
+    batchApproveError.value = ''
+  }
+
+  const submitBatchApprove = async () => {
+    if (selectedPendingItems.value.length === 0) return
+    isApprovingBatch.value = true
+    batchApproveError.value = ''
+    try {
+      const count = selectedPendingItems.value.length
+      await approveMultiplePendingCharacteristicKeys(selectedPendingItems.value)
+      toast.success(
+        count === 1
+          ? '1 característica aprovada com sucesso!'
+          : `${count} características aprovadas com sucesso!`,
+      )
+      clearPendingSelection()
+      await refreshAll()
+      const { refreshAll: refreshPendingTasks } = usePendingTasks()
+      await refreshPendingTasks()
+      closeBatchApproveModal()
+    } catch (e: unknown) {
+      batchApproveError.value = getErrorMessage(e)
+    } finally {
+      isApprovingBatch.value = false
+    }
+  }
 </script>
 
 <template>
@@ -363,7 +409,7 @@
               variant="soft"
               @click="refreshAll"
             />
-            <UiButton color="primary" prepend-icon="add" @click="openAddModal">
+            <UiButton color="primary" prepend-icon="add" size="sm" @click="openAddModal">
               Nova Chave
             </UiButton>
           </div>
@@ -436,6 +482,18 @@
           <UiIcon class="mr-2" color="warning" name="time" />
           Chaves Sugeridas por Usuários
           <UiSpacer />
+          <UiButton
+            v-if="selectedPendingIds.length > 0"
+            class="mr-2"
+            color="primary"
+            data-testid="btn-approve-batch-header"
+            prepend-icon="check"
+            size="sm"
+            variant="solid"
+            @click="openBatchApproveModal"
+          >
+            Aprovar Selecionadas ({{ selectedPendingIds.length }})
+          </UiButton>
           <UiActionButton
             action="refresh"
             tooltip="Atualizar lista"
@@ -444,8 +502,44 @@
           />
         </template>
 
+        <!-- Barra de Ações em Lote -->
+        <div
+          v-if="selectedPendingIds.length > 0"
+          class="pa-3 px-4 bg-surface-variant border-b d-flex align-center justify-space-between flex-wrap ga-3"
+          data-testid="batch-action-bar"
+        >
+          <div class="d-flex align-center ga-2">
+            <UiIcon color="primary" name="check" size="20" />
+            <span class="font-weight-bold text-body-2">
+              <strong>{{ selectedPendingIds.length }}</strong>
+              {{
+                selectedPendingIds.length === 1
+                  ? 'característica selecionada'
+                  : 'características selecionadas'
+              }}
+            </span>
+            <UiButton color="default" size="xs" variant="ghost" @click="clearPendingSelection">
+              Limpar seleção
+            </UiButton>
+          </div>
+
+          <div class="d-flex align-center ga-2">
+            <UiButton
+              color="primary"
+              data-testid="btn-approve-batch"
+              prepend-icon="check"
+              size="sm"
+              variant="solid"
+              @click="openBatchApproveModal"
+            >
+              Aprovar em Lote ({{ selectedPendingIds.length }})
+            </UiButton>
+          </div>
+        </div>
+
         <UiTable
           :headers="[
+            { text: '', value: 'select', width: 48, align: 'center', sortable: false },
             { text: 'Chave Sugerida', value: 'name' },
             { text: 'Produtos Vinculados', value: 'usage_count', align: 'center' },
             { text: 'Data da Sugestão', value: 'created_at' },
@@ -453,6 +547,28 @@
           ]"
           :items="pendingKeys || []"
         >
+          <template #header-select>
+            <div class="d-flex justify-center">
+              <UiCheckbox
+                data-testid="select-all-pending"
+                hide-details
+                :indeterminate="isSomePendingSelected"
+                :model-value="isAllPendingSelected"
+                @update:model-value="toggleSelectAllPending"
+              />
+            </div>
+          </template>
+
+          <template #item-select="{ item }">
+            <div class="d-flex justify-center">
+              <UiCheckbox
+                :data-testid="`select-pending-${item.id}`"
+                hide-details
+                :model-value="isPendingRowSelected(item.id)"
+                @update:model-value="toggleSelectPendingRow(item.id)"
+              />
+            </div>
+          </template>
           <template #item-name="{ item }">
             <UiChip color="warning" label size="sm" variant="soft">
               {{ item.name }}
@@ -642,6 +758,61 @@
         <UiButton color="grey" variant="ghost" @click="closeMergeModal"> Cancelar </UiButton>
         <UiButton color="primary" :loading="isMerging" @click="submitDirectMerge">
           Confirmar Unificação
+        </UiButton>
+      </template>
+    </UiModal>
+
+    <!-- Modal Aprovação em Lote de Chaves Pendentes -->
+    <UiModal v-model="isBatchApproveModalOpen" title="Aprovar Características em Lote">
+      <UiAlert v-if="batchApproveError" class="mb-4" type="error">
+        {{ batchApproveError }}
+      </UiAlert>
+
+      <div class="text-body-2 mb-3">
+        Você está prestes a aprovar <strong>{{ selectedPendingItems.length }}</strong>
+        {{
+          selectedPendingItems.length === 1
+            ? 'característica sugerida'
+            : 'características sugeridas'
+        }}
+        como oficiais no sistema:
+      </div>
+
+      <div class="d-flex flex-wrap ga-2 mb-4 pa-3 bg-surface-variant rounded">
+        <UiChip
+          v-for="item in selectedPendingItems"
+          :key="item.id"
+          color="primary"
+          label
+          size="sm"
+          variant="soft"
+        >
+          {{ item.name }}
+        </UiChip>
+      </div>
+
+      <div class="text-caption text-medium-emphasis">
+        Todas as características selecionadas serão ativadas e padronizadas com os nomes atuais.
+        Caso alguma já possua nome idêntico a uma chave oficial existente, ela será unificada
+        automaticamente.
+      </div>
+
+      <template #actions>
+        <UiButton
+          color="grey"
+          :disabled="isApprovingBatch"
+          variant="ghost"
+          @click="closeBatchApproveModal"
+        >
+          Cancelar
+        </UiButton>
+        <UiButton
+          color="primary"
+          data-testid="btn-confirm-approve-batch"
+          :loading="isApprovingBatch"
+          @click="submitBatchApprove"
+        >
+          Confirmar Aprovação ({{ selectedPendingItems.length }})
         </UiButton>
       </template>
     </UiModal>

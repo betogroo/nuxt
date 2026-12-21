@@ -10,8 +10,8 @@ export const DEMAND_ITEM_EXECUTION_FLOW: DemandItemExecutionStatus[] = [
   'commitment_confirmed',
   'shipped',
   'delivered',
-  'received',
-  'completed',
+  'bank_order_issued',
+  'commitment_published',
 ]
 
 export const DEMAND_ITEM_EXECUTION_STATUS_LABELS: Record<DemandItemExecutionStatus, string> = {
@@ -21,9 +21,11 @@ export const DEMAND_ITEM_EXECUTION_STATUS_LABELS: Record<DemandItemExecutionStat
   commitment_confirmed: 'Empenho Confirmado',
   shipped: 'Enviado',
   delivered: 'Entregue',
-  received: 'Recebido',
+  bank_order_issued: 'OB Emitida',
+  commitment_published: 'Empenho Publicado',
   completed: 'Concluído',
   error: 'Erro',
+  cancelled: 'Empenho Cancelado',
 }
 
 export const DEMAND_ITEM_EXECUTION_STATUS_COLORS: Record<DemandItemExecutionStatus, string> = {
@@ -33,9 +35,11 @@ export const DEMAND_ITEM_EXECUTION_STATUS_COLORS: Record<DemandItemExecutionStat
   commitment_confirmed: 'teal',
   shipped: 'blue',
   delivered: 'cyan',
-  received: 'orange',
+  bank_order_issued: 'deep-purple',
+  commitment_published: 'success',
   completed: 'success',
   error: 'error',
+  cancelled: 'error',
 }
 
 export const DEMAND_ITEM_EXECUTION_STATUS_ICONS: Record<DemandItemExecutionStatus, IconName> = {
@@ -45,15 +49,69 @@ export const DEMAND_ITEM_EXECUTION_STATUS_ICONS: Record<DemandItemExecutionStatu
   commitment_confirmed: 'recordsList',
   shipped: 'delivery',
   delivered: 'packageSolid',
-  received: 'clipboardClock',
+  bank_order_issued: 'check',
+  commitment_published: 'success',
   completed: 'success',
   error: 'alert',
+  cancelled: 'closeCircle',
+}
+
+export function isCommitmentCycleCompleted(
+  status: DemandItemExecutionStatus | null | undefined,
+): boolean {
+  return status === 'commitment_published' || status === 'completed'
 }
 
 export const ALL_DEMAND_ITEM_EXECUTION_STATUSES: DemandItemExecutionStatus[] = [
   ...DEMAND_ITEM_EXECUTION_FLOW,
   'error',
+  'cancelled',
 ]
+
+export interface DemandItemExecutionStatusOption {
+  value: DemandItemExecutionStatus
+  title: string
+  color: string
+  icon: IconName
+}
+
+export const DEMAND_ITEM_EXECUTION_STATUS_OPTIONS: DemandItemExecutionStatusOption[] =
+  ALL_DEMAND_ITEM_EXECUTION_STATUSES.map((status) => ({
+    value: status,
+    title: DEMAND_ITEM_EXECUTION_STATUS_LABELS[status],
+    color: DEMAND_ITEM_EXECUTION_STATUS_COLORS[status],
+    icon: DEMAND_ITEM_EXECUTION_STATUS_ICONS[status],
+  }))
+
+export function formatDemandItemExecutionStatus(
+  status: DemandItemExecutionStatus | null | undefined,
+): string {
+  if (!status) return DEMAND_ITEM_EXECUTION_STATUS_LABELS.homologated
+  return DEMAND_ITEM_EXECUTION_STATUS_LABELS[status] || status
+}
+
+export function getDemandItemExecutionStatusColor(
+  status: DemandItemExecutionStatus | null | undefined,
+): string {
+  if (!status) return DEMAND_ITEM_EXECUTION_STATUS_COLORS.homologated
+  return DEMAND_ITEM_EXECUTION_STATUS_COLORS[status] || 'grey'
+}
+
+export function getDemandItemExecutionStatusIcon(
+  status: DemandItemExecutionStatus | null | undefined,
+): IconName {
+  if (!status) return DEMAND_ITEM_EXECUTION_STATUS_ICONS.homologated
+  return DEMAND_ITEM_EXECUTION_STATUS_ICONS[status] || 'circle'
+}
+
+export function getDemandItemExecutionStatusStepIndex(
+  status: DemandItemExecutionStatus | null | undefined,
+): number {
+  if (!status) return 0
+  if (status === 'completed') return DEMAND_ITEM_EXECUTION_FLOW.length - 1
+  const idx = DEMAND_ITEM_EXECUTION_FLOW.indexOf(status)
+  return idx >= 0 ? idx : 0
+}
 
 export function getNextExecutionStatus(
   currentStatus: DemandItemExecutionStatus | null | undefined,

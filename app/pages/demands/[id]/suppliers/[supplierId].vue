@@ -1,5 +1,7 @@
 <script setup lang="ts">
-  import { formatCnpj } from '~/utils/formatters'
+  import { formatCnpj, formatUnitPrice } from '~/utils/formatters'
+  import { APP_ROUTES } from '~/utils/routes'
+  import { getItemDisputeResult, getItemSubtotal } from '~/utils/bids'
 
   definePageMeta({ middleware: ['uge'] })
   const route = useRoute()
@@ -8,16 +10,15 @@
   const demandId = route.params.id as string
   const supplierId = route.params.supplierId as string
 
-  const { fetchDemandDetails } = useDemands()
   const { fetchSupplierById } = useSuppliers()
   const { fetchDemandProducts } = useDemandProducts()
 
-  const { data: _demand } = useAsyncData(`demand-${demandId}`, () => fetchDemandDetails(demandId))
   const { data: supplier } = useAsyncData(`supplier-${supplierId}`, () =>
     fetchSupplierById(supplierId),
   )
-  const { data: demandProducts, pending } = useAsyncData(`demand-products-${demandId}`, () =>
-    fetchDemandProducts(demandId),
+  const { data: demandProducts, pending } = useAsyncData(
+    `demand-supplier-products-${demandId}-${supplierId}`,
+    () => fetchDemandProducts(demandId),
   )
 
   const wonItems = computed(() => {
@@ -26,14 +27,18 @@
     const items = []
 
     for (const product of demandProducts.value) {
-      const bids = product.demand_product_bids || []
-      const winningBid = getWinningBid(bids)
+      const dispute = getItemDisputeResult(product)
 
-      if (winningBid && winningBid.supplier_id === supplierId) {
+      if (
+        dispute.outcome === 'winner' &&
+        dispute.winningBid &&
+        dispute.winningBid.supplier_id === supplierId
+      ) {
         items.push({
           ...product,
-          winning_bid_amount: winningBid.amount,
-          subtotal: getItemSubtotal(winningBid.amount, product.quantity),
+          winning_bid_amount: dispute.winningAmount,
+          subtotal:
+            dispute.totalFinal ?? getItemSubtotal(dispute.winningAmount || 0, product.quantity),
         })
       }
     }
@@ -41,19 +46,30 @@
     return items
   })
 
+  const supplierDisplayNameInDemand = computed(() => {
+    for (const product of demandProducts.value || []) {
+      for (const bid of product.demand_product_bids || []) {
+        if (bid.supplier_id === supplierId && bid.supplier_name_snapshot?.trim()) {
+          return bid.supplier_name_snapshot.trim()
+        }
+      }
+    }
+    return supplier.value?.company_name || ''
+  })
+
   const grandTotal = computed(() => {
     return wonItems.value.reduce((sum, item) => sum + item.subtotal, 0)
   })
 
   const goBack = () => {
-    router.push(`/demands/${demandId}`)
+    router.push({ path: APP_ROUTES.demands.detail(demandId), query: { tab: 'suppliers' } })
   }
 </script>
 
 <template>
   <UiContainer>
     <div class="mb-4 d-flex align-center">
-      <UiButton icon="arrowLeft" variant="ghost" @click="goBack" />
+      <UiButton icon="arrowLeft" tooltip="Voltar" variant="ghost" @click="goBack" />
       <h2 class="text-h5 ml-2">Itens Vencidos pelo Fornecedor</h2>
     </div>
 
@@ -65,8 +81,20 @@
               <template #prepend>
                 <UiIcon color="grey" name="company" />
               </template>
-              <UiListItemTitle>Razão Social</UiListItemTitle>
-              <UiListItemSubtitle class="text-wrap">{{ supplier.company_name }}</UiListItemSubtitle>
+              <UiListItemTitle>Razão Social nesta Demanda</UiListItemTitle>
+              <UiListItemSubtitle class="text-wrap">{{
+                supplierDisplayNameInDemand || supplier.company_name
+              }}</UiListItemSubtitle>
+              <div
+                v-if="
+                  supplierDisplayNameInDemand &&
+                  supplier.company_name &&
+                  supplierDisplayNameInDemand !== supplier.company_name
+                "
+                class="text-caption text-medium-emphasis mt-1"
+              >
+                Razão Social atual: <strong>{{ supplier.company_name }}</strong>
+              </div>
             </UiListItem>
             <UiListItem>
               <template #prepend>
@@ -120,6 +148,7 @@
             v-else
             :headers="[
               { text: 'Produto', value: 'product' },
+              { text: 'Nota de Empenho', value: 'commitment', align: 'center' },
               { text: 'Qtd.', value: 'quantity', align: 'center' },
               { text: 'Valor Unit.', value: 'unit_price', align: 'right' },
               { text: 'Subtotal', value: 'subtotal', align: 'right' },
@@ -132,7 +161,7 @@
             <template #item-product="{ item }">
               <NuxtLink
                 class="text-decoration-none text-primary font-weight-bold"
-                :to="`/demands/${demandId}/items/${item.id}`"
+                :to="APP_ROUTES.demands.item(demandId, item.id)"
               >
                 {{ item.product_name_snapshot || item.product?.name || 'Produto desconhecido' }}
               </NuxtLink>
@@ -140,12 +169,30 @@
                 {{ item.unit_name_snapshot || item.measurement_units?.name || 'Un.' }}
               </div>
             </template>
+            <template #item-commitment="{ item }">
+              <NuxtLink
+                v-if="item.commitment_number"
+                class="text-decoration-none"
+                :to="APP_ROUTES.commitments.detail(item.commitment_number)"
+              >
+                <UiChip
+                  class="font-weight-bold cursor-pointer"
+                  color="indigo"
+                  prepend-icon="document"
+                  size="xs"
+                  variant="soft"
+                >
+                  {{ item.commitment_number }}
+                </UiChip>
+              </NuxtLink>
+              <span v-else class="text-caption text-grey">Pendente</span>
+            </template>
             <template #item-quantity="{ item }">
               {{ item.quantity }}
             </template>
             <template #item-unit_price="{ item }">
               <span class="font-weight-bold">
-                {{ formatCurrency(item.winning_bid_amount) }}
+                {{ formatUnitPrice(item.winning_bid_amount) }}
               </span>
             </template>
             <template #item-subtotal="{ item }">

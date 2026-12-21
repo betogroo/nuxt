@@ -47,10 +47,12 @@ describe('useIirgdCitizens', () => {
     vi.clearAllMocks()
   })
 
-  it('fetchCitizens should return paginated and sorted data', async () => {
+  it('fetchCitizens should return paginated and deterministically sorted data', async () => {
     const { fetchCitizens } = useIirgdCitizens()
     const result = await fetchCitizens({ page: 1, itemsPerPage: 10 })
     expect(supabaseMock.from).toHaveBeenCalledWith('iirgd_citizens')
+    expect(supabaseFromMock.order).toHaveBeenNthCalledWith(1, 'name', { ascending: true })
+    expect(supabaseFromMock.order).toHaveBeenNthCalledWith(2, 'id', { ascending: true })
     expect(supabaseFromMock.range).toHaveBeenCalledWith(0, 9)
     expect(result).toEqual({ data: [{ id: 'cit-1', name: 'John' }], count: 1 })
   })

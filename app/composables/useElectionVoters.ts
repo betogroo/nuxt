@@ -20,7 +20,11 @@ export function useElectionVoters() {
     isLoading.value = true
     error.value = null
     try {
-      let query = supabase.from('election_voters').select('*').order('name', { ascending: true })
+      let query = supabase
+        .from('election_voters')
+        .select('*')
+        .order('name', { ascending: true })
+        .order('id', { ascending: true })
 
       if (filter?.search) {
         const term = `%${filter.search.trim()}%`
@@ -69,6 +73,9 @@ export function useElectionVoters() {
         .from('election_voters')
         .select('*', { count: 'exact' })
         .order(sortBy, { ascending })
+      if (sortBy !== 'id') {
+        query = query.order('id', { ascending })
+      }
 
       if (filter?.search) {
         const term = `%${filter.search.trim()}%`
@@ -284,6 +291,37 @@ export function useElectionVoters() {
     }
   }
 
+  const fetchElectionAttendance = async (electionId: string) => {
+    const { data, error: attErr } = await supabase
+      .from('election_voter_attendance')
+      .select('id, voter_id, voter_registration_number, ballot_box_id, voted_at')
+      .eq('election_id', electionId)
+
+    if (attErr) throw attErr
+    return (data || []) as Array<{
+      id: string
+      voter_id: string | null
+      voter_registration_number: string
+      ballot_box_id: string | null
+      voted_at: string
+    }>
+  }
+
+  const subscribeToElectionAttendance = (electionId: string, onUpdate: () => void) => {
+    const { subscribeToPostgresChanges } = useRealtimeChannel()
+    return subscribeToPostgresChanges(`attendance_election_${electionId}_${Date.now()}`, [
+      {
+        event: '*',
+        schema: 'public',
+        table: 'election_voter_attendance',
+        filter: `election_id=eq.${electionId}`,
+        callback: () => {
+          onUpdate()
+        },
+      },
+    ])
+  }
+
   return {
     isLoading,
     error,
@@ -296,5 +334,7 @@ export function useElectionVoters() {
     updateVoter,
     toggleVoterActive,
     deleteVoter,
+    fetchElectionAttendance,
+    subscribeToElectionAttendance,
   }
 }

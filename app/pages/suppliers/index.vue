@@ -1,7 +1,15 @@
 <script setup lang="ts">
   import { useToast } from '~/composables/useToast'
   import { formatDate, formatCnpj } from '~/utils/formatters'
+  import {
+    getCnpjEstablishmentInfo,
+    buildCnpjRootCountMap,
+    getCnpjRoot,
+    formatCnpjRoot,
+  } from '~/utils/cnpj'
+  import { parseSupplierEmails, getFirstSupplierEmail } from '~/utils/supplierEmail'
   import SupplierFormModal from '~/components/suppliers/SupplierFormModal.vue'
+  import SupplierBatchAddModal from '~/components/suppliers/SupplierBatchAddModal.vue'
   const toast = useToast()
 
   definePageMeta({
@@ -53,8 +61,16 @@
   const activeSuppliers = computed(() => suppliers.value?.filter((s) => s.is_active) || [])
   const inactiveSuppliers = computed(() => suppliers.value?.filter((s) => !s.is_active) || [])
 
+  const cnpjRootCountMap = computed(() => buildCnpjRootCountMap(suppliers.value || []))
+  const hasSameRootSiblings = (cnpj: string | null | undefined) => {
+    const root = getCnpjRoot(cnpj)
+    if (!root) return false
+    return (cnpjRootCountMap.value.get(root)?.length || 0) > 1
+  }
+
   // Modal State
   const isModalOpen = ref(false)
+  const isBatchModalOpen = ref(false)
   const selectedSupplier = ref<SupplierRow | null>(null)
 
   const openAddModal = () => {
@@ -100,7 +116,16 @@
                 variant="soft"
                 @click="refresh"
               />
-              <UiButton color="primary" prepend-icon="add" @click="openAddModal">
+              <UiButton
+                color="secondary"
+                prepend-icon="playlistAdd"
+                size="sm"
+                variant="soft"
+                @click="isBatchModalOpen = true"
+              >
+                Cadastro em Lote
+              </UiButton>
+              <UiButton color="primary" prepend-icon="add" size="sm" @click="openAddModal">
                 Novo Fornecedor
               </UiButton>
             </div>
@@ -140,8 +165,8 @@
             </template>
 
             <template #item-cnpj="{ item }">
-              <div class="d-flex align-center ga-1 text-no-wrap">
-                <span>{{ formatCnpj(item.cnpj) }}</span>
+              <div class="d-flex align-center flex-wrap ga-1">
+                <span class="text-no-wrap">{{ formatCnpj(item.cnpj) }}</span>
                 <UiCopyButton
                   v-if="item.cnpj"
                   clean-digits-only
@@ -151,20 +176,60 @@
                   tooltip="Copiar CNPJ (apenas números)"
                   :value="item.cnpj"
                 />
+                <UiChip
+                  v-if="getCnpjEstablishmentInfo(item.cnpj)"
+                  :color="getCnpjEstablishmentInfo(item.cnpj)?.isHeadquarters ? 'info' : 'warning'"
+                  size="xs"
+                  variant="soft"
+                >
+                  {{ getCnpjEstablishmentInfo(item.cnpj)?.badgeLabel }}
+                </UiChip>
+                <UiChip
+                  v-if="hasSameRootSiblings(item.cnpj)"
+                  color="warning"
+                  prepend-icon="building"
+                  size="xs"
+                  :title="`Múltiplos estabelecimentos com a raiz ${formatCnpjRoot(item.cnpj)}`"
+                  variant="outline"
+                >
+                  Matriz/Filial
+                </UiChip>
               </div>
             </template>
 
             <template #item-company_name="{ item }">
-              <NuxtLink
-                class="text-primary font-weight-medium text-decoration-none"
-                :to="`/suppliers/${item.id}`"
-              >
-                {{ item.company_name }}
-              </NuxtLink>
+              <div class="d-flex flex-column py-1">
+                <NuxtLink
+                  class="text-primary font-weight-medium text-decoration-none"
+                  :to="APP_ROUTES.suppliers.detail(item.id)"
+                >
+                  {{ item.company_name }}
+                </NuxtLink>
+                <span
+                  v-if="item.former_company_names && item.former_company_names.length > 0"
+                  class="text-caption text-medium-emphasis"
+                >
+                  Anteriormente: {{ item.former_company_names.join(' • ') }}
+                </span>
+              </div>
             </template>
 
             <template #item-email="{ item }">
-              <span :class="{ 'text-grey': !item.email }">{{ item.email || '-' }}</span>
+              <template v-if="item.email">
+                <div class="d-flex align-center ga-1 flex-wrap">
+                  <span>{{ getFirstSupplierEmail(item.email) }}</span>
+                  <UiChip
+                    v-if="parseSupplierEmails(item.email).length > 1"
+                    color="secondary"
+                    size="xs"
+                    :title="parseSupplierEmails(item.email).join('\n')"
+                    variant="soft"
+                  >
+                    +{{ parseSupplierEmails(item.email).length - 1 }}
+                  </UiChip>
+                </div>
+              </template>
+              <span v-else class="text-grey">-</span>
             </template>
 
             <template #item-is_simples_optant="{ item }">
@@ -197,7 +262,7 @@
                 <UiActionButton
                   action="view"
                   icon="recordsList"
-                  :to="`/suppliers/${item.id}`"
+                  :to="APP_ROUTES.suppliers.detail(item.id)"
                   tooltip="Ver Detalhes"
                 />
                 <UiActionButton
@@ -236,8 +301,8 @@
             :loading="pending"
           >
             <template #item-cnpj="{ item }">
-              <div class="d-flex align-center ga-1 text-no-wrap">
-                <span>{{ formatCnpj(item.cnpj) }}</span>
+              <div class="d-flex align-center flex-wrap ga-1">
+                <span class="text-no-wrap">{{ formatCnpj(item.cnpj) }}</span>
                 <UiCopyButton
                   v-if="item.cnpj"
                   clean-digits-only
@@ -247,20 +312,60 @@
                   tooltip="Copiar CNPJ (apenas números)"
                   :value="item.cnpj"
                 />
+                <UiChip
+                  v-if="getCnpjEstablishmentInfo(item.cnpj)"
+                  :color="getCnpjEstablishmentInfo(item.cnpj)?.isHeadquarters ? 'info' : 'warning'"
+                  size="xs"
+                  variant="soft"
+                >
+                  {{ getCnpjEstablishmentInfo(item.cnpj)?.badgeLabel }}
+                </UiChip>
+                <UiChip
+                  v-if="hasSameRootSiblings(item.cnpj)"
+                  color="warning"
+                  prepend-icon="building"
+                  size="xs"
+                  :title="`Múltiplos estabelecimentos com a raiz ${formatCnpjRoot(item.cnpj)}`"
+                  variant="outline"
+                >
+                  Matriz/Filial
+                </UiChip>
               </div>
             </template>
 
             <template #item-company_name="{ item }">
-              <NuxtLink
-                class="text-primary font-weight-medium text-decoration-none"
-                :to="`/suppliers/${item.id}`"
-              >
-                {{ item.company_name }}
-              </NuxtLink>
+              <div class="d-flex flex-column py-1">
+                <NuxtLink
+                  class="text-primary font-weight-medium text-decoration-none"
+                  :to="APP_ROUTES.suppliers.detail(item.id)"
+                >
+                  {{ item.company_name }}
+                </NuxtLink>
+                <span
+                  v-if="item.former_company_names && item.former_company_names.length > 0"
+                  class="text-caption text-medium-emphasis"
+                >
+                  Anteriormente: {{ item.former_company_names.join(' • ') }}
+                </span>
+              </div>
             </template>
 
             <template #item-email="{ item }">
-              <span :class="{ 'text-grey': !item.email }">{{ item.email || '-' }}</span>
+              <template v-if="item.email">
+                <div class="d-flex align-center ga-1 flex-wrap">
+                  <span>{{ getFirstSupplierEmail(item.email) }}</span>
+                  <UiChip
+                    v-if="parseSupplierEmails(item.email).length > 1"
+                    color="secondary"
+                    size="xs"
+                    :title="parseSupplierEmails(item.email).join('\n')"
+                    variant="soft"
+                  >
+                    +{{ parseSupplierEmails(item.email).length - 1 }}
+                  </UiChip>
+                </div>
+              </template>
+              <span v-else class="text-grey">-</span>
             </template>
 
             <template #item-is_simples_optant="{ item }">
@@ -293,7 +398,7 @@
                 <UiActionButton
                   action="view"
                   icon="recordsList"
-                  :to="`/suppliers/${item.id}`"
+                  :to="APP_ROUTES.suppliers.detail(item.id)"
                   tooltip="Ver Detalhes"
                 />
                 <UiActionButton
@@ -315,5 +420,8 @@
       :supplier="selectedSupplier"
       @saved="onSupplierSaved"
     />
+
+    <!-- Modal de Cadastro em Lote -->
+    <SupplierBatchAddModal v-model="isBatchModalOpen" @saved="refresh" />
   </div>
 </template>

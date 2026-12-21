@@ -3,17 +3,24 @@
   import { useToast } from '~/composables/useToast'
   import { useCopyToClipboard } from '~/composables/useCopyToClipboard'
   import { formatCnpj } from '~/utils/formatters'
+  import { parseSupplierEmails } from '~/utils/supplierEmail'
   import {
     generateConvocationEmail,
     type DemandForConvocationEmail,
     type SupplierForConvocationEmail,
   } from '~/utils/demandConvocationEmail'
 
-  const props = defineProps<{
-    modelValue: boolean
-    demand: DemandForConvocationEmail | null
-    supplier: SupplierForConvocationEmail | null
-  }>()
+  const props = withDefaults(
+    defineProps<{
+      modelValue: boolean
+      demand?: DemandForConvocationEmail | null
+      supplier?: SupplierForConvocationEmail | null
+    }>(),
+    {
+      demand: null,
+      supplier: null,
+    },
+  )
 
   const emit = defineEmits<{
     (e: 'update:modelValue', val: boolean): void
@@ -67,6 +74,8 @@
     }
   }
 
+  const { openMailto } = useWindowActions()
+
   const openEmailClient = () => {
     const recipient = emailData.value.recipientEmail
       ? encodeURIComponent(emailData.value.recipientEmail)
@@ -75,9 +84,7 @@
     const body = encodeURIComponent(editableBody.value)
     const mailto = `mailto:${recipient}?subject=${subject}&body=${body}`
 
-    if (typeof window !== 'undefined') {
-      window.location.href = mailto
-    }
+    openMailto(mailto)
   }
 </script>
 
@@ -100,11 +107,19 @@
           </div>
         </div>
 
-        <div class="d-flex align-center ga-2">
-          <UiChip v-if="supplier.email" color="info" size="xs" variant="soft">
-            <UiIcon class="mr-1" name="email" size="xs" />
-            {{ supplier.email }}
-          </UiChip>
+        <div class="d-flex align-center flex-wrap ga-2">
+          <template v-if="supplier.email && parseSupplierEmails(supplier.email).length > 0">
+            <UiChip
+              v-for="emailItem in parseSupplierEmails(supplier.email)"
+              :key="emailItem"
+              color="info"
+              size="xs"
+              variant="soft"
+            >
+              <UiIcon class="mr-1" name="email" size="xs" />
+              {{ emailItem }}
+            </UiChip>
+          </template>
           <UiChip
             v-if="supplier.commitments && supplier.commitments.length > 0"
             color="purple"

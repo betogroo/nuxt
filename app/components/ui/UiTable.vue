@@ -81,7 +81,7 @@
           <tr v-if="!items || items.length === 0">
             <td class="py-8" :colspan="Math.max(headers.length, 1)">
               <div class="d-flex flex-column align-center text-medium-emphasis">
-                <UiIcon class="mb-3" name="databaseSearch" size="36" />
+                <UiIcon v-if="!$slots.empty" class="mb-3" name="databaseSearch" size="36" />
                 <slot name="empty">Nenhum registro encontrado.</slot>
               </div>
             </td>

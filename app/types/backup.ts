@@ -10,11 +10,21 @@ export interface BackupSummary {
   products: number
   product_units: number
   product_characteristics?: number
+  brands?: number
+  real_products?: number
+  product_keywords?: number
   demands: number
+  demand_commitments?: number
+  demand_commitment_liquidations?: number
+  demand_etps?: number
+  demand_trs?: number
+  demand_contracting_notices?: number
   demand_products: number
   demand_product_bids: number
   demand_responsibles: number
   demand_item_status_history?: number
+  warehouse_sheets?: number
+  warehouse_sheet_items?: number
   iirgd_document_types: number
   iirgd_citizens: number
   iirgd_demands: number
@@ -28,6 +38,8 @@ export interface BackupSummary {
   election_voters?: number
   election_voter_attendance?: number
   election_votes?: number
+  school_incidents?: number
+  school_incident_participants?: number
   logs: number
 }
 
@@ -54,11 +66,21 @@ export interface BackupData {
   products?: Record<string, unknown>[]
   product_units?: Record<string, unknown>[]
   product_characteristics?: Record<string, unknown>[]
+  brands?: Record<string, unknown>[]
+  real_products?: Record<string, unknown>[]
+  product_keywords?: Record<string, unknown>[]
   demands?: Record<string, unknown>[]
+  demand_commitments?: Record<string, unknown>[]
+  demand_commitment_liquidations?: Record<string, unknown>[]
+  demand_etps?: Record<string, unknown>[]
+  demand_trs?: Record<string, unknown>[]
+  demand_contracting_notices?: Record<string, unknown>[]
   demand_products?: Record<string, unknown>[]
   demand_product_bids?: Record<string, unknown>[]
   demand_responsibles?: Record<string, unknown>[]
   demand_item_status_history?: Record<string, unknown>[]
+  warehouse_sheets?: Record<string, unknown>[]
+  warehouse_sheet_items?: Record<string, unknown>[]
   iirgd_document_types?: Record<string, unknown>[]
   iirgd_citizens?: Record<string, unknown>[]
   iirgd_demands?: Record<string, unknown>[]
@@ -72,6 +94,8 @@ export interface BackupData {
   election_voters?: Record<string, unknown>[]
   election_voter_attendance?: Record<string, unknown>[]
   election_votes?: Record<string, unknown>[]
+  school_incidents?: Record<string, unknown>[]
+  school_incident_participants?: Record<string, unknown>[]
   logs?: Record<string, unknown>[]
 }
 

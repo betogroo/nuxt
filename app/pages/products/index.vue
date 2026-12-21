@@ -2,6 +2,10 @@
   import type { ProductRow } from '~/composables/useProducts'
   import { useZodForm } from '~/composables/useZodForm'
   import { productFormSchema } from '~/schemas/forms/product'
+  import ProductDuplicateModal from '~/components/products/ProductDuplicateModal.vue'
+  import ProductBatchAddModal from '~/components/products/ProductBatchAddModal.vue'
+  import ProductTransferToDemandModal from '~/components/products/ProductTransferToDemandModal.vue'
+  import type { ProductTransferTarget } from '~/composables/useProductDemandTransfer'
 
   definePageMeta({
     icon: 'packageSolid',
@@ -27,6 +31,7 @@
   const { currentPage, itemsPerPage, totalItems, totalPages, resetPage } = usePagination()
   const selectedExpenseNature = ref<string | null>(null)
   const statusFilter = ref<string>('active')
+  const searchQuery = ref<string>('')
 
   const { data: expenseNatures } = useAsyncData('expense-natures', fetchAllActiveExpenseNatures)
   const { data: productClasses } = useAsyncData('product-classes', fetchAllActiveProductClasses)
@@ -43,18 +48,32 @@
         itemsPerPage.value,
         selectedExpenseNature.value,
         statusFilter.value,
+        searchQuery.value,
       )
       totalItems.value = result.count
       return result.data
     },
     {
-      watch: [currentPage, selectedExpenseNature, statusFilter],
+      watch: [currentPage, selectedExpenseNature, statusFilter, searchQuery],
     },
   )
 
-  watch([selectedExpenseNature, statusFilter], () => {
+  watch([selectedExpenseNature, statusFilter, searchQuery], () => {
     resetPage()
   })
+
+  const hasActiveFilters = computed(
+    () =>
+      Boolean(searchQuery.value.trim()) ||
+      Boolean(selectedExpenseNature.value) ||
+      statusFilter.value !== 'active',
+  )
+
+  const clearProductFilters = () => {
+    searchQuery.value = ''
+    selectedExpenseNature.value = null
+    statusFilter.value = 'active'
+  }
 
   const modal = useModal()
   const { errors, defineField, resetForm, handleSubmit } = useZodForm(productFormSchema, {
@@ -88,6 +107,41 @@
   const editingId = ref('')
 
   const isEditing = computed(() => !!editingId.value)
+
+  // Duplicate Product Modal State
+  const toast = useToast()
+  const isDuplicateModalOpen = ref(false)
+  const selectedDuplicateProductId = ref<string | null>(null)
+
+  // Batch Add Modal State
+  const isBatchModalOpen = ref(false)
+
+  // Transfer to Demand Modal State
+  const isTransferModalOpen = ref(false)
+  const productToTransfer = ref<ProductTransferTarget | null>(null)
+
+  const openTransferModal = (product: ProductRow) => {
+    productToTransfer.value = {
+      id: product.id,
+      name: product.name,
+      cat_mat: product.cat_mat,
+      cat_bec: product.cat_bec,
+      is_active: product.is_active,
+    }
+    isTransferModalOpen.value = true
+  }
+
+  const onBatchSaved = async (count: number) => {
+    toast.success(
+      `${count} produto${count === 1 ? '' : 's'} cadastrado${count === 1 ? '' : 's'} em lote com sucesso!`,
+    )
+    await refresh()
+  }
+
+  const openDuplicateModal = (productId: string) => {
+    selectedDuplicateProductId.value = productId
+    isDuplicateModalOpen.value = true
+  }
 
   const openAddModal = () => {
     resetForm({
@@ -188,7 +242,7 @@
       await toggleProductStatus(item)
       await refresh()
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : String(e))
+      toast.error(e instanceof Error ? e.message : String(e))
     }
   }
 </script>
@@ -207,7 +261,18 @@
         </UiChip>
         <UiSpacer />
         <!-- Filtros inline -->
-        <div class="d-flex gap-2 align-center">
+        <div class="d-flex flex-wrap gap-2 align-center">
+          <UiInput
+            v-model="searchQuery"
+            clearable
+            hide-details
+            label="Buscar por nome, CATMAT ou BEC..."
+            prepend-inner-icon="search"
+            rounded="lg"
+            size="sm"
+            style="min-width: 220px; max-width: 320px"
+            variant="outline"
+          />
           <div class="d-flex gap-2 align-center">
             <UiSelect
               v-model="selectedExpenseNature"
@@ -219,7 +284,7 @@
               label="Natureza de Despesa"
               rounded="lg"
               size="sm"
-              style="min-width: 200px; max-width: 260px"
+              style="min-width: 180px; max-width: 240px"
               variant="outline"
             />
             <UiSelect
@@ -235,7 +300,7 @@
               label="Status"
               rounded="lg"
               size="sm"
-              style="min-width: 130px; max-width: 160px"
+              style="min-width: 120px; max-width: 150px"
               variant="outline"
             />
           </div>
@@ -248,7 +313,16 @@
               variant="soft"
               @click="refresh"
             />
-            <UiButton color="primary" prepend-icon="add" @click="openAddModal">
+            <UiButton
+              color="secondary"
+              prepend-icon="playlistAdd"
+              size="sm"
+              variant="soft"
+              @click="isBatchModalOpen = true"
+            >
+              Adicionar em Lote
+            </UiButton>
+            <UiButton color="primary" prepend-icon="add" size="sm" @click="openAddModal">
               Novo Produto
             </UiButton>
           </div>
@@ -268,13 +342,62 @@
         :items="products || []"
         :loading="pending"
       >
-        <template #item-name="{ item }">
-          <NuxtLink
-            class="font-weight-medium text-primary text-decoration-none"
-            :to="`/products/${item.id}`"
+        <template #empty>
+          <UiEmptyState
+            compact
+            :description="
+              hasActiveFilters
+                ? 'Tente limpar os filtros atuais ou buscar por outro nome, CATMAT ou CATBEC.'
+                : 'Comece cadastrando um produto individualmente ou importando em lote.'
+            "
+            icon="product"
+            title="Nenhum produto encontrado"
           >
-            {{ item.name }}
-          </NuxtLink>
+            <UiButton
+              v-if="hasActiveFilters"
+              color="secondary"
+              prepend-icon="clear"
+              size="xs"
+              variant="soft"
+              @click="clearProductFilters"
+            >
+              Limpar filtros
+            </UiButton>
+            <UiButton
+              color="primary"
+              prepend-icon="add"
+              size="xs"
+              variant="solid"
+              @click="openAddModal"
+            >
+              Cadastrar Produto
+            </UiButton>
+          </UiEmptyState>
+        </template>
+
+        <template #item-name="{ item }">
+          <div class="d-flex flex-column ga-1">
+            <NuxtLink
+              class="font-weight-medium text-primary text-decoration-none"
+              :to="APP_ROUTES.products.detail(item.id)"
+            >
+              {{ item.name }}
+            </NuxtLink>
+            <div v-if="item.keywords && item.keywords.length > 0" class="d-flex flex-wrap ga-1">
+              <UiChip
+                v-for="kw in item.keywords.slice(0, 3)"
+                :key="kw.id"
+                color="deep-purple"
+                size="xs"
+                variant="tonal"
+              >
+                {{ kw.keyword }}
+              </UiChip>
+              <UiChip v-if="item.keywords.length > 3" color="default" size="xs" variant="tonal">
+                +{{ item.keywords.length - 3 }}
+              </UiChip>
+            </div>
+          </div>
         </template>
         <template #item-cat_mat="{ item }">
           <UiChip v-if="item.cat_mat" color="primary" label size="xs" variant="soft">
@@ -336,10 +459,24 @@
         </template>
         <template #item-actions="{ item }">
           <div class="d-flex justify-end gap-2">
+            <UiButton
+              color="success"
+              :disabled="!item.is_active"
+              icon="transfer"
+              size="xs"
+              tooltip="Transportar para demanda"
+              variant="ghost"
+              @click="openTransferModal(item)"
+            />
             <UiActionButton
               action="view"
-              :to="`/products/${item.id}`"
+              :to="APP_ROUTES.products.detail(item.id)"
               tooltip="Ver detalhes do produto"
+            />
+            <UiActionButton
+              action="copy"
+              tooltip="Duplicar produto"
+              @click="openDuplicateModal(item.id)"
             />
             <UiActionButton
               action="edit"
@@ -504,5 +641,18 @@
         </UiButton>
       </template>
     </UiModal>
+
+    <!-- Modal Duplicar Produto -->
+    <ProductDuplicateModal
+      v-model="isDuplicateModalOpen"
+      :product-id="selectedDuplicateProductId"
+      @saved="() => refresh()"
+    />
+
+    <!-- Modal Adicionar Produtos em Lote -->
+    <ProductBatchAddModal v-model="isBatchModalOpen" @saved="onBatchSaved" />
+
+    <!-- Modal Transportar Produto para Demanda -->
+    <ProductTransferToDemandModal v-model="isTransferModalOpen" :product="productToTransfer" />
   </div>
 </template>

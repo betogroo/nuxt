@@ -1,39 +1,81 @@
 <script setup lang="ts">
-  import { ROLES } from '~/constants/roles'
+  import DemandDocumentsTab from '~/components/demands/DemandDocumentsTab.vue'
+  import DemandPlanningTab from '~/components/demands/DemandPlanningTab.vue'
+  import DemandItemsTab from '~/components/demands/DemandItemsTab.vue'
+  import DemandSuppliersTab from '~/components/demands/DemandSuppliersTab.vue'
+  import DemandAddProductModal from '~/components/demands/DemandAddProductModal.vue'
+  import DemandEditPlanningModal from '~/components/demands/DemandEditPlanningModal.vue'
+  import DemandEditBiddingDocsModal from '~/components/demands/DemandEditBiddingDocsModal.vue'
+  import DemandReplaceEstablishmentModal from '~/components/demands/DemandReplaceEstablishmentModal.vue'
+  import DemandSupplierSnapshotModal from '~/components/demands/DemandSupplierSnapshotModal.vue'
+  import CreateContractingNoticeModal from '~/components/contracting-notices/CreateContractingNoticeModal.vue'
+  import CreateEtpModal from '~/components/etps/CreateEtpModal.vue'
+  import CreateTrModal from '~/components/trs/CreateTrModal.vue'
+  import { useContractingNotices } from '~/composables/useContractingNotices'
+  import { useEtps } from '~/composables/useEtps'
+  import { useTrs } from '~/composables/useTrs'
   import { useZodForm } from '~/composables/useZodForm'
-  import { demandFormSchema, demandResponsibleSchema } from '~/schemas/forms/demand'
+  import { demandResponsibleSchema } from '~/schemas/forms/demand'
   import { demandItemFormSchema } from '~/schemas/forms/demand-item'
   import {
-    formatCnpj,
+    formatCurrency,
+    formatDemandModality,
     splitDateTime,
     combineDateTime,
     validateOfferOpeningRules,
   } from '~/utils/formatters'
-  import {
-    DEMAND_ITEM_EXECUTION_STATUS_LABELS,
-    DEMAND_ITEM_EXECUTION_STATUS_COLORS,
-    DEMAND_ITEM_EXECUTION_STATUS_ICONS,
-  } from '~/constants/demand-item-status'
+  import { checkDemandClassExceedsAnnualCeiling } from '~/utils/demandModality'
+  import { findSameRootSuppliers, formatCnpjRoot, getCnpjRoot } from '~/utils/cnpj'
   import type { DemandProductRow } from '~/composables/useDemandProducts'
   import DemandItemExecutionStatusModal from '~/components/demands/DemandItemExecutionStatusModal.vue'
+  import DemandItemsBatchExecutionStatusModal from '~/components/demands/DemandItemsBatchExecutionStatusModal.vue'
   import DemandDisputeReportModal from '~/components/demands/DemandDisputeReportModal.vue'
+  import DemandCommitmentsReportModal from '~/components/demands/DemandCommitmentsReportModal.vue'
+  import DemandCommitmentExtractsModal from '~/components/demands/DemandCommitmentExtractsModal.vue'
+  import DemandTechnicalCapacityModal from '~/components/demands/DemandTechnicalCapacityModal.vue'
   import SupplierCommitmentsBatchModal from '~/components/demands/SupplierCommitmentsBatchModal.vue'
   import DemandConvocationEmailModal from '~/components/demands/DemandConvocationEmailModal.vue'
+  import DemandTermsOfReferenceTableModal from '~/components/demands/DemandTermsOfReferenceTableModal.vue'
+  import DemandBidIntervalsTableModal from '~/components/demands/DemandBidIntervalsTableModal.vue'
+  import DemandClassBalanceTableModal from '~/components/demands/DemandClassBalanceTableModal.vue'
+  import DemandTablesHubModal from '~/components/demands/DemandTablesHubModal.vue'
+  import {
+    areAllBidIntervalsConfigured,
+    getPendingBidIntervalItems,
+  } from '~/utils/demandBidIntervalsTable'
+  import { downloadDemandFolderBatch } from '~/utils/demandFolderBatch'
+  import { downloadDemandCatalogCsv } from '~/utils/demandCatalogCsv'
+  import { downloadDemandFinancialDocsCsv } from '~/utils/demandFinancialDocsCsv'
+  import { resolveDemandBudgetCodes } from '~/constants/demand-budget'
+  import { useRowSelection } from '~/composables/useRowSelection'
+  import {
+    type DemandTab,
+    getDemandDefaultTab,
+    isValidDemandTab,
+    resolveInitialDemandTab,
+  } from '~/utils/demandTabs'
+  import { useDemandReports, type DemandWithClassProductsRow } from '~/composables/useDemandReports'
+  import type { CommitmentRow } from '~/composables/useCommitments'
   import type { WinningSupplierSummaryItem } from '~/composables/useDemandDetail'
   definePageMeta({ middleware: ['uge'] })
   const route = useRoute()
   const router = useRouter()
   const toast = useToast()
+  const { logAction } = useLogger()
   const { profile, fetchAllProfiles } = useProfile()
-  const { canEditDemand } = usePermissions()
+  const { isAdmin, canEditDemand } = usePermissions()
+  const { fetchCommitmentsByDemand } = useCommitments()
 
-  const { addDemandItemWithDependencies, updateDemandItemWithDependencies } = useDemandProducts()
+  const { updateDemandItemWithDependencies } = useDemandProducts()
 
   const { fetchAllActiveProducts } = useProducts()
   const { fetchAllActiveProductClasses } = useProductClasses()
   const { fetchAllActiveExpenseNatures } = useExpenseNatures()
   const { fetchUnits, resolveOrCreateUnit } = useMeasurementUnits()
-  const { getBecProductUrl } = useSystemSettings()
+  const { fetchAllActiveSuppliers } = useSuppliers()
+  const { getBecProductUrl, fetchProductClassAnnualCeilings, getCeilingForYear } =
+    useSystemSettings()
+  const { fetchDemandsForClassSpending, resolveDemandYear } = useDemandReports()
 
   const demandId = route.params.id as string
 
@@ -43,6 +85,7 @@
     refreshDemand,
     updateDemand,
     isPlanningIncomplete,
+    isReadyForCompletion,
     responsibles,
     refreshResponsibles: _refreshResponsibles,
     isAddingResponsible,
@@ -50,6 +93,7 @@
     removeResponsible,
     items,
     itemsPending,
+    itemsError,
     refreshItems,
     isReordering,
     moveItemUp,
@@ -58,93 +102,68 @@
     winningSuppliersSummary,
   } = useDemandDetail(demandId)
 
-  // Modal de Edição Rápida de Planejamento
-  const {
-    errors: epErrors,
-    defineField: epDefine,
-    resetForm: epReset,
-    handleSubmit: epSubmit,
-  } = useZodForm(demandFormSchema, {
-    name: '',
-    type: 'consumption',
-    internal_process_number: '',
-    process_number: '',
-    id_pca: '',
-    contract_number: '',
-    siafem_number: '',
+  const canWorkOnDemand = computed(() => canEditDemand(demand.value, responsibles.value))
+
+  const { fetchEtpByDemandId } = useEtps()
+  const { data: demandEtp, refresh: refreshDemandEtp } = useAsyncData(
+    () => `demand-etp-${demandId}`,
+    () => fetchEtpByDemandId(demandId),
+  )
+  const isCreateEtpModalOpen = ref(false)
+  const handleEtpCreated = async () => {
+    await refreshDemandEtp()
+  }
+
+  const { fetchTrByDemandId } = useTrs()
+  const { data: demandTr, refresh: refreshDemandTr } = useAsyncData(
+    () => `demand-tr-${demandId}`,
+    () => fetchTrByDemandId(demandId),
+  )
+  const isCreateTrModalOpen = ref(false)
+  const handleTrCreated = async () => {
+    await refreshDemandTr()
+  }
+
+  const { fetchContractingNoticeByDemandId } = useContractingNotices()
+  const { data: demandContractingNotice, refresh: refreshDemandContractingNotice } = useAsyncData(
+    () => `demand-contracting-notice-${demandId}`,
+    () => fetchContractingNoticeByDemandId(demandId),
+  )
+  const isCreateContractingNoticeModalOpen = ref(false)
+  const handleContractingNoticeCreated = async () => {
+    await refreshDemandContractingNotice()
+  }
+
+  const filledDocumentsCount = computed(() => {
+    let count = 0
+    if (demand.value?.dfd_number) count += 1
+    if (demand.value?.reserve_note_number) count += 1
+    if (demandEtp.value) count += 1
+    if (demandTr.value) count += 1
+    if (demand.value?.modality !== 'bidding' && demandContractingNotice.value) count += 1
+    if (demand.value?.risk_matrix_number) count += 1
+    return count
   })
 
-  const [epName, epNameProps] = epDefine('name')
-  const [epType, epTypeProps] = epDefine('type')
-  const [epInternalProcess, epInternalProcessProps] = epDefine('internal_process_number')
-  const [epProcess, epProcessProps] = epDefine('process_number')
-  const [epIdPca, epIdPcaProps] = epDefine('id_pca')
-  const [epContract, epContractProps] = epDefine('contract_number')
-  const [epSiafem, epSiafemProps] = epDefine('siafem_number')
+  const resolvedBudgetCodes = computed(() => resolveDemandBudgetCodes(demand.value))
 
-  const editPlanningModal = useModal({})
+  // Modal de Edição Rápida de Planejamento (extraído para DemandEditPlanningModal.vue)
+  const isEditPlanningModalOpen = ref(false)
 
   const openEditPlanning = () => {
+    ensureSpendingData()
     if (demand.value) {
-      epReset({
-        values: {
-          id: demand.value.id,
-          name: demand.value.name,
-          type: demand.value.type as 'consumption' | 'permanent',
-          internal_process_number: demand.value.internal_process_number || '',
-          process_number: demand.value.process_number || '',
-          id_pca: demand.value.id_pca || '',
-          contract_number: demand.value.contract_number ? String(demand.value.contract_number) : '',
-          siafem_number: demand.value.siafem_number || '',
-        },
-      })
-      editPlanningModal.open()
+      isEditPlanningModalOpen.value = true
     }
   }
 
-  const savePlanning = epSubmit(
-    async (values) => {
-      editPlanningModal.startSaving()
-      try {
-        const payload: {
-          name: string
-          type: 'consumption' | 'permanent'
-          internal_process_number?: string
-          process_number: string | null
-          id_pca: string | null
-          contract_number: string | null
-          siafem_number: string | null
-        } = {
-          name: values.name,
-          type: values.type,
-          process_number: values.process_number || null,
-          id_pca: values.id_pca || null,
-          contract_number: values.contract_number || null,
-          siafem_number: values.siafem_number || null,
-        }
-        if (profile.value?.role === ROLES.ADMIN && values.internal_process_number) {
-          payload.internal_process_number = values.internal_process_number.trim()
-        }
-        await updateDemand(payload)
-        await refreshDemand()
-        toast.success('Dados do planejamento atualizados com sucesso!')
-        editPlanningModal.close()
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err)
-        editPlanningModal.error.value = msg
-        toast.error(msg)
-      } finally {
-        editPlanningModal.stopSaving()
-      }
-    },
-    ({ errors }) => {
-      const firstError = Object.values(errors).find(Boolean)
-      if (firstError) {
-        editPlanningModal.error.value = firstError
-        toast.error(firstError)
-      }
-    },
-  )
+  // Modal de Edição de Documentos da Licitação (extraído para DemandEditBiddingDocsModal.vue)
+  const isEditBiddingDocsModalOpen = ref(false)
+
+  const openEditBiddingDocs = () => {
+    if (!demand.value) return
+    isEditBiddingDocsModalOpen.value = true
+  }
 
   // Modal de Edição dos Dados do Aviso de Contratação e Disputa
   const editBiddingNoticeModal = useModal({
@@ -182,7 +201,13 @@
         if (!offerDate || !offerTime) {
           throw new Error('Informe tanto a data quanto a hora de abertura de ofertas.')
         }
-        const dateError = validateOfferOpeningRules(offerDate, offerTime, p.dispute_date)
+        const dateError = validateOfferOpeningRules(
+          offerDate,
+          offerTime,
+          p.dispute_date,
+          undefined,
+          Boolean(demand.value?.is_historical),
+        )
         if (dateError) {
           throw new Error(dateError)
         }
@@ -241,19 +266,12 @@
     return await fetchAllActiveProductClasses()
   })
 
-  // Modal State
+  const { data: allActiveSuppliers } = useAsyncData('all-active-suppliers-demand', async () => {
+    return await fetchAllActiveSuppliers()
+  })
+
+  // Modal Adicionar Produto (extraído para DemandAddProductModal.vue)
   const isModalOpen = ref(false)
-  const isSaving = ref(false)
-  const saveError = ref('')
-
-  const isNewProductMode = ref(false)
-
-  // Form states
-  const selectedProductId = ref<string | null>(null)
-  const selectedUnitSearch = ref('')
-  const itemQuantity = ref<number>(1)
-  const itemReferencePrice = ref<number | null>(null)
-  const searchProductText = ref('')
 
   // Add Responsible Modal State
   const isResponsibleModalOpen = ref(false)
@@ -295,32 +313,7 @@
     return allProfiles.value.filter((p) => !responsibleIds.includes(p.id))
   })
 
-  const selectedProductObj = computed(() => {
-    return allProducts.value?.find((p) => p.id === selectedProductId.value)
-  })
-
-  const availableUnitsForSelectedProduct = computed(() => {
-    return (
-      selectedProductObj.value?.product_units
-        ?.map((pu) => pu.measurement_units)
-        .filter((u): u is NonNullable<typeof u> => Boolean(u)) || []
-    )
-  })
-
-  // Whenever a product is selected, auto-select the first unit if available
-  watch(selectedProductId, (newVal) => {
-    if (newVal) {
-      if (availableUnitsForSelectedProduct.value.length > 0) {
-        selectedUnitSearch.value = availableUnitsForSelectedProduct.value[0]?.name || ''
-      } else {
-        selectedUnitSearch.value = ''
-      }
-    } else {
-      selectedUnitSearch.value = ''
-    }
-  })
-
-  // We need all measurement units just in case we need the default one for new products
+  // We need all measurement units for editing/adding items
   const { data: allMeasurementUnits, refresh: refreshAllMeasurementUnits } = useAsyncData(
     'all-measurement-units',
     async () => {
@@ -328,169 +321,77 @@
     },
   )
 
-  // New Product Form state
-  const newProductName = ref('')
-  const newProductExpenseNatureId = ref<string | null>(null)
-  const isSuggestingNature = ref(false)
-  const suggestedNatureId = ref('')
-  const suggestedNatureName = ref('')
-  const newProductClassId = ref<string | null>(null)
-  const isSuggestingClass = ref(false)
-  const suggestedClassId = ref('')
-  const suggestedClassName = ref('')
-  const newProductCatMat = ref<number | null>(null)
-  const newProductCatBec = ref<number | null>(null)
+  // --- CONTROLE DE SALDO POR CLASSE NO CADASTRO DE PRODUTO ---
+  const ceilingsMap = ref<Record<string, number>>({})
+  const allDemandsForSpending = ref<DemandWithClassProductsRow[]>([])
+  const isSpendingDataLoading = ref(false)
+  const isSpendingDataLoaded = ref(false)
 
-  // Alias state for adding items
-  const selectedAliasId = ref<string | null>(null)
-  const isSuggestingAlias = ref(false)
-  const suggestedAliasCode = ref<number | null>(null)
-  const suggestedAliasName = ref('')
+  const ensureSpendingData = async () => {
+    if (isSpendingDataLoaded.value || isSpendingDataLoading.value) return
+    isSpendingDataLoading.value = true
+    try {
+      const [ceilings, demandsList] = await Promise.all([
+        fetchProductClassAnnualCeilings(),
+        fetchDemandsForClassSpending(),
+      ])
+      if (ceilings) ceilingsMap.value = ceilings
+      if (demandsList) allDemandsForSpending.value = demandsList
+      isSpendingDataLoaded.value = true
+    } catch (err) {
+      console.error('Erro ao carregar dados de gastos por classe:', err)
+    } finally {
+      isSpendingDataLoading.value = false
+    }
+  }
 
-  const currentSelectedUnit = computed(() => {
-    if (!selectedUnitSearch.value) return null
-    const query =
-      typeof selectedUnitSearch.value === 'string'
-        ? selectedUnitSearch.value.trim().toLowerCase()
-        : (((selectedUnitSearch.value as Record<string, unknown>)?.name as string) || '')
-            .trim()
-            .toLowerCase()
-
-    return (
-      allMeasurementUnits.value?.find(
-        (u) => u.name.trim().toLowerCase() === query || u.id === selectedUnitSearch.value,
-      ) || null
-    )
+  const demandYear = computed<number>(() => {
+    if (!demand.value) return new Date().getFullYear()
+    return resolveDemandYear(demand.value)
   })
 
-  const availableAliasesForCurrentUnit = computed(() => {
-    return currentSelectedUnit.value?.measurement_unit_aliases || []
+  const demandClassCeilingCheck = computed(() => {
+    const ceilingInfo =
+      typeof getCeilingForYear === 'function'
+        ? getCeilingForYear(ceilingsMap.value, demandYear.value)
+        : { amount: 65492.11, isConfigured: true }
+    return checkDemandClassExceedsAnnualCeiling(items.value || [], ceilingInfo.amount)
   })
 
-  watch(
-    () => selectedUnitSearch.value,
-    () => {
-      const aliases = availableAliasesForCurrentUnit.value
-      if (aliases.length > 0) {
-        if (!aliases.some((a) => a.id === selectedAliasId.value)) {
-          selectedAliasId.value = aliases[0]?.id || null
-        }
-      } else {
-        selectedAliasId.value = null
-      }
-    },
-  )
+  const syncDemandModalityWithClassCeiling = async () => {
+    await ensureSpendingData()
+    const check = demandClassCeilingCheck.value
+    if (check.isExceeded && demand.value && demand.value.modality !== 'bidding') {
+      await updateDemand({ modality: 'bidding' })
+      await refreshDemand()
+      const classSummary = check.exceedingClasses
+        .map((c) => `${c.label} (${formatCurrency(c.totalAmount)})`)
+        .join(', ')
+      toast.warning(
+        `A soma dos itens da classe ${classSummary} ultrapassou o teto anual (${formatCurrency(check.ceilingAmount)}). A modalidade da demanda foi alterada automaticamente para Pregão.`,
+      )
+    }
+  }
 
   watch(
-    () => allMeasurementUnits.value,
-    () => {
-      if (selectedUnitSearch.value && !selectedAliasId.value && !isSuggestingAlias.value) {
-        const aliases = availableAliasesForCurrentUnit.value
-        if (aliases.length > 0) {
-          selectedAliasId.value = aliases[0]?.id || null
-        }
+    () => isModalOpen.value,
+    (open) => {
+      if (open) {
+        ensureSpendingData()
       }
     },
   )
 
   const openAddModal = () => {
-    selectedProductId.value = null
-    selectedUnitSearch.value = ''
-    selectedAliasId.value = null
-    isSuggestingAlias.value = false
-    suggestedAliasCode.value = null
-    suggestedAliasName.value = ''
-    itemQuantity.value = 1
-    itemReferencePrice.value = null
-    searchProductText.value = ''
-    isNewProductMode.value = false
-    newProductName.value = ''
-    newProductExpenseNatureId.value = null
-    isSuggestingNature.value = false
-    suggestedNatureId.value = ''
-    suggestedNatureName.value = ''
-    newProductClassId.value = null
-    isSuggestingClass.value = false
-    suggestedClassId.value = ''
-    suggestedClassName.value = ''
-    newProductCatMat.value = null
-    newProductCatBec.value = null
-    saveError.value = ''
+    ensureSpendingData()
     isModalOpen.value = true
   }
 
-  const closeModal = () => {
-    isModalOpen.value = false
-  }
-
-  const activateNewProductMode = () => {
-    newProductName.value = searchProductText.value
-    newProductCatMat.value = null
-    newProductCatBec.value = null
-    isNewProductMode.value = true
-  }
-
-  const resolveFinalUnitId = async () => {
-    const rawVal = selectedUnitSearch.value
-    const searchStr =
-      typeof rawVal === 'string'
-        ? rawVal.trim()
-        : ((rawVal as Record<string, unknown>)?.name as string | undefined)
-    return await resolveOrCreateUnit(searchStr || '')
-  }
-
-  const saveToDemand = async () => {
-    isSaving.value = true
-    saveError.value = ''
-
-    if (isSuggestingAlias.value) {
-      if (!suggestedAliasCode.value || !suggestedAliasName.value?.trim()) {
-        saveError.value = 'Código e Nome do registro alternativo (alias) são obrigatórios.'
-        isSaving.value = false
-        return
-      }
-    } else if (!selectedAliasId.value) {
-      saveError.value = 'Selecione ou sugira um registro alternativo (alias) para o item.'
-      isSaving.value = false
-      return
-    }
-
-    try {
-      await addDemandItemWithDependencies({
-        demandId: demandId as string,
-        isNewProductMode: isNewProductMode.value,
-        newProductName: newProductName.value,
-        newProductExpenseNatureId: newProductExpenseNatureId.value,
-        isSuggestingNature: isSuggestingNature.value,
-        suggestedNatureId: suggestedNatureId.value,
-        suggestedNatureName: suggestedNatureName.value,
-        newProductClassId: newProductClassId.value,
-        isSuggestingClass: isSuggestingClass.value,
-        suggestedClassId: suggestedClassId.value,
-        suggestedClassName: suggestedClassName.value,
-        newProductCatMat: newProductCatMat.value ? Number(newProductCatMat.value) : null,
-        newProductCatBec: newProductCatBec.value ? Number(newProductCatBec.value) : null,
-
-        selectedProductId: selectedProductId.value,
-        finalUnitId: await resolveFinalUnitId(),
-        selectedAliasId: selectedAliasId.value,
-        isSuggestingAlias: isSuggestingAlias.value,
-        suggestedAliasCode: suggestedAliasCode.value ? Number(suggestedAliasCode.value) : null,
-        suggestedAliasName: suggestedAliasName.value,
-        itemQuantity: Number(itemQuantity.value),
-        itemReferencePrice: Number(itemReferencePrice.value),
-      })
-
-      await refreshAllMeasurementUnits()
-      await refreshProducts()
-      await refreshItems()
-      closeModal()
-    } catch (err: unknown) {
-      const e = err as Error
-      saveError.value = e.message
-    } finally {
-      isSaving.value = false
-    }
+  const handleDemandProductAdded = async () => {
+    await refreshAllMeasurementUnits()
+    await refreshProducts()
+    await refreshItems()
+    await syncDemandModalityWithClassCeiling()
   }
 
   const isEditItemModalOpen = ref(false)
@@ -506,8 +407,8 @@
     productId: '',
     quantity: 1,
     reference_price: null,
-    bid_interval: 3,
-    bid_interval_type: 'percentage',
+    bid_interval: undefined,
+    bid_interval_type: undefined,
     searchUnitText: '',
     aliasId: null,
   })
@@ -561,8 +462,8 @@
         productId: item.product_id || item.product?.id || '',
         quantity: Number(item.quantity),
         reference_price: item.reference_price != null ? Number(item.reference_price) : null,
-        bid_interval: item.bid_interval ? Number(item.bid_interval) : 3,
-        bid_interval_type: item.bid_interval_type === 'monetary' ? 'monetary' : 'percentage',
+        bid_interval: item.bid_interval != null ? Number(item.bid_interval) : undefined,
+        bid_interval_type: item.bid_interval_type ?? undefined,
         searchUnitText:
           item.measurement_units?.name ||
           (item.unit_id
@@ -589,14 +490,15 @@
         productId: values.productId,
         quantity: values.quantity,
         referencePrice: values.reference_price,
-        bidInterval: values.bid_interval,
-        bidIntervalType: values.bid_interval_type,
+        bidInterval: values.bid_interval ?? null,
+        bidIntervalType: values.bid_interval_type ?? null,
         finalUnitId: await resolveOrCreateUnit(values.searchUnitText),
         finalAliasId: values.aliasId || null,
       })
 
       await refreshAllMeasurementUnits()
       await refreshItems()
+      await syncDemandModalityWithClassCeiling()
       isEditItemModalOpen.value = false
     } catch (err: unknown) {
       editItemError.value = err instanceof Error ? err.message : String(err)
@@ -644,20 +546,37 @@
   const isReportModalOpen = ref(false)
 
   // --- COLUNAS DA TABELA DE PRODUTOS ---
+  const isExecutionPhase = computed(() => {
+    return demand.value?.status === 'homologation' || demand.value?.status === 'completed'
+  })
+
   const demandProductHeaders = computed(() => {
     const isQuotation = demand.value?.status === 'quotation'
     const isPreDispute = demand.value?.status === 'planning' || demand.value?.status === 'quotation'
 
-    const baseHeaders = [
+    const baseHeaders = []
+
+    if (isExecutionPhase.value && canWorkOnDemand.value) {
+      baseHeaders.push({
+        text: '',
+        value: 'select',
+        align: 'center' as const,
+        width: 48,
+        sortable: false,
+      })
+    }
+
+    baseHeaders.push(
       {
         text: '#',
         value: 'order',
         align: 'center' as const,
         sortable: false,
-        width: isQuotation ? 64 : 44,
+        width: isQuotation && canWorkOnDemand.value ? 88 : 50,
       },
       { text: 'Produto', value: 'product' },
-      { text: 'Natureza', value: 'expense_nature', width: 110 },
+      { text: 'BEC', value: 'cat_bec', align: 'center' as const, width: 110 },
+      { text: 'Unidade / Apresentação', value: 'units', width: 220 },
       { text: 'Qtd.', value: 'quantity', align: 'center' as const, width: 70 },
       {
         text: 'Referência',
@@ -665,7 +584,7 @@
         align: 'right' as const,
         width: 140,
       },
-    ]
+    )
 
     if (!isPreDispute) {
       baseHeaders.push({
@@ -676,7 +595,7 @@
       })
     }
 
-    if (demand.value?.status === 'homologation' || demand.value?.status === 'completed') {
+    if (isExecutionPhase.value) {
       baseHeaders.push({
         text: 'Execução',
         value: 'execution_status',
@@ -685,7 +604,7 @@
       })
     }
 
-    if (isQuotation) {
+    if (isQuotation && canWorkOnDemand.value) {
       baseHeaders.push({
         text: 'Ações',
         value: 'actions',
@@ -697,6 +616,72 @@
     return baseHeaders
   })
 
+  // --- FILTRO POR FORNECEDOR VENCEDOR (ABA DE ITENS) ---
+  const selectedWinningSupplierId = ref<string | null>(null)
+
+  const winningSupplierFilterOptions = computed(() => {
+    return [
+      { title: 'Todos os vencedores', value: null },
+      ...winningSuppliersSummary.value.map((s) => ({
+        title: `${s.company_name} (${s.wonCount} ${s.wonCount === 1 ? 'item' : 'itens'})`,
+        value: s.id,
+      })),
+    ]
+  })
+
+  const filteredDemandItems = computed(() => {
+    if (!items.value) return []
+    if (!selectedWinningSupplierId.value) return items.value
+
+    return items.value.filter((item) => {
+      const res = getItemDisputeResult(item)
+      return (
+        res.outcome === 'winner' && res.winningBid?.supplier_id === selectedWinningSupplierId.value
+      )
+    })
+  })
+
+  const getItemOriginalIndex = (itemId: string): number => {
+    if (!items.value) return 0
+    const idx = items.value.findIndex((it) => it.id === itemId)
+    return idx >= 0 ? idx + 1 : 0
+  }
+
+  // --- SELEÇÃO EM LOTE DE ITENS PARA EXECUÇÃO ---
+  const eligibleExecutionItems = computed(() => {
+    return (filteredDemandItems.value || []).filter(
+      (it) => getItemDisputeResult(it).outcome === 'winner',
+    )
+  })
+
+  const {
+    selectedIds: selectedItemIds,
+    selectedIdSet: selectedItemIdSet,
+    isAllPageSelected,
+    isSomePageSelected,
+    isRowSelected,
+    toggleSelectRow,
+    toggleSelectAllPage,
+    clearSelection,
+  } = useRowSelection<DemandProductRow>(eligibleExecutionItems, (item) => item.id)
+
+  const selectedItemsForBatch = computed(() => {
+    if (!items.value || selectedItemIds.value.length === 0) return []
+    return items.value.filter((i) => selectedItemIdSet.value.has(i.id))
+  })
+
+  const isBatchExecutionModalOpen = ref(false)
+  const openBatchExecutionModal = () => {
+    if (selectedItemIds.value.length === 0) return
+    isBatchExecutionModalOpen.value = true
+  }
+
+  const handleBatchExecutionSaved = async () => {
+    clearSelection()
+    demandCommitmentsList.value = []
+    await refreshItems()
+  }
+
   // --- MODAL DE STATUS DE EXECUÇÃO DO ITEM ---
   const isExecutionStatusModalOpen = ref(false)
   const selectedItemForExecutionStatus = ref<DemandProductRow | null>(null)
@@ -707,6 +692,7 @@
   }
 
   const handleExecutionStatusSaved = async () => {
+    demandCommitmentsList.value = []
     await refreshItems()
   }
 
@@ -720,6 +706,7 @@
   }
 
   const handleCommitmentsBatchSaved = async () => {
+    demandCommitmentsList.value = []
     await refreshItems()
   }
 
@@ -732,12 +719,289 @@
     isConvocationEmailModalOpen.value = true
   }
 
+  // --- DETECÇÃO E SUBSTITUIÇÃO DE ESTABELECIMENTO (MATRIZ / FILIAL - MESMA FAIXA DE CNPJ) ---
+  const getRelatedEstablishments = (supplier: { id: string; cnpj: string }) => {
+    if (!allActiveSuppliers.value || !supplier.cnpj) return []
+    return findSameRootSuppliers(supplier.cnpj, allActiveSuppliers.value, supplier.id)
+  }
+
+  const demandSameRootDivergences = computed(() => {
+    const groups = new Map<string, WinningSupplierSummaryItem[]>()
+    for (const s of winningSuppliersSummary.value) {
+      const root = getCnpjRoot(s.cnpj)
+      if (!root) continue
+      const existing = groups.get(root) || []
+      existing.push(s)
+      groups.set(root, existing)
+    }
+    return Array.from(groups.entries())
+      .filter(([, list]) => list.length > 1)
+      .map(([root, suppliers]) => ({
+        root,
+        formattedRoot: formatCnpjRoot(root),
+        suppliers,
+      }))
+  })
+
+  // Modal de Substituição de Estabelecimento (extraído para DemandReplaceEstablishmentModal.vue)
+  const isReplaceEstablishmentModalOpen = ref(false)
+  const selectedSupplierForReplacement = ref<WinningSupplierSummaryItem | null>(null)
+  const relatedEstablishmentsForReplacement = computed(() => {
+    if (!selectedSupplierForReplacement.value) return []
+    return getRelatedEstablishments(selectedSupplierForReplacement.value)
+  })
+
+  const openReplaceEstablishmentModal = (supplier: WinningSupplierSummaryItem) => {
+    selectedSupplierForReplacement.value = supplier
+    isReplaceEstablishmentModalOpen.value = true
+  }
+
+  // Modal de Ajuste da Razão Social do Fornecedor (extraído para DemandSupplierSnapshotModal.vue)
+  const isEditSupplierSnapshotModalOpen = ref(false)
+  const selectedSupplierForSnapshot = ref<WinningSupplierSummaryItem | null>(null)
+
+  const openEditSupplierSnapshotModal = (supplier: WinningSupplierSummaryItem) => {
+    selectedSupplierForSnapshot.value = supplier
+    isEditSupplierSnapshotModalOpen.value = true
+  }
+
   const handleGenerateReport = () => {
     isReportModalOpen.value = true
   }
 
+  const handleGenerateInfoTable = () => {
+    toast.info('Geração de tabela para informação em desenvolvimento.')
+  }
+
+  const isTablesHubModalOpen = ref(false)
+  const handleOpenTablesHub = () => {
+    isTablesHubModalOpen.value = true
+    logAction(
+      'OPEN_TABLES_HUB',
+      `Abriu a Central de Tabelas e Modelos na demanda "${demand.value?.name || demandId}"`,
+    )
+  }
+
+  const isTermsTableModalOpen = ref(false)
+  const handleGenerateTermsTable = () => {
+    isTermsTableModalOpen.value = true
+  }
+
+  const isBidIntervalsTableModalOpen = ref(false)
+  const canGenerateBidIntervalsTable = computed(() => {
+    return areAllBidIntervalsConfigured(items.value || [])
+  })
+  const pendingBidIntervalsCount = computed(() => {
+    return getPendingBidIntervalItems(items.value || []).length
+  })
+  const handleGenerateBidIntervalsTable = () => {
+    if (!canGenerateBidIntervalsTable.value) {
+      if (!items.value || items.value.length === 0) {
+        toast.warning('A demanda não possui itens cadastrados.')
+        return
+      }
+      toast.warning(
+        `Informe o intervalo de lances de todos os itens antes de gerar a tabela. Há ${pendingBidIntervalsCount.value} item(ns) pendente(s).`,
+      )
+      return
+    }
+    isBidIntervalsTableModalOpen.value = true
+    logAction(
+      'GENERATE_BID_INTERVALS_TABLE',
+      `Abriu a tabela de intervalos entre lances na demanda "${demand.value?.name || demandId}"`,
+    )
+  }
+
+  const isClassBalanceTableModalOpen = ref(false)
+  const handleGenerateClassBalanceTable = () => {
+    isClassBalanceTableModalOpen.value = true
+    logAction(
+      'GENERATE_CLASS_BALANCE_TABLE',
+      `Abriu a tabela de saldo por classe de materiais na demanda "${demand.value?.name || demandId}"`,
+    )
+  }
+
+  const isGeneratingFolderBatch = ref(false)
+  const handleDownloadFolderBatch = async () => {
+    if (!demand.value) return
+    isGeneratingFolderBatch.value = true
+    try {
+      const { fetchDemandBatchSubfolders } = useSystemSettings()
+      const subfolders = await fetchDemandBatchSubfolders()
+      downloadDemandFolderBatch({
+        demand: demand.value,
+        subfolders,
+      })
+      await logAction(
+        'GENERATE_FOLDER_BATCH_SCRIPT',
+        `Script batch de criação de pastas gerado para a demanda "${demand.value.name}" (${demand.value.internal_process_number || 'Sem processo interno'})`,
+        profile.value?.id,
+      )
+      toast.success('Arquivo batch (.bat) gerado com sucesso!')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao gerar arquivo batch de pastas.')
+    } finally {
+      isGeneratingFolderBatch.value = false
+    }
+  }
+
+  const handleExportCatalogCsv = async () => {
+    const list = items.value || []
+    if (list.length === 0) {
+      toast.warning('A demanda não possui itens para exportação.')
+      return
+    }
+
+    try {
+      downloadDemandCatalogCsv({
+        demand: demand.value || {},
+        items: list,
+      })
+      await logAction(
+        'EXPORT_DEMAND_CATALOG_CSV',
+        `Exportou catálogo CSV (${list.length} itens) da demanda "${demand.value?.name || demandId}"`,
+        profile.value?.id,
+      )
+      toast.success('Catálogo CSV exportado com sucesso!')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao exportar catálogo CSV.')
+    }
+  }
+
+  const isExportingFinancialDocs = ref(false)
+
+  const handleExportFinancialDocsCsv = async () => {
+    if (isExportingFinancialDocs.value) return
+    isExportingFinancialDocs.value = true
+
+    try {
+      const demandCommitments = await fetchCommitmentsByDemand(demandId)
+      const baseDemand = demand.value || {}
+      const downloaded = downloadDemandFinancialDocsCsv({
+        demand: baseDemand,
+        commitments: demandCommitments,
+      })
+
+      if (!downloaded) {
+        toast.info(
+          'Nenhum documento financeiro (NE, NL, PD, OB) encontrado nesta demanda para exportação.',
+        )
+        return
+      }
+
+      const processNumber =
+        baseDemand.internal_process_number ||
+        baseDemand.process_number ||
+        baseDemand.name ||
+        demandId
+      await logAction(
+        'EXPORT_DEMAND_FINANCIAL_DOCS_CSV',
+        `Exportou lista CSV de documentos SIAFEM (NE, NL, PD, OB) da demanda "${baseDemand.name || demandId}" (${processNumber})`,
+        profile.value?.id,
+      )
+      toast.success('Lista de documentos SIAFEM baixada com sucesso!')
+    } catch (err: unknown) {
+      console.error('Erro ao exportar documentos SIAFEM:', err)
+      toast.error(
+        err instanceof Error ? err.message : 'Erro ao exportar documentos financeiros da demanda.',
+      )
+    } finally {
+      isExportingFinancialDocs.value = false
+    }
+  }
+
+  // --- RELATÓRIO DE EXECUÇÃO DOS EMPENHOS ---
+  const isCommitmentsReportModalOpen = ref(false)
+  const demandCommitmentsList = ref<CommitmentRow[]>([])
+  const isLoadingCommitmentsReport = ref(false)
+
+  const handleOpenCommitmentsReportModal = async () => {
+    if (isLoadingCommitmentsReport.value) return
+    isLoadingCommitmentsReport.value = true
+    try {
+      demandCommitmentsList.value = await fetchCommitmentsByDemand(demandId)
+      isCommitmentsReportModalOpen.value = true
+    } catch (err: unknown) {
+      console.error('Erro ao carregar empenhos da demanda:', err)
+      toast.error('Erro ao carregar dados dos empenhos para o relatório.')
+    } finally {
+      isLoadingCommitmentsReport.value = false
+    }
+  }
+
+  // --- RELATÓRIO DE EXTRATOS DO EMPENHO (ATIVOS) ---
+  const isCommitmentExtractsModalOpen = ref(false)
+  const isLoadingCommitmentExtracts = ref(false)
+
+  const handleOpenCommitmentExtractsModal = async () => {
+    if (isLoadingCommitmentExtracts.value) return
+    isLoadingCommitmentExtracts.value = true
+    try {
+      if (demandCommitmentsList.value.length === 0) {
+        demandCommitmentsList.value = await fetchCommitmentsByDemand(demandId)
+      }
+      isCommitmentExtractsModalOpen.value = true
+      logAction(
+        'GENERATE_DEMAND_COMMITMENT_EXTRACTS_REPORT',
+        `Aberto relatório de extratos de empenho da demanda "${demand.value?.name || demandId}"`,
+      )
+    } catch (err: unknown) {
+      console.error('Erro ao carregar empenhos para extratos:', err)
+      toast.error('Erro ao carregar dados dos empenhos para os extratos.')
+    } finally {
+      isLoadingCommitmentExtracts.value = false
+    }
+  }
+
+  // --- ATESTADO DE CAPACIDADE TÉCNICA POR FORNECEDOR ---
+  const isTechnicalCapacityModalOpen = ref(false)
+  const selectedSupplierForTechnicalCapacity = ref<WinningSupplierSummaryItem | null>(null)
+
+  const handleOpenTechnicalCapacityModal = (supplier?: WinningSupplierSummaryItem | null) => {
+    selectedSupplierForTechnicalCapacity.value = supplier || null
+    isTechnicalCapacityModalOpen.value = true
+    logAction(
+      'GENERATE_TECHNICAL_CAPACITY_CERTIFICATE',
+      `Aberto atestado de capacidade técnica para o fornecedor "${supplier?.company_name || 'Geral'}" na demanda "${demand.value?.name || demandId}"`,
+    )
+  }
+
   // --- NAVEGAÇÃO POR ABAS E RESUMO FINANCEIRO ---
-  const activeTab = ref<'items' | 'suppliers' | 'planning'>('items')
+  const initialQueryTab = route.query.tab
+  const userSelectedTab = ref(isValidDemandTab(initialQueryTab))
+  const activeTab = ref<DemandTab>(resolveInitialDemandTab(initialQueryTab, demand.value?.status))
+
+  watch(
+    () => demand.value?.status,
+    (status) => {
+      if (!userSelectedTab.value && !isValidDemandTab(route.query.tab)) {
+        activeTab.value = getDemandDefaultTab(status)
+      }
+    },
+    { immediate: true },
+  )
+
+  watch(activeTab, (newTab) => {
+    userSelectedTab.value = true
+    if (route.query.tab !== newTab) {
+      router.replace({
+        query: {
+          ...route.query,
+          tab: newTab,
+        },
+      })
+    }
+  })
+
+  watch(
+    () => route.query.tab,
+    (queryTab) => {
+      if (isValidDemandTab(queryTab) && queryTab !== activeTab.value) {
+        userSelectedTab.value = true
+        activeTab.value = queryTab
+      }
+    },
+  )
 
   const totalEstimatedAmount = computed(() => {
     if (!items.value) return 0
@@ -752,23 +1016,162 @@
     return winningSuppliersSummary.value.reduce((acc, s) => acc + s.totalAmountWon, 0)
   })
 
+  const totalHomologatedEstimatedAmount = computed(() => {
+    if (!items.value) return 0
+    return items.value.reduce((acc, item) => {
+      const dispute = getItemDisputeResult(item)
+      if (dispute.outcome !== 'winner') return acc
+      const price = Number(item.reference_price) || 0
+      const qty = Number(item.quantity) || 0
+      return acc + price * qty
+    }, 0)
+  })
+
   const totalSavings = computed(() => {
-    if (totalEstimatedAmount.value <= 0 || totalHomologatedAmount.value <= 0) return null
-    const diff = totalEstimatedAmount.value - totalHomologatedAmount.value
+    if (totalHomologatedEstimatedAmount.value <= 0 || totalHomologatedAmount.value <= 0) return null
+    const diff = totalHomologatedEstimatedAmount.value - totalHomologatedAmount.value
     if (diff <= 0) return null
-    const percent = (diff / totalEstimatedAmount.value) * 100
+    const percent = (diff / totalHomologatedEstimatedAmount.value) * 100
     return {
       amount: diff,
       percentage: percent,
     }
   })
+
+  const currentStatusIndex = computed(() => {
+    if (!demand.value) return 0
+    const idx = statusList.indexOf(demand.value.status)
+    return idx >= 0 ? idx : 0
+  })
+
+  interface DemandNextStepGuidance {
+    key: string
+    type: 'info' | 'warning' | 'success'
+    title: string
+    description: string
+    actionLabel: string
+    actionIcon: string
+    onAction: () => void
+  }
+
+  const missingPlanningFields = computed<string[]>(() => {
+    if (!demand.value || demand.value.status !== 'planning') return []
+    const missing: string[] = []
+    if (!demand.value.process_number) missing.push('Processo Oficial')
+    if (!demand.value.internal_process_number) missing.push('Processo Interno')
+    if (!demand.value.id_pca) missing.push('ID PCA')
+    if (!demand.value.type) missing.push('Tipo')
+    if (!demand.value.modality) missing.push('Modalidade')
+    if (!demand.value.contract_number) missing.push('Nº Contratação')
+    if (!demand.value.siafem_number) missing.push('Nº SIAFEM')
+    return missing
+  })
+
+  const nextStepGuidance = computed<DemandNextStepGuidance | null>(() => {
+    if (
+      !demand.value ||
+      demand.value.status === 'completed' ||
+      demand.value.status === 'cancelled' ||
+      isReadyForCompletion.value
+    ) {
+      return null
+    }
+
+    if (demand.value.status === 'planning') {
+      if (isPlanningIncomplete.value) {
+        return {
+          key: 'complete-planning',
+          type: 'warning',
+          title: 'Complete os dados do planejamento',
+          description:
+            missingPlanningFields.value.length > 0
+              ? `Pendente: ${missingPlanningFields.value.join(', ')}.`
+              : 'Preencha os campos obrigatórios do planejamento para avançar.',
+          actionLabel: canWorkOnDemand.value ? 'Preencher Planejamento' : 'Ver Planejamento',
+          actionIcon: 'edit',
+          onAction: () => {
+            if (canWorkOnDemand.value) {
+              openEditPlanning()
+            } else {
+              activeTab.value = 'planning'
+            }
+          },
+        }
+      }
+
+      if ((items.value?.length || 0) === 0) {
+        return {
+          key: 'add-first-item',
+          type: 'info',
+          title: 'Cadastre os itens da demanda',
+          description:
+            'Adicione ao menos um item para habilitar a geração do ETP, Termo de Referência e cotação.',
+          actionLabel: 'Adicionar Item',
+          actionIcon: 'add',
+          onAction: () => {
+            activeTab.value = 'items'
+            if (canWorkOnDemand.value) openAddModal()
+          },
+        }
+      }
+
+      if (!demandEtp.value || !demandTr.value) {
+        return {
+          key: 'prepare-documents',
+          type: 'info',
+          title: 'Elabore os documentos da contratação',
+          description:
+            'Os itens já estão cadastrados. Gere o ETP e o Termo de Referência na aba Documentos.',
+          actionLabel: 'Abrir Documentos',
+          actionIcon: 'document',
+          onAction: () => {
+            activeTab.value = 'documents'
+          },
+        }
+      }
+    }
+
+    if (
+      demand.value.status === 'homologation' &&
+      winningSuppliersSummary.value.some((s) => s.hasPendingCommitments)
+    ) {
+      return {
+        key: 'pending-commitments',
+        type: 'info',
+        title: 'Emita as Notas de Empenho pendentes',
+        description: 'Há itens homologados aguardando emissão ou conclusão de Nota de Empenho.',
+        actionLabel: 'Ver Empenhos',
+        actionIcon: 'company',
+        onAction: () => {
+          activeTab.value = 'suppliers'
+        },
+      }
+    }
+
+    return null
+  })
 </script>
 
 <template>
   <UiContainer>
-    <UiButton class="mb-4" prepend-icon="arrowLeft" variant="ghost" @click="router.back()">
-      Voltar para Demandas
-    </UiButton>
+    <!-- Breadcrumb Compacto -->
+    <div class="d-flex align-center ga-2 mb-3 text-caption text-medium-emphasis">
+      <UiButton
+        prepend-icon="arrowLeft"
+        size="xs"
+        :to="APP_ROUTES.demands.index"
+        variant="ghost"
+        @click="router.push(APP_ROUTES.demands.index)"
+      >
+        Demandas
+      </UiButton>
+      <template v-if="demand">
+        <span>/</span>
+        <span class="font-weight-medium text-high-emphasis">
+          {{ demand.process_number || demand.internal_process_number || 'Nova Demanda' }}
+        </span>
+      </template>
+    </div>
 
     <!-- Indicador de Carregamento da Demanda -->
     <div v-if="demandPending" class="text-center py-10">
@@ -776,899 +1179,351 @@
     </div>
 
     <template v-else-if="demand">
-      <!-- Cabeçalho Compacto da Demanda -->
-      <UiCard class="mb-4" transparent-header>
-        <template #header>
-          <div class="d-flex flex-wrap align-center ga-2 w-100">
-            <span class="text-wrap font-weight-bold">{{ demand.name }}</span>
-            <UiChip class="flex-shrink-0" color="primary" size="sm" variant="solid">{{
-              formatDemandStatus(demand.status)
-            }}</UiChip>
-
-            <div class="d-flex flex-wrap gap-2 ml-auto">
-              <UiButton
-                v-if="['homologation', 'completed'].includes(demand.status)"
-                color="primary"
-                prepend-icon="document"
-                size="sm"
-                variant="outlined"
-                @click="handleGenerateReport"
-              >
-                Relatório da Disputa
-              </UiButton>
-              <UiButton
-                v-if="profile?.role === ROLES.ADMIN && getPreviousStatus(demand.status)"
-                color="orange-darken-3"
-                prepend-icon="arrowLeftBold"
-                size="sm"
-                @click="openRevertModal"
-              >
-                Retornar para {{ formatDemandStatus(getPreviousStatus(demand.status) || '') }}
-              </UiButton>
-              <UiButton
-                v-if="profile?.role !== ROLES.ADMIN && getPreviousStatus(demand.status)"
-                :color="demand.is_return_requested ? 'grey' : 'warning'"
-                :disabled="demand.is_return_requested || isReturnRequesting"
-                :loading="isReturnRequesting"
-                prepend-icon="arrowLeftBold"
-                size="sm"
-                @click="requestReturn"
-              >
-                {{ demand.is_return_requested ? 'Retorno Solicitado' : 'Solicitar Retorno' }}
-              </UiButton>
-              <UiTooltip
-                v-if="getNextStatus(demand.status)"
-                :disabled="!isPlanningIncomplete"
-                text="Preencha todos os Dados do Planejamento para avançar"
-              >
-                <template #activator="{ props }">
-                  <span v-bind="props" class="d-inline-block">
-                    <UiButton
-                      v-if="demand.status === 'dispute'"
-                      color="success"
-                      prepend-icon="checkCircle"
-                      size="sm"
-                      @click="openAdvanceModal"
-                    >
-                      Finalizar Disputa
-                    </UiButton>
-                    <UiButton
-                      v-else
-                      color="success"
-                      :disabled="isPlanningIncomplete"
-                      prepend-icon="arrowRightBold"
-                      size="sm"
-                      @click="openAdvanceModal"
-                    >
-                      Avançar para {{ formatDemandStatus(getNextStatus(demand.status) || '') }}
-                    </UiButton>
-                  </span>
-                </template>
-              </UiTooltip>
-            </div>
-          </div>
-        </template>
-
-        <!-- Stepper Visual Compacto -->
-        <UiStepper
-          class="elevation-0 bg-transparent mb-3"
-          :model-value="statusList.indexOf(demand.status) + 1"
-        >
-          <UiStepperHeader>
-            <template v-for="(step, i) in statusList" :key="step">
-              <UiStepperItem
-                :color="statusList.indexOf(demand.status) >= i ? 'primary' : 'grey'"
-                :complete="statusList.indexOf(demand.status) > i"
-                :value="i + 1"
-              >
-                {{ formatDemandStatus(step) }}
-              </UiStepperItem>
-              <UiDivider v-if="i < statusList.length - 1" />
-            </template>
-          </UiStepperHeader>
-        </UiStepper>
-
-        <!-- Barra de Indicadores Rápidos (Quick Facts) -->
-        <div class="d-flex flex-wrap align-center justify-space-between ga-3 pt-3 border-top">
-          <div class="d-flex flex-wrap align-center ga-3 text-caption">
-            <div
-              v-if="demand.process_number"
-              class="d-flex align-center ga-1"
-              style="cursor: pointer"
-              title="Ver dados do processo"
-              @click="activeTab = 'planning'"
+      <!-- Workspace Header (Proposta 1: Limpo, Guiado e Sem Ruído) -->
+      <UiCard class="mb-4" variant="outline">
+        <!-- Linha 1: Título + Status + 2 Ações Principais -->
+        <div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-4">
+          <div class="d-flex flex-wrap align-center ga-2 flex-grow-1" style="min-width: 240px">
+            <h1 class="text-h6 font-weight-bold text-wrap ma-0">{{ demand.name }}</h1>
+            <UiChip
+              class="flex-shrink-0"
+              :color="getDemandStatusColor(demand.status)"
+              size="sm"
+              variant="solid"
             >
-              <span class="text-grey font-weight-medium">Processo:</span>
-              <span class="font-weight-bold text-primary">{{ demand.process_number }}</span>
-            </div>
-            <div
-              v-if="demand.contract_number"
-              class="d-flex align-center ga-1"
-              style="cursor: pointer"
-              title="Ver dados da contratação"
-              @click="activeTab = 'planning'"
+              {{ formatDemandStatus(demand.status) }}
+            </UiChip>
+            <UiChip
+              v-if="demand.is_historical"
+              class="flex-shrink-0"
+              color="blue-grey"
+              label
+              size="xs"
+              variant="soft"
             >
-              <span class="text-grey font-weight-medium">Contratação:</span>
-              <span class="font-weight-bold">{{ demand.contract_number }}</span>
-            </div>
-            <div v-if="demand.type" class="d-flex align-center ga-1">
-              <span class="text-grey font-weight-medium">Tipo:</span>
-              <UiChip color="default" size="xs" variant="flat">
-                {{ demand.type === 'consumption' ? 'Consumo' : 'Permanente' }}
-              </UiChip>
-            </div>
-            <div class="d-flex align-center ga-1">
-              <span class="text-grey font-weight-medium">Itens:</span>
-              <span class="font-weight-bold">{{ items?.length || 0 }}</span>
-            </div>
-            <div v-if="totalEstimatedAmount > 0" class="d-flex align-center ga-1">
-              <span class="text-grey font-weight-medium">Total Estimado:</span>
-              <span class="font-weight-bold">{{ formatCurrency(totalEstimatedAmount) }}</span>
-            </div>
-            <div v-if="totalHomologatedAmount > 0" class="d-flex align-center ga-1">
-              <span class="text-grey font-weight-medium">Total Homologado:</span>
-              <span class="font-weight-bold text-success">{{
-                formatCurrency(totalHomologatedAmount)
-              }}</span>
-            </div>
+              Histórica
+            </UiChip>
           </div>
 
-          <!-- Avatares compactos dos responsáveis -->
-          <div class="d-flex align-center ga-1 ml-auto">
-            <span class="text-caption text-grey mr-1">Responsáveis:</span>
-            <div class="d-flex align-center">
-              <UiTooltip
-                v-for="resp in (responsibles || []).slice(0, 3)"
-                :key="resp?.user_id"
-                :text="resp?.profiles?.name || 'Responsável'"
-              >
-                <template #activator="{ props: tooltipProps }">
-                  <UiAvatar
-                    v-bind="tooltipProps"
-                    class="text-caption text-white"
-                    color="primary"
-                    size="24"
-                    style="margin-left: -4px; border: 2px solid white; cursor: pointer"
-                    @click="activeTab = 'planning'"
+          <div class="d-flex flex-wrap align-center justify-end ga-2 ml-auto">
+            <!-- Menu Unificado: Ações, Tabelas, Relatórios & Retorno -->
+            <UiMenu>
+              <template #activator="{ props: menuProps }">
+                <UiButton
+                  v-bind="menuProps"
+                  append-icon="chevronDown"
+                  class="text-none font-weight-medium"
+                  color="default"
+                  data-testid="btn-demand-reports-menu"
+                  prepend-icon="document"
+                  size="sm"
+                  variant="outline"
+                >
+                  Ações & Relatórios
+                </UiButton>
+              </template>
+              <UiCard elevation="4" min-width="280" rounded="lg">
+                <UiList nav size="sm">
+                  <UiListItem
+                    data-testid="menu-item-tables-hub"
+                    prepend-icon="table"
+                    subtitle="TR, Intervalos de lances, Saldo por classe"
+                    title="Tabelas & Modelos (Compras.gov.br)"
+                    @click="handleOpenTablesHub"
+                  />
+                  <UiDivider class="my-1" />
+                  <UiListItem
+                    v-if="['homologation', 'completed', 'dispute'].includes(demand.status)"
+                    prepend-icon="document"
+                    subtitle="Ata e homologação de vencedores"
+                    title="Relatório da Disputa"
+                    @click="handleGenerateReport"
+                  />
+                  <UiListItem
+                    v-if="
+                      demand.status === 'completed' ||
+                      winningSuppliersSummary.some((s) => s.commitments?.length > 0)
+                    "
+                    data-testid="menu-item-commitments-report"
+                    :loading="isLoadingCommitmentsReport"
+                    prepend-icon="finances"
+                    subtitle="Detalhamento de empenhos e documentos SIAFEM"
+                    title="Relatório de Empenhos"
+                    @click="handleOpenCommitmentsReportModal"
+                  />
+                  <UiListItem
+                    v-if="
+                      demand.status === 'completed' ||
+                      winningSuppliersSummary.some((s) => s.commitments?.length > 0)
+                    "
+                    data-testid="menu-item-commitment-extracts"
+                    :loading="isLoadingCommitmentExtracts"
+                    prepend-icon="receipt"
+                    subtitle="Extratos de empenhos ativos para publicação"
+                    title="Extratos de Empenhos"
+                    @click="handleOpenCommitmentExtractsModal"
+                  />
+                  <UiListItem
+                    v-if="demand.status === 'completed' || winningSuppliersSummary.length > 0"
+                    data-testid="menu-item-technical-capacity-certificate"
+                    prepend-icon="certificate"
+                    subtitle="Atestado formal de capacidade técnica por fornecedor"
+                    title="Atestado de Capacidade Técnica"
+                    @click="handleOpenTechnicalCapacityModal(winningSuppliersSummary[0])"
+                  />
+                  <UiDivider class="my-1" />
+                  <UiListItem
+                    data-testid="menu-item-export-catalog-csv"
+                    prepend-icon="download"
+                    subtitle="Planilha com itens da demanda"
+                    title="Exportar Catálogo (CSV)"
+                    @click="handleExportCatalogCsv"
+                  />
+                  <UiListItem
+                    data-testid="menu-item-export-financial-docs-csv"
+                    :loading="isExportingFinancialDocs"
+                    prepend-icon="download"
+                    subtitle="Lista de NE, NL, PD e OB para o SIAFEM.net"
+                    title="Documentos SIAFEM (CSV)"
+                    @click="handleExportFinancialDocsCsv"
+                  />
+                  <UiListItem
+                    :loading="isGeneratingFolderBatch"
+                    prepend-icon="folder"
+                    subtitle="Script de pastas da contratação"
+                    title="Criar Pastas (.bat)"
+                    @click="handleDownloadFolderBatch"
+                  />
+                  <template
+                    v-if="
+                      (isAdmin || canWorkOnDemand) &&
+                      getPreviousStatus(demand.status) &&
+                      demand.status !== 'cancelled'
+                    "
                   >
-                    <UiImg
-                      v-if="resp?.profiles?.avatar_url"
-                      :alt="resp?.profiles?.name || 'Responsável'"
-                      class="rounded-circle"
-                      cover
-                      :src="resp.profiles.avatar_url"
+                    <UiDivider class="my-1" />
+                    <UiListItem
+                      v-if="isAdmin"
+                      data-testid="menu-item-revert-status"
+                      prepend-icon="arrowLeftBold"
+                      subtitle="Voltar etapa da demanda"
+                      :title="`Retornar para ${formatDemandStatus(getPreviousStatus(demand.status) || '')}`"
+                      @click="openRevertModal"
                     />
-                    <span v-else>{{ (resp?.profiles?.name || 'U').charAt(0).toUpperCase() }}</span>
-                  </UiAvatar>
-                </template>
-              </UiTooltip>
-              <UiChip
-                v-if="(responsibles?.length || 0) > 3"
-                class="ml-1"
-                color="default"
-                size="xs"
-                style="cursor: pointer"
-                variant="flat"
-                @click="activeTab = 'planning'"
-              >
-                +{{ (responsibles?.length || 0) - 3 }}
-              </UiChip>
-              <UiButton
-                v-if="!responsibles?.length"
-                color="secondary"
-                size="xs"
-                variant="ghost"
-                @click="activeTab = 'planning'"
-              >
-                Definir
-              </UiButton>
+                    <UiListItem
+                      v-else-if="canWorkOnDemand"
+                      data-testid="menu-item-request-return"
+                      :disabled="demand.is_return_requested || isReturnRequesting"
+                      prepend-icon="arrowLeftBold"
+                      :subtitle="
+                        demand.is_return_requested
+                          ? 'Aguardando revisão do administrador'
+                          : 'Notificar administrador para retorno'
+                      "
+                      :title="
+                        demand.is_return_requested ? 'Retorno Solicitado' : 'Solicitar Retorno'
+                      "
+                      @click="requestReturn"
+                    />
+                  </template>
+                </UiList>
+              </UiCard>
+            </UiMenu>
+
+            <!-- Botão Protagonista: Próxima Etapa -->
+            <UiTooltip
+              v-if="getNextStatus(demand.status)"
+              :disabled="canWorkOnDemand && !isPlanningIncomplete"
+              :text="
+                !canWorkOnDemand
+                  ? 'Apenas os responsáveis pela demanda podem avançar etapas'
+                  : 'Preencha todos os Dados do Planejamento para avançar'
+              "
+            >
+              <template #activator="{ props }">
+                <span v-bind="props" class="d-inline-flex align-center">
+                  <UiButton
+                    v-if="demand.status === 'dispute'"
+                    class="text-none font-weight-medium"
+                    color="success"
+                    :disabled="!canWorkOnDemand"
+                    prepend-icon="checkCircle"
+                    size="sm"
+                    variant="solid"
+                    @click="openAdvanceModal"
+                  >
+                    Finalizar Disputa
+                  </UiButton>
+                  <UiButton
+                    v-else
+                    class="text-none font-weight-medium"
+                    color="success"
+                    :disabled="!canWorkOnDemand || isPlanningIncomplete"
+                    prepend-icon="arrowRightBold"
+                    size="sm"
+                    variant="solid"
+                    @click="openAdvanceModal"
+                  >
+                    Avançar para {{ formatDemandStatus(getNextStatus(demand.status) || '') }}
+                  </UiButton>
+                </span>
+              </template>
+            </UiTooltip>
+          </div>
+        </div>
+
+        <!-- Linha 2: Stepper Horizontal Linear Fino (6 Etapas em Linha Única) -->
+        <div class="demand-stepper-scroll mb-4">
+          <div class="demand-stepper" data-testid="demand-detail-stepper">
+            <div
+              v-for="(step, idx) in statusList"
+              :key="step"
+              class="demand-stepper__step"
+              :class="{
+                'demand-stepper__step--done':
+                  idx < currentStatusIndex || demand.status === 'completed',
+                'demand-stepper__step--current':
+                  idx === currentStatusIndex && demand.status !== 'completed',
+              }"
+            >
+              <span
+                v-if="idx > 0"
+                class="demand-stepper__connector demand-stepper__connector--left"
+                :class="{
+                  'demand-stepper__connector--active':
+                    idx <= currentStatusIndex || demand.status === 'completed',
+                }"
+              />
+              <span
+                v-if="idx < statusList.length - 1"
+                class="demand-stepper__connector demand-stepper__connector--right"
+                :class="{
+                  'demand-stepper__connector--active':
+                    idx < currentStatusIndex || demand.status === 'completed',
+                }"
+              />
+              <span class="demand-stepper__node">
+                <UiIcon
+                  v-if="idx < currentStatusIndex || demand.status === 'completed'"
+                  name="check"
+                  size="14"
+                />
+                <span v-else>{{ idx + 1 }}</span>
+              </span>
+              <span class="demand-stepper__label">{{ formatDemandStatus(step) }}</span>
             </div>
           </div>
         </div>
-      </UiCard>
 
-      <!-- Navegação por Abas -->
-      <UiTabs v-model="activeTab" class="mb-4" color="primary">
-        <UiTab value="items">
-          <UiIcon class="mr-2" name="recordsList" size="18" />
-          Itens da Demanda
-          <UiChip class="ml-2" color="default" size="xs">
-            {{ items?.length || 0 }}
-          </UiChip>
-        </UiTab>
-        <UiTab value="suppliers">
-          <UiIcon class="mr-2" name="company" size="18" />
-          Fornecedores & Empenhos
-          <UiChip
-            v-if="winningSuppliersSummary.length > 0"
-            class="ml-2"
-            color="success"
-            size="xs"
-            variant="soft"
-          >
-            {{ winningSuppliersSummary.length }}
-          </UiChip>
-        </UiTab>
-        <UiTab value="planning">
-          <UiIcon class="mr-2" name="searchDocument" size="18" />
-          Processo & Planejamento
-          <UiChip v-if="isPlanningIncomplete" class="ml-2" color="warning" size="xs" variant="flat">
-            Pendente
-          </UiChip>
-        </UiTab>
-      </UiTabs>
-
-      <!-- ABA 1: ITENS DA DEMANDA -->
-      <div v-show="activeTab === 'items'">
-        <!-- Lista de Produtos da Demanda -->
-        <UiCard class="mb-4" variant="outline">
-          <template #header>
-            <div class="d-flex flex-wrap align-center w-100 ga-2">
-              <span>Produtos na Demanda</span>
-              <div
-                v-if="demand?.status !== 'planning' && demand?.status !== 'quotation'"
-                class="d-flex ga-1 align-center flex-wrap"
-              >
-                <UiChip
-                  v-if="disputeSummary.winnersCount > 0"
-                  color="success"
-                  size="xs"
-                  variant="soft"
-                >
-                  {{ disputeSummary.winnersCount }} com vencedor
-                </UiChip>
-                <UiChip
-                  v-if="disputeSummary.failedCount > 0"
-                  color="error"
-                  size="xs"
-                  variant="soft"
-                >
-                  {{ disputeSummary.failedCount }} fracassado(s)
-                </UiChip>
-                <UiChip
-                  v-if="disputeSummary.desertedCount > 0"
-                  color="warning"
-                  size="xs"
-                  variant="soft"
-                >
-                  {{ disputeSummary.desertedCount }} deserto(s)
-                </UiChip>
-              </div>
-              <div class="ml-auto">
-                <UiButton
-                  v-if="demand?.status === 'quotation'"
-                  color="primary"
-                  prepend-icon="add"
-                  @click="openAddModal"
-                >
-                  Adicionar Produto
-                </UiButton>
-              </div>
+        <!-- Linha 3: Faixa Contextual "Próximo Passo" -->
+        <div
+          v-if="nextStepGuidance"
+          class="demand-next-step rounded-lg pa-3 mb-4 d-flex flex-wrap align-center justify-space-between ga-3"
+          :class="`demand-next-step--${nextStepGuidance.type}`"
+          data-testid="demand-next-step-banner"
+        >
+          <div class="d-flex align-center ga-2 flex-grow-1" style="min-width: 220px">
+            <UiIcon
+              :color="nextStepGuidance.type"
+              :name="nextStepGuidance.type === 'warning' ? 'alertCircle' : 'info'"
+              size="18"
+            />
+            <div class="text-body-2">
+              <strong>{{ nextStepGuidance.title }}:</strong>
+              <span class="text-medium-emphasis ml-1">{{ nextStepGuidance.description }}</span>
             </div>
-          </template>
-
-          <!-- Alerta de bloqueio -->
-          <UiAlert
-            v-if="demand?.status !== 'quotation'"
-            class="mb-4"
-            size="sm"
-            type="info"
-            variant="soft"
+          </div>
+          <UiButton
+            :color="nextStepGuidance.type"
+            data-testid="btn-next-step-action"
+            :prepend-icon="nextStepGuidance.actionIcon"
+            size="xs"
+            variant="solid"
+            @click="nextStepGuidance.onAction"
           >
-            A inserção ou alteração de itens só é permitida na fase de Cotação.
-          </UiAlert>
+            {{ nextStepGuidance.actionLabel }}
+          </UiButton>
+        </div>
 
-          <div class="overflow-x-auto">
-            <UiTable :headers="demandProductHeaders" :items="items || []">
-              <template #empty> Nenhum produto adicionado a esta demanda ainda. </template>
-
-              <!-- Ordem -->
-              <template #item-order="{ index }">
-                <div
-                  v-if="demand?.status === 'quotation'"
-                  class="d-flex align-center justify-center ga-1"
-                >
-                  <UiActionButton
-                    action="moveUp"
-                    :disabled="index === 0 || isReordering"
-                    size="xs"
-                    tooltip="Mover para cima"
-                    @click="moveItemUp(index)"
-                  />
-                  <UiActionButton
-                    action="moveDown"
-                    :disabled="index === (items?.length || 0) - 1 || isReordering"
-                    size="xs"
-                    tooltip="Mover para baixo"
-                    @click="moveItemDown(index)"
-                  />
-                </div>
-                <span v-else class="text-caption font-weight-bold text-medium-emphasis">
-                  {{ index + 1 }}
-                </span>
-              </template>
-
-              <!-- Produto: Nome e chips na mesma linha fluida -->
-              <template #item-product="{ item }">
-                <div class="d-flex align-center flex-wrap ga-2 py-1">
-                  <NuxtLink
-                    class="text-decoration-none text-primary font-weight-bold"
-                    :to="`/demands/${demandId}/items/${item.id}`"
-                  >
-                    {{ item.product_name_snapshot || item.product?.name || 'Produto desconhecido' }}
-                  </NuxtLink>
-                  <UiActionButton
-                    color="grey"
-                    icon="externalLink"
-                    size="xs"
-                    :to="`/products/${item.product_id}`"
-                    tooltip="Cadastro do Produto"
-                  />
-                  <UiChip
-                    v-if="item.measurement_units"
-                    class="flex-shrink-0"
-                    color="secondary"
-                    size="xs"
-                    variant="solid"
-                  >
-                    {{ item.unit_name_snapshot || item.measurement_units.name }}
-                  </UiChip>
-                  <UiChip
-                    v-if="item.alias_name_snapshot || item.measurement_unit_aliases?.name"
-                    class="flex-shrink-0"
-                    color="info"
-                    size="xs"
-                    variant="soft"
-                  >
-                    Alias:
-                    {{
-                      item.alias_code_snapshot || item.measurement_unit_aliases?.code
-                        ? `${item.alias_code_snapshot || item.measurement_unit_aliases?.code} - `
-                        : ''
-                    }}{{ item.alias_name_snapshot || item.measurement_unit_aliases?.name }}
-                  </UiChip>
-                  <UiChip
-                    v-if="item.product?.cat_bec"
-                    append-icon="externalLink"
-                    class="flex-shrink-0"
-                    color="secondary"
-                    :href="getBecProductUrl(item.product.cat_bec)"
-                    rel="noopener noreferrer"
-                    size="xs"
-                    target="_blank"
-                    title="Abrir no catálogo BEC"
-                    variant="soft"
-                  >
-                    BEC: {{ item.product.cat_bec }}
-                  </UiChip>
-                </div>
-                <div
-                  v-if="
-                    item.product?.product_characteristics &&
-                    item.product.product_characteristics.length > 0
-                  "
-                  class="d-flex flex-wrap ga-1 pb-1"
-                >
-                  <UiChip
-                    v-for="char in item.product.product_characteristics"
-                    :key="char.id"
-                    :color="char.key?.is_pending ? 'warning' : 'teal'"
-                    label
-                    size="xs"
-                    variant="soft"
-                  >
-                    <strong>{{ char.key?.name || 'Chave' }}:</strong>&nbsp;{{ char.value }}
-                  </UiChip>
-                </div>
-              </template>
-
-              <!-- Natureza -->
-              <template #item-expense_nature="{ item }">
-                <span
-                  :title="
-                    item.expense_nature_name_snapshot ||
-                    (item.product as { expense_natures?: { name: string } })?.expense_natures
-                      ?.name ||
-                    ''
-                  "
-                >
-                  {{
-                    (item.product as { expense_natures?: { id: string } })?.expense_natures?.id ||
-                    item.expense_nature_name_snapshot ||
-                    (item.product as { expense_natures?: { name: string } })?.expense_natures
-                      ?.name ||
-                    '-'
-                  }}
-                </span>
-              </template>
-
-              <!-- Quantidade -->
-              <template #item-quantity="{ item }">
-                <span class="font-weight-medium">{{ item.quantity }}</span>
-              </template>
-
-              <!-- Referência: Total em destaque + Unitário abaixo -->
-              <template #item-reference_values="{ item }">
-                <div class="d-flex flex-column text-right" style="line-height: 1.25">
-                  <span class="font-weight-bold text-high-emphasis">
-                    {{
-                      formatCurrency(
-                        item.reference_price != null && item.quantity != null
-                          ? Number(item.reference_price) * Number(item.quantity)
-                          : null,
-                      )
-                    }}
-                  </span>
-                  <span class="text-caption text-medium-emphasis">
-                    {{ formatReferencePrice(item.reference_price) }} / un
-                  </span>
-                </div>
-              </template>
-
-              <!-- Disputa / Vencedor: Fornecedor, Situação e Valores condensados -->
-              <template #item-dispute_result="{ item }">
-                <div class="d-flex flex-column text-right" style="line-height: 1.25">
-                  <template v-if="getItemDisputeResult(item).outcome === 'winner'">
-                    <div class="d-flex align-center justify-end ga-1 mb-1">
-                      <NuxtLink
-                        v-if="getItemDisputeResult(item).winningBid?.suppliers"
-                        class="text-decoration-none text-primary font-weight-bold text-truncate"
-                        style="max-width: 140px"
-                        :title="getItemDisputeResult(item).winnerSupplierName"
-                        :to="`/demands/${demandId}/suppliers/${getItemDisputeResult(item).winningBid.supplier_id}`"
-                      >
-                        {{ getItemDisputeResult(item).winnerSupplierName }}
-                      </NuxtLink>
-                      <span
-                        v-else
-                        class="text-truncate font-weight-medium text-high-emphasis"
-                        style="max-width: 140px"
-                        :title="getItemDisputeResult(item).winnerSupplierName"
-                      >
-                        {{ getItemDisputeResult(item).winnerSupplierName }}
-                      </span>
-                      <UiChip color="success" label size="xs" variant="soft">Venceu</UiChip>
-                    </div>
-                    <div class="text-success font-weight-bold">
-                      {{ formatCurrency(getItemDisputeResult(item).totalFinal) }}
-                    </div>
-                    <div class="text-caption text-medium-emphasis">
-                      Lance: {{ formatCurrency(getItemDisputeResult(item).winningAmount) }}
-                    </div>
-                  </template>
-
-                  <template v-else-if="getItemDisputeResult(item).outcome === 'failed'">
-                    <div>
-                      <UiChip color="error" label size="xs" variant="flat">
-                        <UiIcon name="close" size="12" start />
-                        Fracassado
-                      </UiChip>
-                    </div>
-                    <span class="text-caption text-medium-emphasis mt-1">Sem vencedor</span>
-                  </template>
-
-                  <template v-else-if="getItemDisputeResult(item).outcome === 'deserted'">
-                    <div>
-                      <UiChip color="warning" label size="xs" variant="flat">
-                        <UiIcon name="alert" size="12" start />
-                        Deserto
-                      </UiChip>
-                    </div>
-                    <span class="text-caption text-medium-emphasis mt-1">Sem lances</span>
-                  </template>
-                </div>
-              </template>
-
-              <!-- Execução do Item (Pós-Homologação) -->
-              <template #item-execution_status="{ item }">
-                <template v-if="getItemDisputeResult(item).outcome === 'winner'">
-                  <div class="d-flex flex-column align-center ga-1">
-                    <UiChip
-                      :color="
-                        DEMAND_ITEM_EXECUTION_STATUS_COLORS[item.execution_status || 'homologated']
-                      "
-                      size="xs"
-                      style="cursor: pointer"
-                      variant="flat"
-                      @click="openExecutionStatusModal(item)"
-                    >
-                      <UiIcon
-                        :name="
-                          DEMAND_ITEM_EXECUTION_STATUS_ICONS[item.execution_status || 'homologated']
-                        "
-                        size="12"
-                        start
-                      />
-                      {{
-                        DEMAND_ITEM_EXECUTION_STATUS_LABELS[item.execution_status || 'homologated']
-                      }}
-                    </UiChip>
-                    <UiChip
-                      v-if="item.commitment_number"
-                      class="font-weight-medium font-monospace"
-                      color="purple"
-                      size="xs"
-                      title="Número do Empenho"
-                      variant="outlined"
-                    >
-                      <UiIcon name="document" size="10" start />
-                      {{ item.commitment_number }}
-                    </UiChip>
-                    <div
-                      v-if="item.execution_status === 'error' && item.execution_error_details"
-                      class="text-caption text-error text-truncate"
-                      style="max-width: 150px"
-                      :title="item.execution_error_details"
-                    >
-                      {{ item.execution_error_details }}
-                    </div>
-                  </div>
-                </template>
-                <span v-else class="text-caption text-medium-emphasis">-</span>
-              </template>
-
-              <!-- Ações -->
-              <template #item-actions="{ item }">
-                <div class="d-flex flex-nowrap align-center justify-end gap-1">
-                  <UiActionButton
-                    action="edit"
-                    tooltip="Editar Item"
-                    @click="openEditItemModal(item)"
-                  />
-                  <UiActionButton
-                    action="delete"
-                    tooltip="Remover item"
-                    @click="removeItem(item.id, item.product?.name || '')"
-                  />
-                </div>
-              </template>
-            </UiTable>
-          </div>
-          <div v-if="itemsPending" class="text-center py-4">
-            <UiProgressCircular color="primary" indeterminate></UiProgressCircular>
-          </div>
-        </UiCard>
-      </div>
-
-      <!-- ABA 2: FORNECEDORES & EMPENHOS -->
-      <div v-show="activeTab === 'suppliers'">
-        <!-- Métricas rápidas quando houver vencedores -->
-        <UiRow v-if="winningSuppliersSummary.length > 0" class="mb-4">
-          <UiCol cols="12" sm="4">
-            <UiCard class="pa-3 text-center" variant="outline">
-              <div class="text-caption text-grey font-weight-medium">Fornecedores Vencedores</div>
-              <div class="text-h6 font-weight-bold text-primary mt-1">
-                {{ winningSuppliersSummary.length }}
-              </div>
-            </UiCard>
-          </UiCol>
-          <UiCol cols="12" sm="4">
-            <UiCard class="pa-3 text-center" variant="outline">
-              <div class="text-caption text-grey font-weight-medium">Total Homologado</div>
-              <div class="text-h6 font-weight-bold text-success mt-1">
-                {{ formatCurrency(totalHomologatedAmount) }}
-              </div>
-            </UiCard>
-          </UiCol>
-          <UiCol cols="12" sm="4">
-            <UiCard class="pa-3 text-center" variant="outline">
-              <div class="text-caption text-grey font-weight-medium">Economia Gerada</div>
-              <div
-                class="text-h6 font-weight-bold mt-1"
-                :class="totalSavings ? 'text-success' : 'text-grey'"
-              >
-                {{
-                  totalSavings
-                    ? `${formatCurrency(totalSavings.amount)} (${totalSavings.percentage.toFixed(1)}%)`
-                    : '-'
-                }}
-              </div>
-            </UiCard>
-          </UiCol>
-        </UiRow>
-
-        <!-- Resumo de Fornecedores da Demanda -->
-        <UiCard class="mb-4" title="Fornecedores Vencedores na Demanda" variant="outline">
-          <div v-if="itemsPending" class="text-center py-4">
-            <UiProgressCircular color="primary" indeterminate></UiProgressCircular>
-          </div>
-          <UiTable
-            v-else
-            :headers="[
-              { text: 'Fornecedor', value: 'supplier' },
-              { text: 'Participou (Itens)', value: 'participated', align: 'center' },
-              { text: 'Venceu (Itens)', value: 'won', align: 'center' },
-              { text: 'Notas de Empenho', value: 'commitments' },
-              { text: 'Total Arrematado', value: 'total_amount', align: 'right' },
-              { text: '', value: 'actions', align: 'right' },
-            ]"
-            :items="winningSuppliersSummary"
+        <!-- Linha 4: 4 Micro-Cards de Resumo (Hierarquia Limpa) -->
+        <div class="demand-summary-grid pt-3 border-top">
+          <div
+            class="demand-summary-tile cursor-pointer"
+            title="Abrir dados do processo"
+            @click="activeTab = 'planning'"
           >
-            <template #empty>
-              <div class="text-body-2 text-grey text-center py-4">
-                Nenhum fornecedor vencedor calculado ainda.
-              </div>
-            </template>
+            <span class="text-caption text-medium-emphasis">Processo & Modalidade</span>
+            <span class="text-body-2 font-weight-bold text-primary text-truncate">
+              {{ demand.process_number || 'Aguardando autuação' }}
+            </span>
+            <span class="text-caption text-medium-emphasis text-truncate">
+              {{ demand.type === 'consumption' ? 'Consumo' : 'Permanente' }} ·
+              {{ formatDemandModality(demand.modality) }}
+            </span>
+          </div>
 
-            <template #item-supplier="{ item: supplier }">
-              <NuxtLink
-                class="text-decoration-none text-primary font-weight-bold"
-                :to="`/demands/${demandId}/suppliers/${supplier.id}`"
+          <div
+            class="demand-summary-tile cursor-pointer"
+            title="Abrir itens da demanda"
+            @click="activeTab = 'items'"
+          >
+            <span class="text-caption text-medium-emphasis">Itens & Orçamento</span>
+            <span class="text-body-2 font-weight-bold tabular-nums">
+              {{ items?.length || 0 }} {{ (items?.length || 0) === 1 ? 'item' : 'itens' }}
+            </span>
+            <span class="text-caption text-medium-emphasis text-truncate">
+              PTRES {{ resolvedBudgetCodes.ptres }}
+              <template v-if="demand.contract_number">
+                · Contr. {{ demand.contract_number }}</template
               >
-                {{ supplier.company_name }}
-              </NuxtLink>
-              <div class="d-flex align-center ga-1 text-caption text-grey">
-                <span>{{ formatCnpj(supplier.cnpj) }}</span>
-                <UiCopyButton
-                  v-if="supplier.cnpj"
-                  clean-digits-only
-                  color="secondary"
-                  size="xs"
-                  success-message="CNPJ copiado!"
-                  tooltip="Copiar CNPJ (apenas números)"
-                  :value="supplier.cnpj"
-                />
-              </div>
-            </template>
+            </span>
+          </div>
 
-            <template #item-participated="{ item: supplier }">
-              <UiChip color="default" size="sm">{{ supplier.participatedCount }}</UiChip>
-            </template>
-
-            <template #item-won="{ item: supplier }">
-              <UiChip color="success" size="sm">{{ supplier.wonCount }}</UiChip>
-            </template>
-
-            <template #item-commitments="{ item: supplier }">
-              <!-- Alerta quando nenhum item do vencedor possui nota de empenho emitida -->
-              <UiAlert
-                v-if="supplier.allPendingCommitments"
-                class="py-1 px-2 my-1"
-                density="compact"
-                size="xs"
-                type="warning"
-                variant="soft"
-              >
-                Nenhum empenho cadastrado
-              </UiAlert>
-
-              <!-- Lista de notas de empenho e valores somados -->
-              <div v-else class="d-flex flex-column ga-1 py-1">
-                <div
-                  v-for="c in supplier.commitments"
-                  :key="c.commitmentNumber"
-                  class="d-flex align-center justify-space-between ga-2"
-                >
-                  <div class="d-flex align-center ga-1">
-                    <UiChip color="purple" prepend-icon="document" size="xs" variant="flat">
-                      {{ c.commitmentNumber }}
-                    </UiChip>
-                    <span v-if="c.itemsCount > 1" class="text-caption text-grey font-weight-medium">
-                      ({{ c.itemsCount }} itens)
-                    </span>
-                  </div>
-                  <span class="text-caption font-weight-bold">
-                    {{ formatCurrency(c.totalAmount) }}
-                  </span>
-                </div>
-
-                <!-- Caso parcial: fornecedor tem empenhos mas alguns itens ainda não tem -->
-                <div
-                  v-if="supplier.hasPendingCommitments"
-                  class="d-flex align-center justify-space-between ga-2 text-warning mt-1"
-                >
-                  <div class="d-flex align-center ga-1 text-caption">
-                    <UiIcon name="alert" size="xs" />
-                    <span>{{ supplier.pendingCommitmentsCount }} item(ns) sem empenho</span>
-                  </div>
-                  <span class="text-caption font-weight-bold">
-                    {{ formatCurrency(supplier.pendingCommitmentsAmount) }}
-                  </span>
-                </div>
-              </div>
-            </template>
-
-            <template #item-total_amount="{ item: supplier }">
-              <span class="text-success font-weight-bold">
-                {{ formatCurrency(supplier.totalAmountWon) }}
-              </span>
-            </template>
-
-            <template #item-actions="{ item: supplier }">
-              <div class="d-flex align-center ga-1">
-                <UiButton
-                  color="primary"
-                  prepend-icon="document"
-                  size="xs"
-                  tooltip="Gerenciar Empenhos por Natureza"
-                  variant="soft"
-                  @click="openCommitmentsBatchModal(supplier)"
-                >
-                  Empenhos
-                </UiButton>
-                <UiButton
-                  v-if="supplier.commitments && supplier.commitments.length > 0"
-                  color="info"
-                  prepend-icon="email"
-                  size="xs"
-                  tooltip="Gerar E-mail de Convocação"
-                  variant="soft"
-                  @click="openConvocationEmailModal(supplier)"
-                >
-                  Convocação
-                </UiButton>
-              </div>
-            </template>
-          </UiTable>
-        </UiCard>
-      </div>
-
-      <!-- ABA 3: PROCESSO & PLANEJAMENTO -->
-      <div v-show="activeTab === 'planning'">
-        <UiRow>
-          <UiCol cols="12" md="8">
-            <!-- Dados do Planejamento -->
-            <UiCard class="mb-4" variant="outline">
-              <template #header>
-                <div class="d-flex align-center w-100">
-                  <UiIcon class="mr-2 text-primary" left name="document" />
-                  <span>Dados do Planejamento</span>
-                  <UiSpacer />
-                  <UiButton
-                    v-if="
-                      demand &&
-                      canEditDemand(demand) &&
-                      demand.status !== 'completed' &&
-                      demand.status !== 'cancelled'
-                    "
-                    color="primary"
-                    prepend-icon="edit"
-                    size="sm"
-                    variant="ghost"
-                    @click="openEditPlanning"
-                  >
-                    Editar
-                  </UiButton>
-                </div>
+          <div
+            class="demand-summary-tile cursor-pointer"
+            title="Abrir fornecedores e empenhos"
+            @click="activeTab = 'suppliers'"
+          >
+            <span class="text-caption text-medium-emphasis">Valores</span>
+            <span class="text-body-2 font-weight-bold tabular-nums">
+              {{
+                totalHomologatedAmount > 0
+                  ? formatCurrency(totalHomologatedAmount)
+                  : totalEstimatedAmount > 0
+                    ? formatCurrency(totalEstimatedAmount)
+                    : 'Sem valores'
+              }}
+            </span>
+            <span class="text-caption text-medium-emphasis text-truncate">
+              <template v-if="totalHomologatedAmount > 0">
+                Homologado (Est. {{ formatCurrency(totalEstimatedAmount) }})
               </template>
-              <UiRow class="px-2 pb-2 mt-2">
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">Processo Oficial</div>
-                  <div class="text-body-1 font-weight-bold text-primary">
-                    {{ demand?.process_number || 'Aguardando autuação' }}
-                  </div>
-                </UiCol>
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">Processo Interno</div>
-                  <div class="text-body-1 font-weight-medium">
-                    {{ demand?.internal_process_number || '-' }}
-                  </div>
-                </UiCol>
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">ID PCA</div>
-                  <div class="text-body-1 font-weight-medium">
-                    {{ demand?.id_pca || '-' }}
-                  </div>
-                </UiCol>
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">Tipo</div>
-                  <div class="text-body-1 font-weight-medium">
-                    {{ demand?.type === 'consumption' ? 'Consumo' : 'Permanente' }}
-                  </div>
-                </UiCol>
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">Nº da Contratação</div>
-                  <div class="text-body-1 font-weight-medium">
-                    {{ demand?.contract_number || '-' }}
-                  </div>
-                </UiCol>
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">Nº SIAFEM</div>
-                  <div class="text-body-1 font-weight-medium">
-                    {{ demand?.siafem_number || '-' }}
-                  </div>
-                </UiCol>
-                <UiCol cols="12">
-                  <UiAlert
-                    v-if="isPlanningIncomplete"
-                    class="mt-2 text-caption"
-                    size="sm"
-                    type="warning"
-                    variant="soft"
-                  >
-                    Para avançar para a Cotação, preencha os dados do planejamento (Processo
-                    Oficial, ID PCA, Nº Contratação e Nº SIAFEM).
-                    <br />
-                    <small>Você pode editar a demanda voltando à tela de listagem.</small>
-                  </UiAlert>
-                </UiCol>
-              </UiRow>
-            </UiCard>
+              <template v-else-if="totalEstimatedAmount > 0">Valor estimado</template>
+              <template v-else>Cadastre preços de referência</template>
+            </span>
+          </div>
 
-            <!-- Dados da Disputa -->
-            <UiCard
-              v-if="demand?.status !== 'planning' && demand?.status !== 'quotation'"
-              class="mb-4"
-              variant="outline"
-            >
-              <template #header>
-                <div class="d-flex align-center w-100">
-                  <UiIcon class="mr-2 text-primary" left name="fileText" />
-                  <span>Dados do Aviso de Contratação e Disputa</span>
-                  <UiSpacer />
-                  <UiButton
-                    v-if="demand?.status === 'bidding_notice' || demand?.status === 'dispute'"
-                    color="primary"
-                    prepend-icon="edit"
-                    size="sm"
-                    variant="ghost"
-                    @click="openEditBiddingNoticeModal"
-                  >
-                    Editar
-                  </UiButton>
-                </div>
-              </template>
-              <UiRow class="px-2 pb-2 mt-2">
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">Aviso de Contratação</div>
-                  <div class="text-body-1 font-weight-medium">
-                    {{ demand?.bidding_notice_number || '-' }}
-                  </div>
-                </UiCol>
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">Nº Disputa</div>
-                  <div class="text-body-1">
-                    {{ demand?.dispute_number || '-' }}
-                  </div>
-                </UiCol>
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">Data da Disputa</div>
-                  <div class="text-body-1">
-                    {{
-                      demand?.dispute_date
-                        ? new Date(demand.dispute_date).toLocaleDateString('pt-BR', {
-                            timeZone: 'UTC',
-                          })
-                        : '-'
-                    }}
-                  </div>
-                </UiCol>
-                <UiCol cols="12" md="4" sm="6">
-                  <div class="text-caption text-grey">Abertura de Ofertas</div>
-                  <div class="text-body-1">
-                    {{
-                      demand?.offer_opening_date
-                        ? new Date(demand.offer_opening_date).toLocaleString([], {
-                            dateStyle: 'short',
-                            timeStyle: 'short',
-                          })
-                        : '-'
-                    }}
-                  </div>
-                </UiCol>
-              </UiRow>
-            </UiCard>
-          </UiCol>
-
-          <!-- Responsáveis -->
-          <UiCol class="mt-4 mt-md-0" cols="12" md="4">
-            <UiCard class="mb-4" variant="outline">
-              <template #header>
-                <div class="d-flex align-center w-100">
-                  <UiIcon class="mr-2 text-primary" left name="userOutline" />
-                  <span class="font-weight-semibold">Responsáveis</span>
-                  <UiSpacer />
-                  <UiButton icon="add" size="xs" variant="ghost" @click="openResponsibleModal" />
-                </div>
-              </template>
-              <UiList class="bg-transparent pa-2" size="sm">
-                <UiListItem
-                  v-for="resp in responsibles"
-                  :key="resp?.user_id || Math.random()"
-                  class="px-0"
+          <div
+            class="demand-summary-tile cursor-pointer"
+            title="Gerenciar responsáveis"
+            @click="activeTab = 'planning'"
+          >
+            <span class="text-caption text-medium-emphasis">Responsáveis</span>
+            <div class="d-flex align-center ga-1 mt-1">
+              <template v-if="responsibles?.length">
+                <UiTooltip
+                  v-for="resp in responsibles.slice(0, 4)"
+                  :key="resp?.user_id"
+                  :text="resp?.profiles?.name || 'Responsável'"
                 >
-                  <template #prepend>
-                    <UiAvatar class="text-caption text-white" color="primary" size="32">
+                  <template #activator="{ props: tooltipProps }">
+                    <UiAvatar
+                      v-bind="tooltipProps"
+                      class="text-caption text-white"
+                      color="primary"
+                      size="24"
+                      style="margin-left: -4px; border: 2px solid rgb(var(--v-theme-surface))"
+                    >
                       <UiImg
                         v-if="resp?.profiles?.avatar_url"
                         :alt="resp?.profiles?.name || 'Responsável'"
@@ -1681,29 +1536,220 @@
                       }}</span>
                     </UiAvatar>
                   </template>
-                  <UiListItemTitle class="text-body-2">{{
-                    resp?.profiles?.name || 'Usuário Desconhecido'
-                  }}</UiListItemTitle>
-                  <template #append>
-                    <UiButton
-                      v-if="profile?.role === ROLES.ADMIN"
-                      color="error"
-                      icon="close"
-                      size="xs"
-                      variant="ghost"
-                      @click="removeResponsible(resp?.user_id || '')"
-                    />
-                  </template>
-                </UiListItem>
-                <UiListItem v-if="!responsibles?.length" class="px-0">
-                  <UiListItemTitle class="text-caption text-grey"
-                    >Nenhum responsável definido.</UiListItemTitle
-                  >
-                </UiListItem>
-              </UiList>
-            </UiCard>
-          </UiCol>
-        </UiRow>
+                </UiTooltip>
+                <span v-if="responsibles.length > 4" class="text-caption font-weight-bold ml-1">
+                  +{{ responsibles.length - 4 }}
+                </span>
+              </template>
+              <span v-else class="text-caption text-primary font-weight-medium">
+                + Definir responsável
+              </span>
+            </div>
+          </div>
+        </div>
+      </UiCard>
+
+      <!-- Alerta de Conclusão da Demanda quando todos os empenhos estão finalizados -->
+      <UiAlert
+        v-if="isReadyForCompletion"
+        border="start"
+        class="mb-4"
+        data-testid="alert-ready-for-completion"
+        icon="checkCircle"
+        type="success"
+        variant="soft"
+      >
+        <div class="d-flex flex-wrap align-center justify-space-between ga-3 w-100">
+          <div>
+            <div class="font-weight-bold text-subtitle-2">
+              Todas as notas de empenho foram finalizadas!
+            </div>
+            <div class="text-body-2 text-grey-darken-1">
+              Todos os empenhos desta demanda constam como concluídos ou cancelados. A demanda já
+              pode ser concluída.
+            </div>
+          </div>
+          <UiButton
+            v-if="canWorkOnDemand"
+            color="success"
+            data-testid="btn-advance-to-completed"
+            prepend-icon="checkCircle"
+            size="sm"
+            @click="openAdvanceModal"
+          >
+            Avançar para Concluída
+          </UiButton>
+        </div>
+      </UiAlert>
+
+      <!-- Navegação por Abas em Pílulas -->
+      <div class="demand-tabs-scroll mb-4">
+        <div class="demand-tabs" data-testid="demand-workspace-tabs" role="tablist">
+          <button
+            class="demand-tab"
+            :class="{ 'demand-tab--active': activeTab === 'planning' }"
+            data-testid="tab-demand-planning"
+            role="tab"
+            type="button"
+            @click="activeTab = 'planning'"
+          >
+            <UiIcon name="searchDocument" size="16" />
+            <span>Processo & Planejamento</span>
+            <span v-if="isPlanningIncomplete" class="demand-tab__badge demand-tab__badge--warning">
+              Pendente
+            </span>
+          </button>
+
+          <button
+            class="demand-tab"
+            :class="{ 'demand-tab--active': activeTab === 'items' }"
+            data-testid="tab-demand-items"
+            role="tab"
+            type="button"
+            @click="activeTab = 'items'"
+          >
+            <UiIcon name="recordsList" size="16" />
+            <span>Itens da Demanda</span>
+            <span class="demand-tab__badge tabular-nums">{{ items?.length || 0 }}</span>
+          </button>
+
+          <button
+            class="demand-tab"
+            :class="{ 'demand-tab--active': activeTab === 'documents' }"
+            data-testid="tab-demand-documents"
+            role="tab"
+            type="button"
+            @click="activeTab = 'documents'"
+          >
+            <UiIcon name="document" size="16" />
+            <span>Documentos</span>
+            <span
+              class="demand-tab__badge tabular-nums"
+              :class="{ 'demand-tab__badge--success': filledDocumentsCount === 5 }"
+            >
+              {{ filledDocumentsCount }}/5
+            </span>
+          </button>
+
+          <button
+            class="demand-tab"
+            :class="{ 'demand-tab--active': activeTab === 'suppliers' }"
+            data-testid="tab-demand-suppliers"
+            role="tab"
+            type="button"
+            @click="activeTab = 'suppliers'"
+          >
+            <UiIcon name="company" size="16" />
+            <span>Fornecedores & Empenhos</span>
+            <span
+              v-if="winningSuppliersSummary.length > 0"
+              class="demand-tab__badge demand-tab__badge--success tabular-nums"
+            >
+              {{ winningSuppliersSummary.length }}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ABA 1: PROCESSO & PLANEJAMENTO -->
+      <div v-show="activeTab === 'planning'">
+        <DemandPlanningTab
+          :can-work-on-demand="canWorkOnDemand"
+          :demand="demand"
+          :demand-class-ceiling-check="demandClassCeilingCheck"
+          :is-admin="isAdmin"
+          :is-planning-incomplete="isPlanningIncomplete"
+          :missing-planning-fields="missingPlanningFields"
+          :resolved-budget-codes="resolvedBudgetCodes"
+          :responsibles="responsibles || []"
+          @edit-bidding-docs="openEditBiddingDocs"
+          @edit-bidding-notice="openEditBiddingNoticeModal"
+          @edit-planning="openEditPlanning"
+          @open-responsible-modal="openResponsibleModal"
+          @remove-responsible="removeResponsible"
+        />
+      </div>
+
+      <!-- ABA 2: ITENS DA DEMANDA -->
+      <div v-show="activeTab === 'items'">
+        <DemandItemsTab
+          v-model:selected-winning-supplier-id="selectedWinningSupplierId"
+          :can-work-on-demand="canWorkOnDemand"
+          :demand="demand"
+          :demand-id="demandId"
+          :demand-product-headers="demandProductHeaders"
+          :dispute-summary="disputeSummary"
+          :eligible-execution-items="eligibleExecutionItems"
+          :filtered-demand-items="filteredDemandItems"
+          :get-bec-product-url="getBecProductUrl"
+          :get-item-original-index="getItemOriginalIndex"
+          :is-all-page-selected="isAllPageSelected"
+          :is-execution-phase="isExecutionPhase"
+          :is-reordering="isReordering"
+          :is-row-selected="isRowSelected"
+          :is-some-page-selected="isSomePageSelected"
+          :items="items || []"
+          :items-error="itemsError"
+          :items-pending="itemsPending"
+          :selected-item-ids="selectedItemIds"
+          :winning-supplier-filter-options="winningSupplierFilterOptions"
+          :winning-suppliers-summary="winningSuppliersSummary"
+          @clear-selection="clearSelection"
+          @move-item-down="moveItemDown"
+          @move-item-up="moveItemUp"
+          @open-add-modal="openAddModal"
+          @open-batch-execution="openBatchExecutionModal"
+          @open-edit-item="openEditItemModal"
+          @open-execution-status="openExecutionStatusModal"
+          @open-tables-hub="handleOpenTablesHub"
+          @refresh-items="refreshItems"
+          @remove-item="removeItem($event.id, $event.name)"
+          @toggle-select-all="toggleSelectAllPage"
+          @toggle-select-row="toggleSelectRow"
+        />
+      </div>
+
+      <!-- ABA 3: DOCUMENTOS -->
+      <div v-show="activeTab === 'documents'">
+        <DemandDocumentsTab
+          :can-work-on-demand="canWorkOnDemand"
+          :demand="demand || null"
+          :demand-contracting-notice="demandContractingNotice || null"
+          :demand-etp="demandEtp || null"
+          :demand-tr="demandTr || null"
+          :products-count="items?.length || 0"
+          @create-contracting-notice="isCreateContractingNoticeModalOpen = true"
+          @create-etp="isCreateEtpModalOpen = true"
+          @create-tr="isCreateTrModalOpen = true"
+          @edit-bidding-docs="openEditBiddingDocs"
+          @open-tables-hub="handleOpenTablesHub"
+        />
+      </div>
+
+      <!-- ABA 4: FORNECEDORES & EMPENHOS -->
+      <div v-show="activeTab === 'suppliers'">
+        <DemandSuppliersTab
+          :can-work-on-demand="canWorkOnDemand"
+          :demand="demand"
+          :demand-id="demandId"
+          :demand-same-root-divergences="demandSameRootDivergences"
+          :get-related-establishments="getRelatedEstablishments"
+          :is-exporting-financial-docs="isExportingFinancialDocs"
+          :is-loading-commitment-extracts="isLoadingCommitmentExtracts"
+          :is-loading-commitments-report="isLoadingCommitmentsReport"
+          :items-pending="itemsPending"
+          :total-homologated-amount="totalHomologatedAmount"
+          :total-savings="totalSavings"
+          :winning-suppliers-summary="winningSuppliersSummary"
+          @export-financial-docs-csv="handleExportFinancialDocsCsv"
+          @open-commitment-extracts="handleOpenCommitmentExtractsModal"
+          @open-commitments-batch="openCommitmentsBatchModal"
+          @open-commitments-report="handleOpenCommitmentsReportModal"
+          @open-convocation-email="openConvocationEmailModal"
+          @open-edit-supplier-snapshot="openEditSupplierSnapshotModal"
+          @open-replace-establishment="openReplaceEstablishmentModal"
+          @open-technical-capacity="handleOpenTechnicalCapacityModal"
+        />
       </div>
     </template>
 
@@ -1735,12 +1781,12 @@
       />
 
       <UiInput
-        v-model.number="eiReferencePrice"
+        v-model="eiReferencePrice"
         v-bind="eiReferencePriceProps"
         :error-messages="eiErrors.reference_price"
+        inputmode="decimal"
         label="Valor Referencial (R$)"
-        step="0.0001"
-        type="number"
+        placeholder="0,00"
       />
 
       <div class="d-flex align-center mt-2 mb-4">
@@ -1749,7 +1795,6 @@
           v-bind="eiBidIntervalTypeProps"
           class="mr-2 flex-grow-1"
           :error-messages="eiErrors.bid_interval_type"
-          hide-details
           :items="[
             { title: 'Percentual (%)', value: 'percentage' },
             { title: 'Monetário (R$)', value: 'monetary' },
@@ -1759,14 +1804,13 @@
           variant="outline"
         />
         <UiInput
-          v-model.number="eiBidInterval"
+          v-model="eiBidInterval"
           v-bind="eiBidIntervalProps"
           class="flex-grow-1"
           :error-messages="eiErrors.bid_interval"
-          hide-details
+          inputmode="decimal"
           label="Valor do Intervalo"
-          step="0.01"
-          type="number"
+          placeholder="Ex: 0,05 ou 3"
         />
       </div>
 
@@ -1802,289 +1846,21 @@
       </template>
     </UiModal>
     <!-- Modal Adicionar Produto -->
-    <UiModal
+    <DemandAddProductModal
       v-model="isModalOpen"
-      max-width="600px"
-      persistent
-      title="Inserir Produto na Demanda"
-      transparent-header
-    >
-      <UiAlert v-if="saveError" class="mb-4" size="sm" type="error" variant="soft">
-        {{ saveError }}
-      </UiAlert>
-
-      <!-- Seção de Busca de Produto Existente -->
-      <template v-if="!isNewProductMode">
-        <UiAutocomplete
-          v-model="selectedProductId"
-          v-model:search="searchProductText"
-          clearable
-          item-title="name"
-          item-value="id"
-          :items="allProducts || []"
-          label="Buscar Produto"
-          placeholder="Digite o nome do produto..."
-          size="md"
-          variant="outline"
-        >
-          <!-- Personalizando a pesquisa no front-end para simplificar -->
-          <template #no-data>
-            <div class="pa-3 text-center">
-              <span class="text-grey mr-2">Produto não encontrado.</span>
-              <UiButton color="primary" size="sm" variant="soft" @click="activateNewProductMode">
-                Cadastrar novo
-              </UiButton>
-            </div>
-          </template>
-        </UiAutocomplete>
-        <div class="d-flex justify-end mt-1 mb-2">
-          <UiButton
-            color="primary"
-            prepend-icon="add"
-            size="sm"
-            variant="ghost"
-            @click="activateNewProductMode"
-          >
-            Não encontrou? Cadastrar novo produto
-          </UiButton>
-        </div>
-
-        <MeasurementUnitSelect
-          v-if="selectedProductId"
-          v-model="selectedUnitSearch"
-          class="mt-3"
-          :items="availableUnitsForSelectedProduct"
-        />
-
-        <div v-if="selectedProductId" class="mt-2 mb-2">
-          <UiSwitch
-            v-model="isSuggestingAlias"
-            class="mb-2"
-            color="primary"
-            label="Não encontrou o registro alternativo? Sugerir novo"
-          />
-
-          <UiAutocomplete
-            v-if="!isSuggestingAlias"
-            v-model="selectedAliasId"
-            class="mb-2"
-            clearable
-            :item-title="(item: Record<string, unknown>) => `${item.code} - ${item.name}`"
-            item-value="id"
-            :items="availableAliasesForCurrentUnit"
-            label="Registro Alternativo (Alias) *"
-            placeholder="Selecione o registro alternativo..."
-            size="md"
-            variant="outline"
-          >
-            <template #no-data>
-              <div class="pa-3 text-center">
-                <span class="text-grey mr-2">Nenhum alias vinculado a esta unidade.</span>
-                <UiButton
-                  color="primary"
-                  size="sm"
-                  variant="soft"
-                  @click="isSuggestingAlias = true"
-                >
-                  Sugerir novo
-                </UiButton>
-              </div>
-            </template>
-          </UiAutocomplete>
-
-          <div v-else class="d-flex ga-3 mb-2">
-            <UiInput
-              v-model.number="suggestedAliasCode"
-              class="flex-grow-0"
-              label="Código do Alias *"
-              placeholder="Ex: 36"
-              style="max-width: 150px"
-              type="number"
-            />
-            <UiInput
-              v-model="suggestedAliasName"
-              class="flex-grow-1"
-              label="Nome do Registro Alternativo *"
-              placeholder="Ex: Cento"
-            />
-          </div>
-        </div>
-
-        <UiInput
-          v-if="selectedProductId"
-          v-model.number="itemQuantity"
-          class="mt-3"
-          label="Quantidade"
-          min="1"
-          type="number"
-        />
-        <UiInput
-          v-if="selectedProductId"
-          v-model.number="itemReferencePrice"
-          class="mt-3"
-          label="Valor Referencial (R$)"
-          step="0.0001"
-          type="number"
-        />
-      </template>
-
-      <!-- Seção de Cadastro Rápido de Novo Produto -->
-      <template v-else>
-        <UiAlert class="mb-4" size="sm" type="info" variant="soft">
-          Você está cadastrando um novo produto. Ele será salvo no sistema e automaticamente
-          adicionado à demanda.
-        </UiAlert>
-
-        <UiInput v-model="newProductName" label="Nome do Produto" />
-
-        <div class="d-flex ga-3 mb-4 mt-2">
-          <UiInput
-            v-model.number="newProductCatMat"
-            label="CATMAT (opcional)"
-            placeholder="Ex: 123456"
-            type="number"
-          />
-          <UiInput
-            v-model.number="newProductCatBec"
-            label="CATBEC (opcional)"
-            placeholder="Ex: 78910"
-            type="number"
-          />
-        </div>
-
-        <UiSwitch
-          v-model="isSuggestingNature"
-          class="mb-2"
-          color="primary"
-          label="Não encontrou a natureza? Sugerir nova"
-        />
-
-        <UiAutocomplete
-          v-if="!isSuggestingNature"
-          v-model="newProductExpenseNatureId"
-          class="mb-4"
-          :item-title="
-            (item: Record<string, unknown>) =>
-              typeof item === 'object' && item !== null ? `${item.id} - ${item.name}` : ''
-          "
-          item-value="id"
-          :items="expenseNatures || []"
-          label="Natureza de Despesa"
-          size="md"
-          variant="outline"
-        />
-
-        <div v-else class="d-flex gap-4 mb-4">
-          <UiInput v-model="suggestedNatureId" label="Código (Ex: 33903000)" />
-          <UiInput v-model="suggestedNatureName" label="Nome da Natureza" />
-        </div>
-
-        <UiSwitch
-          v-model="isSuggestingClass"
-          class="mb-2"
-          color="primary"
-          label="Não encontrou a classe? Sugerir nova"
-        />
-
-        <UiAutocomplete
-          v-if="!isSuggestingClass"
-          v-model="newProductClassId"
-          class="mb-4"
-          clearable
-          :item-title="
-            (item: Record<string, unknown>) =>
-              typeof item === 'object' && item !== null ? `${item.id} - ${item.name}` : ''
-          "
-          item-value="id"
-          :items="productClasses || []"
-          label="Classe de Produto"
-          size="md"
-          variant="outline"
-        />
-
-        <div v-else class="d-flex gap-4 mb-4">
-          <UiInput v-model="suggestedClassId" label="Código (Ex: 5915)" />
-          <UiInput v-model="suggestedClassName" label="Nome da Classe" />
-        </div>
-
-        <MeasurementUnitSelect v-model="selectedUnitSearch" class="mb-3" />
-
-        <div class="mb-4">
-          <UiSwitch
-            v-model="isSuggestingAlias"
-            class="mb-2"
-            color="primary"
-            label="Não encontrou o registro alternativo? Sugerir novo"
-          />
-
-          <UiAutocomplete
-            v-if="!isSuggestingAlias"
-            v-model="selectedAliasId"
-            class="mb-2"
-            clearable
-            :item-title="(item: Record<string, unknown>) => `${item.code} - ${item.name}`"
-            item-value="id"
-            :items="availableAliasesForCurrentUnit"
-            label="Registro Alternativo (Alias) *"
-            placeholder="Selecione o registro alternativo..."
-            size="md"
-            variant="outline"
-          >
-            <template #no-data>
-              <div class="pa-3 text-center">
-                <span class="text-grey mr-2">Nenhum alias vinculado a esta unidade.</span>
-                <UiButton
-                  color="primary"
-                  size="sm"
-                  variant="soft"
-                  @click="isSuggestingAlias = true"
-                >
-                  Sugerir novo
-                </UiButton>
-              </div>
-            </template>
-          </UiAutocomplete>
-
-          <div v-else class="d-flex ga-3 mb-2">
-            <UiInput
-              v-model.number="suggestedAliasCode"
-              class="flex-grow-0"
-              label="Código do Alias *"
-              placeholder="Ex: 36"
-              style="max-width: 150px"
-              type="number"
-            />
-            <UiInput
-              v-model="suggestedAliasName"
-              class="flex-grow-1"
-              label="Nome do Registro Alternativo *"
-              placeholder="Ex: Cento"
-            />
-          </div>
-        </div>
-
-        <UiInput v-model.number="itemQuantity" label="Quantidade" min="1" type="number" />
-        <UiInput
-          v-model.number="itemReferencePrice"
-          label="Valor Referencial (R$)"
-          step="0.0001"
-          type="number"
-        />
-
-        <div class="text-right">
-          <UiButton size="sm" variant="ghost" @click="isNewProductMode = false">
-            Voltar à Busca
-          </UiButton>
-        </div>
-      </template>
-
-      <template #actions>
-        <UiButton :disabled="isSaving" variant="ghost" @click="closeModal">Cancelar</UiButton>
-        <UiButton color="primary" :loading="isSaving" @click="saveToDemand">
-          Adicionar à Demanda
-        </UiButton>
-      </template>
-    </UiModal>
+      :all-demands-for-spending="allDemandsForSpending"
+      :all-measurement-units="allMeasurementUnits || []"
+      :all-products="allProducts || []"
+      :ceilings-map="ceilingsMap"
+      :current-items="items || []"
+      :demand-id="demandId"
+      :demand-modality="demand?.modality"
+      :demand-year="demandYear"
+      :expense-natures="expenseNatures || []"
+      :is-spending-data-loading="isSpendingDataLoading"
+      :product-classes="productClasses || []"
+      @added="handleDemandProductAdded"
+    />
 
     <!-- Modal Adicionar Responsável -->
     <UiModal
@@ -2132,6 +1908,15 @@
       <UiAlert v-if="advanceModal.error.value" class="mb-4" size="sm" type="error" variant="soft">
         {{ advanceModal.error.value }}
       </UiAlert>
+
+      <div v-if="targetStatus === 'quotation'">
+        <UiAlert class="mb-4" size="sm" type="info" variant="soft">
+          A demanda avançará da etapa de <strong>Planejamento</strong> para
+          <strong>Cotação</strong>. Nesta próxima etapa você poderá inserir os produtos, unidades de
+          medida e valores referenciais.
+        </UiAlert>
+        <p class="text-body-2">Confirma o avanço desta demanda para a fase de Cotação?</p>
+      </div>
 
       <div v-if="targetStatus === 'bidding_notice'">
         <UiAlert class="mb-4" size="sm" type="info" variant="soft">
@@ -2379,111 +2164,59 @@
     </UiModal>
 
     <!-- Modal Editar Planejamento -->
-    <UiModal
-      v-model="editPlanningModal.isOpen.value"
-      max-width="500px"
-      title="Editar Planejamento"
-      transparent-header
-    >
-      <UiAlert
-        v-if="editPlanningModal.error.value"
-        class="mb-4"
-        size="sm"
-        type="error"
-        variant="soft"
-      >
-        {{ editPlanningModal.error.value }}
-      </UiAlert>
+    <DemandEditPlanningModal
+      v-model="isEditPlanningModalOpen"
+      :ceiling-check="demandClassCeilingCheck"
+      :demand="demand"
+      @saved="refreshDemand"
+    />
 
-      <UiInput
-        v-model="epName"
-        v-bind="epNameProps"
-        :error-messages="epErrors.name"
-        label="Nome da Demanda*"
-        required
-      />
-
-      <UiInput
-        v-if="profile?.role === ROLES.ADMIN"
-        v-model="epInternalProcess"
-        v-bind="epInternalProcessProps"
-        :error-messages="epErrors.internal_process_number"
-        hint="Exclusivo Administrador. Formato: AAAA-XXXX (ex: 2026-0001)"
-        label="Nº do Processo Interno"
-        placeholder="Ex: 2026-0001"
-      />
-
-      <UiSelect
-        v-model="epType"
-        v-bind="epTypeProps"
-        :error-messages="epErrors.type"
-        item-title="title"
-        item-value="value"
-        :items="[
-          { title: 'Consumo', value: 'consumption' },
-          { title: 'Permanente', value: 'permanent' },
-        ]"
-        label="Tipo*"
-        required
-      />
-
-      <UiInput
-        v-model="epProcess"
-        v-bind="epProcessProps"
-        :error-messages="epErrors.process_number"
-        hint="Opcional. Padrão: XXX.XXXXXXXX/YYYY-ZZ"
-        label="Nº do Processo (Oficial)"
-        placeholder="Ex: 058.00100793/2026-21"
-      />
-
-      <UiInput
-        v-model="epIdPca"
-        v-bind="epIdPcaProps"
-        :error-messages="epErrors.id_pca"
-        hint="Opcional."
-        label="ID PCA"
-        placeholder="Ex: 46377800000127-0-000132/2026"
-      />
-
-      <UiInput
-        v-model="epContract"
-        v-bind="epContractProps"
-        :error-messages="epErrors.contract_number"
-        hint="Opcional."
-        label="Nº da Contratação"
-        placeholder="Apenas números"
-      />
-
-      <UiInput
-        v-model="epSiafem"
-        v-bind="epSiafemProps"
-        :error-messages="epErrors.siafem_number"
-        hint="Opcional."
-        label="Nº SIAFEM"
-        placeholder="Ex: 2026NE000123 ou número SIAFEM"
-      />
-
-      <template #actions>
-        <UiButton
-          :disabled="editPlanningModal.isSaving.value"
-          variant="ghost"
-          @click="editPlanningModal.close()"
-          >Cancelar</UiButton
-        >
-        <UiButton color="primary" :loading="editPlanningModal.isSaving.value" @click="savePlanning"
-          >Salvar</UiButton
-        >
-      </template>
-    </UiModal>
+    <!-- Modal: Editar Documentos da Contratação (inclusive demandas finalizadas) -->
+    <DemandEditBiddingDocsModal
+      v-model="isEditBiddingDocsModalOpen"
+      :demand="demand"
+      @saved="refreshDemand"
+    />
 
     <!-- Modal do Relatório de Homologação da Disputa -->
     <DemandDisputeReportModal v-model="isReportModalOpen" :demand="demand" :items="items" />
+
+    <!-- Modal do Relatório de Execução dos Empenhos -->
+    <DemandCommitmentsReportModal
+      v-model="isCommitmentsReportModalOpen"
+      :commitments="demandCommitmentsList"
+      :demand="demand"
+      :items="items"
+    />
+
+    <!-- Modal do Relatório de Extratos do Empenho (Ativos) -->
+    <DemandCommitmentExtractsModal
+      v-model="isCommitmentExtractsModalOpen"
+      :commitments="demandCommitmentsList"
+      :demand="demand"
+      :items="items"
+    />
+
+    <!-- Modal do Atestado de Capacidade Técnica -->
+    <DemandTechnicalCapacityModal
+      v-model="isTechnicalCapacityModalOpen"
+      :available-suppliers="winningSuppliersSummary"
+      :demand="demand"
+      :initial-supplier="selectedSupplierForTechnicalCapacity"
+    />
 
     <!-- Modal de Atualização de Status de Execução do Item -->
     <DemandItemExecutionStatusModal
       v-model="isExecutionStatusModalOpen"
       :item="selectedItemForExecutionStatus"
       @saved="handleExecutionStatusSaved"
+    />
+
+    <!-- Modal de Atualização de Status de Execução em Lote de Itens -->
+    <DemandItemsBatchExecutionStatusModal
+      v-model="isBatchExecutionModalOpen"
+      :items="selectedItemsForBatch"
+      @saved="handleBatchExecutionSaved"
     />
 
     <!-- Modal de Gerenciamento de Empenhos em Lote por Fornecedor & Natureza -->
@@ -2501,5 +2234,288 @@
       :demand="demand"
       :supplier="selectedSupplierForConvocationEmail"
     />
+
+    <!-- Modal Central de Tabelas e Modelos (Compras.gov.br) -->
+    <DemandTablesHubModal
+      v-model="isTablesHubModalOpen"
+      :demand="demand"
+      :items="items || []"
+      @open-bid-intervals-table="handleGenerateBidIntervalsTable"
+      @open-class-balance-table="handleGenerateClassBalanceTable"
+      @open-info-table="handleGenerateInfoTable"
+      @open-terms-table="handleGenerateTermsTable"
+    />
+
+    <!-- Modal de Tabela para Termo de Referência (Compras.gov.br) -->
+    <DemandTermsOfReferenceTableModal
+      v-model="isTermsTableModalOpen"
+      :demand-title="demand?.name"
+      :items="items || []"
+    />
+
+    <!-- Modal de Tabela de Intervalos entre Lances (Compras.gov.br) -->
+    <DemandBidIntervalsTableModal
+      v-model="isBidIntervalsTableModalOpen"
+      :demand-title="demand?.name"
+      :items="items || []"
+    />
+
+    <!-- Modal de Tabela de Saldo por Classe de Materiais -->
+    <DemandClassBalanceTableModal
+      v-model="isClassBalanceTableModalOpen"
+      :demand="demand"
+      :items="items || []"
+    />
+
+    <!-- Modal de Substituição de Estabelecimento (Matriz ↔ Filial) na Demanda -->
+    <DemandReplaceEstablishmentModal
+      v-model="isReplaceEstablishmentModalOpen"
+      :demand-id="demandId"
+      :related-establishments="relatedEstablishmentsForReplacement"
+      :supplier="selectedSupplierForReplacement"
+      @replaced="refreshItems"
+    />
+
+    <!-- Modal de Ajuste da Razão Social do Fornecedor nesta Demanda (Snapshot Histórico) -->
+    <DemandSupplierSnapshotModal
+      v-model="isEditSupplierSnapshotModalOpen"
+      :demand-id="demandId"
+      :supplier="selectedSupplierForSnapshot"
+      @updated="refreshItems"
+    />
+
+    <CreateEtpModal
+      v-model="isCreateEtpModalOpen"
+      :demand-id="demandId"
+      :demand-name="demand?.name || null"
+      :products-count="items?.length || 0"
+      @created="handleEtpCreated"
+    />
+
+    <CreateTrModal
+      v-model="isCreateTrModalOpen"
+      :demand-id="demandId"
+      :demand-name="demand?.name || null"
+      :products-count="items?.length || 0"
+      @created="handleTrCreated"
+    />
+
+    <CreateContractingNoticeModal
+      v-model="isCreateContractingNoticeModalOpen"
+      :demand-id="demandId"
+      :demand-modality="demand?.modality || null"
+      :demand-name="demand?.name || null"
+      :products-count="items?.length || 0"
+      :suggested-notice-number="demand?.bidding_notice_number || null"
+      @created="handleContractingNoticeCreated"
+    />
   </UiContainer>
 </template>
+
+<style scoped>
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .demand-stepper-scroll {
+    overflow-x: auto;
+    padding: 4px 2px;
+  }
+
+  .demand-stepper {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(100px, 1fr));
+    align-items: start;
+    width: 100%;
+  }
+
+  .demand-stepper__step {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 2px 4px;
+  }
+
+  .demand-stepper__connector {
+    position: absolute;
+    top: 15px;
+    height: 2px;
+    width: 50%;
+    background-color: rgba(var(--v-border-color), 0.28);
+    z-index: 0;
+  }
+
+  .demand-stepper__connector--left {
+    left: 0;
+  }
+
+  .demand-stepper__connector--right {
+    right: 0;
+  }
+
+  .demand-stepper__connector--active {
+    background-color: rgb(var(--v-theme-success));
+  }
+
+  .demand-stepper__node {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background-color: rgb(var(--v-theme-surface));
+    border: 2px solid rgba(var(--v-border-color), 0.35);
+    color: rgba(var(--v-theme-on-surface), 0.6);
+  }
+
+  .demand-stepper__step--done .demand-stepper__node {
+    background-color: rgb(var(--v-theme-success));
+    border-color: rgb(var(--v-theme-success));
+    color: rgb(var(--v-theme-on-success));
+  }
+
+  .demand-stepper__step--current .demand-stepper__node {
+    background-color: rgb(var(--v-theme-primary));
+    border-color: rgb(var(--v-theme-primary));
+    color: rgb(var(--v-theme-on-primary));
+    box-shadow: 0 0 0 4px rgba(var(--v-theme-primary), 0.18);
+  }
+
+  .demand-stepper__label {
+    margin-top: 5px;
+    font-size: 0.72rem;
+    line-height: 1.25;
+    font-weight: 500;
+    color: rgba(var(--v-theme-on-surface), 0.7);
+  }
+
+  .demand-stepper__step--current .demand-stepper__label {
+    font-weight: 700;
+    color: rgb(var(--v-theme-primary));
+  }
+
+  .demand-next-step {
+    border: 1px solid rgba(var(--v-border-color), 0.16);
+  }
+
+  .demand-next-step--warning {
+    background-color: rgba(var(--v-theme-warning), 0.09);
+    border-color: rgba(var(--v-theme-warning), 0.28);
+  }
+
+  .demand-next-step--info {
+    background-color: rgba(var(--v-theme-info), 0.08);
+    border-color: rgba(var(--v-theme-info), 0.25);
+  }
+
+  .demand-next-step--success {
+    background-color: rgba(var(--v-theme-success), 0.08);
+    border-color: rgba(var(--v-theme-success), 0.25);
+  }
+
+  .demand-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  @media (max-width: 960px) {
+    .demand-summary-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .demand-summary-tile {
+    display: flex;
+    flex-direction: column;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background-color: rgba(var(--v-theme-on-surface), 0.025);
+    border: 1px solid rgba(var(--v-border-color), 0.12);
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .demand-summary-tile:hover {
+    border-color: rgba(var(--v-theme-primary), 0.4);
+    background-color: rgba(var(--v-theme-primary), 0.04);
+  }
+
+  .demand-tabs-scroll {
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .demand-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: max-content;
+    padding: 4px;
+    border-radius: 10px;
+    background-color: rgba(var(--v-theme-on-surface), 0.04);
+    border: 1px solid rgba(var(--v-border-color), 0.14);
+  }
+
+  .demand-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: rgba(var(--v-theme-on-surface), 0.72);
+    font-size: 0.84rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+
+  .demand-tab:hover {
+    background-color: rgba(var(--v-theme-on-surface), 0.06);
+    color: rgb(var(--v-theme-on-surface));
+  }
+
+  .demand-tab--active {
+    background-color: rgb(var(--v-theme-surface));
+    color: rgb(var(--v-theme-primary));
+    font-weight: 700;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+
+  .demand-tab__badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 9999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background-color: rgba(var(--v-theme-on-surface), 0.08);
+  }
+
+  .demand-tab__badge--warning {
+    background-color: rgba(var(--v-theme-warning), 0.2);
+    color: rgb(var(--v-theme-warning));
+  }
+
+  .demand-tab__badge--success {
+    background-color: rgba(var(--v-theme-success), 0.16);
+    color: rgb(var(--v-theme-success));
+  }
+</style>

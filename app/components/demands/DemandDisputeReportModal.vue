@@ -3,7 +3,7 @@
   import type { DemandRow } from '~/composables/useDemands'
   import type { DemandProductRow } from '~/composables/useDemandProducts'
   import { useDemandReports } from '~/composables/useDemandReports'
-  import { formatCurrency } from '~/utils/formatters'
+  import { formatCurrency, formatUnitPrice } from '~/utils/formatters'
 
   const props = defineProps<{
     demand: DemandRow | null | undefined
@@ -81,7 +81,7 @@
 
         <UiDivider class="mb-3" />
 
-        <UiRow dense>
+        <UiRow density="compact">
           <UiCol cols="12" md="3" sm="6">
             <div class="text-caption text-medium-emphasis">Nº Processo</div>
             <div class="text-body-2 font-weight-medium">
@@ -140,7 +140,7 @@
       </UiCard>
 
       <!-- 2. CARDS DE RESUMO RÁPIDO -->
-      <UiRow class="mb-4" dense>
+      <UiRow class="mb-4" density="compact">
         <UiCol cols="6" md="3" sm="6">
           <UiCard class="pa-3 text-center bg-surface-variant" variant="flat">
             <div class="text-caption text-medium-emphasis">Total de Itens</div>
@@ -216,7 +216,7 @@
               </div>
             </div>
 
-            <UiRow dense>
+            <UiRow density="compact">
               <UiCol cols="12" md="3" sm="6">
                 <span class="text-caption text-medium-emphasis">CNPJ: </span>
                 <span class="text-caption font-weight-medium">
@@ -292,7 +292,7 @@
                   <td class="pa-2 text-right font-weight-medium">{{ item.qtd }}</td>
                   <td class="pa-2 text-right">
                     <span v-if="item.valorOfertado != null">
-                      {{ formatCurrency(item.valorOfertado) }}
+                      {{ formatUnitPrice(item.valorOfertado) }}
                     </span>
                     <span v-else class="text-medium-emphasis text-caption"> - </span>
                   </td>

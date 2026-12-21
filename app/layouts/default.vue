@@ -1,10 +1,12 @@
 <script setup lang="ts">
-  import { ROLES, ROLE_LABELS } from '~/constants/roles'
+  import { ROLE_LABELS } from '~/constants/roles'
+  import type { NavWorkspaceId } from '~/composables/useNavLinks'
 
   const user = useSupabaseUser()
   const { userId } = useCurrentUserId()
   const { signOut } = useAuth()
   const { profile, fetchProfile } = useProfile()
+  const { isAdmin } = usePermissions()
   const drawer = ref<boolean | null>(null) // null = deixa Vuetify decidir por breakpoint
 
   const handleSignOut = async () => {
@@ -25,8 +27,11 @@
     pendingUnitsCount,
     pendingExpenseNaturesCount,
     pendingProductClassesCount,
+    pendingCharacteristicKeysCount,
+    pendingBrandsCount,
     pendingReturnsCount,
     totalPending,
+    refreshAll: refreshPendingTasks,
   } = usePendingTasks()
 
   // Inicial do nome/email do usuário
@@ -38,9 +43,11 @@
   // Label do role formatado (usando constante centralizada)
   const roleLabel = ROLE_LABELS
 
-  const { drawerSections } = useNavLinks()
+  const { availableWorkspaces, resolveWorkspaceForPath, getDrawerSectionsForWorkspace } =
+    useNavLinks()
   const route = useRoute()
   const { getIcon } = usePageIcon()
+  const workspacePref = useStoredPreference('sidebar-active-workspace')
 
   // Pending badges per path (preserved as-is for badge-specific logic)
   const pathBadge = computed<Record<string, number>>(() => ({
@@ -48,19 +55,87 @@
     [APP_ROUTES.admin.units]: pendingUnitsCount.value,
     [APP_ROUTES.admin.expenseNatures]: pendingExpenseNaturesCount.value,
     [APP_ROUTES.admin.productClasses]: pendingProductClassesCount.value,
+    [APP_ROUTES.admin.productCharacteristics]: pendingCharacteristicKeysCount.value,
+    [APP_ROUTES.admin.brands]: pendingBrandsCount.value,
   }))
 
   const getSubgroupBadge = (subgroupLinks: { path: string }[]): number => {
     return subgroupLinks.reduce((sum, link) => sum + (pathBadge.value[link.path] || 0), 0)
   }
 
+  const getWorkspaceBadge = (workspaceId: NavWorkspaceId): number => {
+    const ws = availableWorkspaces.value.find((w) => w.id === workspaceId)
+    if (!ws) return 0
+    const allLinks = [...ws.section.directLinks, ...ws.section.subgroups.flatMap((sg) => sg.links)]
+    return allLinks.reduce((sum, link) => sum + (pathBadge.value[link.path] || 0), 0)
+  }
+
+  const showWorkspaceSwitcher = computed<boolean>(() => availableWorkspaces.value.length > 1)
+  const activeWorkspace = ref<NavWorkspaceId | null>(null)
+
+  const workspaceSelectOptions = computed(() =>
+    availableWorkspaces.value.map((ws) => {
+      const badge = getWorkspaceBadge(ws.id)
+      return {
+        title: badge > 0 ? `${ws.label} (${badge})` : ws.label,
+        value: ws.id,
+      }
+    }),
+  )
+
+  const activeWorkspaceMeta = computed(
+    () => availableWorkspaces.value.find((ws) => ws.id === activeWorkspace.value) || null,
+  )
+
+  const visibleDrawerSections = computed(() => getDrawerSectionsForWorkspace(activeWorkspace.value))
+
+  const handleWorkspaceChange = (val: unknown) => {
+    if (typeof val === 'string') {
+      activeWorkspace.value = val as NavWorkspaceId
+      workspacePref.write(val)
+    }
+  }
+
+  const syncWorkspaceWithRoute = (currentPath: string) => {
+    const list = availableWorkspaces.value
+    if (list.length === 0) {
+      activeWorkspace.value = null
+      return
+    }
+
+    const fromRoute = resolveWorkspaceForPath(currentPath)
+    if (fromRoute) {
+      activeWorkspace.value = fromRoute
+      workspacePref.write(fromRoute)
+      return
+    }
+
+    if (activeWorkspace.value && list.some((w) => w.id === activeWorkspace.value)) {
+      return
+    }
+
+    const saved = workspacePref.read()
+    if (saved && list.some((w) => w.id === saved)) {
+      activeWorkspace.value = saved as NavWorkspaceId
+      return
+    }
+
+    activeWorkspace.value = list[0]!.id
+  }
+
   const openedGroups = ref<string[]>([])
 
-  // Watch route to open corresponding subgroup automatically
+  // Watch route and availableWorkspaces to sync active workspace, open subgroups and refresh badges
   watch(
-    () => route.path,
-    (currentPath) => {
-      for (const section of drawerSections.value) {
+    [() => route.path, availableWorkspaces],
+    async ([currentPath]) => {
+      syncWorkspaceWithRoute(currentPath)
+
+      if (isAdmin.value) {
+        await refreshPendingTasks()
+      }
+
+      for (const section of visibleDrawerSections.value) {
         for (const subgroup of section.subgroups) {
           if (subgroup.links.some((l) => l.path === currentPath)) {
             if (!openedGroups.value.includes(subgroup.id)) {
@@ -95,9 +170,31 @@
 
       <UiDivider class="mb-1" />
 
+      <!-- Seletor de Espaço de Trabalho (exibido apenas para perfis com múltiplos módulos, ex.: admin) -->
+      <div v-if="showWorkspaceSwitcher" class="px-3 pt-2 pb-1">
+        <div
+          class="text-caption text-medium-emphasis font-weight-bold text-uppercase mb-1 drawer-section-label"
+        >
+          Módulo Ativo
+        </div>
+        <UiSelect
+          density="compact"
+          hide-details
+          item-title="title"
+          item-value="value"
+          :items="workspaceSelectOptions"
+          :model-value="activeWorkspace"
+          :prepend-inner-icon="activeWorkspaceMeta?.icon || 'dashboard'"
+          rounded="lg"
+          size="sm"
+          variant="soft"
+          @update:model-value="handleWorkspaceChange"
+        />
+      </div>
+
       <!-- Navegação principal: limpa, intuitiva e organizada -->
       <UiList v-model:opened="openedGroups" class="px-2" density="compact" nav>
-        <template v-for="section in drawerSections" :key="section.group">
+        <template v-for="section in visibleDrawerSections" :key="section.group">
           <!-- Separador para seção informativa / rodapé -->
           <UiDivider v-if="section.group === 'info'" class="my-1.5" />
 
@@ -182,7 +279,7 @@
               rounded="md"
               :subtitle="user.email"
               :title="profile?.name || 'Usuário'"
-              to="/profile"
+              :to="APP_ROUTES.profile"
             >
               <template #prepend>
                 <UiAvatar color="primary" size="28">
@@ -229,10 +326,7 @@
       <ThemeToggle />
 
       <!-- Notificações (apenas Admin) -->
-      <UiMenu
-        v-if="profile?.role === ROLES.ADMIN && totalPending > 0"
-        :close-on-content-click="false"
-      >
+      <UiMenu v-if="isAdmin && totalPending > 0" :close-on-content-click="false">
         <template #activator="{ props }">
           <UiButton v-bind="props" class="mx-1" icon rounded="lg" size="md" variant="ghost">
             <UiBadge color="error" :content="totalPending">
@@ -247,35 +341,43 @@
           <UiList nav size="sm">
             <UiListItem
               v-if="pendingUnitsCount > 0"
-              :prepend-icon="getIcon('/admin/units')"
+              :prepend-icon="getIcon(APP_ROUTES.admin.units)"
               rounded="lg"
               :subtitle="`${pendingUnitsCount} unidade(s) aguardando aprovação`"
               title="Unidades de Medida"
-              to="/admin/units"
+              :to="APP_ROUTES.admin.units"
             />
             <UiListItem
               v-if="pendingExpenseNaturesCount > 0"
-              :prepend-icon="getIcon('/admin/expense-natures')"
+              :prepend-icon="getIcon(APP_ROUTES.admin.expenseNatures)"
               rounded="lg"
               :subtitle="`${pendingExpenseNaturesCount} natureza(s) aguardando aprovação`"
               title="Naturezas de Despesa"
-              to="/admin/expense-natures"
+              :to="APP_ROUTES.admin.expenseNatures"
             />
             <UiListItem
               v-if="pendingProductClassesCount > 0"
-              :prepend-icon="getIcon('/admin/product-classes')"
+              :prepend-icon="getIcon(APP_ROUTES.admin.productClasses)"
               rounded="lg"
               :subtitle="`${pendingProductClassesCount} classe(s) aguardando aprovação`"
               title="Classes de Produtos"
-              to="/admin/product-classes"
+              :to="APP_ROUTES.admin.productClasses"
+            />
+            <UiListItem
+              v-if="pendingCharacteristicKeysCount > 0"
+              :prepend-icon="getIcon(APP_ROUTES.admin.productCharacteristics)"
+              rounded="lg"
+              :subtitle="`${pendingCharacteristicKeysCount} característica(s) aguardando aprovação`"
+              title="Características de Produtos"
+              :to="APP_ROUTES.admin.productCharacteristics"
             />
             <UiListItem
               v-if="pendingReturnsCount > 0"
-              :prepend-icon="getIcon('/demands')"
+              :prepend-icon="getIcon(APP_ROUTES.demands.index)"
               rounded="lg"
               :subtitle="`${pendingReturnsCount} pedido(s) de retorno em demandas`"
               title="Retornos de Status"
-              to="/demands"
+              :to="APP_ROUTES.demands.index"
             />
           </UiList>
         </UiCard>
@@ -328,10 +430,10 @@
           <UiDivider />
           <UiList nav size="sm">
             <UiListItem
-              :prepend-icon="getIcon('/profile')"
+              :prepend-icon="getIcon(APP_ROUTES.profile)"
               rounded="lg"
               title="Meu Perfil"
-              to="/profile"
+              :to="APP_ROUTES.profile"
             />
             <UiListItem
               color="error"
@@ -344,7 +446,14 @@
         </UiCard>
       </UiMenu>
 
-      <UiButton v-if="!user" class="mr-3" color="primary" rounded="lg" to="/login" variant="soft">
+      <UiButton
+        v-if="!user"
+        class="mr-3"
+        color="primary"
+        rounded="lg"
+        :to="APP_ROUTES.login"
+        variant="soft"
+      >
         Entrar
       </UiButton>
     </UiAppBar>

@@ -13,11 +13,21 @@ export function formatCurrency(
   }).format(Number(value))
 }
 
-export function formatReferencePrice(value: number | string | null | undefined): string {
+export function formatUnitPrice(value: number | string | null | undefined): string {
   return formatCurrency(value, {
     minimumFractionDigits: 4,
     maximumFractionDigits: 4,
   })
+}
+
+export const formatReferencePrice = formatUnitPrice
+
+export function getTodayDateString(): string {
+  const d = new Date()
+  const year = d.getFullYear()
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
 export function formatDate(
@@ -25,7 +35,21 @@ export function formatDate(
   options?: Intl.DateTimeFormatOptions,
 ): string {
   if (!date) return '-'
-  const d = typeof date === 'string' ? new Date(date) : date
+
+  let d: Date
+  if (typeof date === 'string') {
+    const trimmed = date.trim()
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
+    if (match) {
+      const [, y, m, day] = match
+      d = new Date(Number(y), Number(m) - 1, Number(day), 12, 0, 0)
+    } else {
+      d = new Date(trimmed)
+    }
+  } else {
+    d = date
+  }
+
   if (isNaN(d.getTime())) return '-'
   return new Intl.DateTimeFormat('pt-BR', options ?? { dateStyle: 'short' }).format(d)
 }
@@ -61,6 +85,10 @@ export function slugify(text: string): string {
 
 export const formatDemandType = (type: string) => {
   return type === 'consumption' ? 'Consumo' : 'Permanente'
+}
+
+export const formatDemandModality = (modality?: string | null) => {
+  return modality === 'bidding' ? 'Pregão' : 'Dispensa'
 }
 
 export function formatCpf(value: string): string {
@@ -230,6 +258,7 @@ export function validateOfferOpeningRules(
   offerTimeStr?: string | null,
   disputeDateStr?: string | null,
   now = new Date(),
+  isHistorical = false,
 ): string | null {
   if (!offerDateStr || !offerDateStr.trim()) {
     return 'A data de abertura das ofertas é obrigatória.'
@@ -239,7 +268,7 @@ export function validateOfferOpeningRules(
   }
 
   const time = offerTimeStr.trim()
-  if (time < '08:00' || time > '18:00') {
+  if (!isHistorical && (time < '08:00' || time > '18:00')) {
     return 'A hora de abertura das ofertas deve estar entre 08:00 e 18:00.'
   }
 
@@ -251,11 +280,13 @@ export function validateOfferOpeningRules(
     return 'A data de abertura das ofertas é inválida.'
   }
 
-  const diffDaysFromToday = Math.round(
-    (offerDate.getTime() - todayDate.getTime()) / (1000 * 60 * 60 * 24),
-  )
-  if (diffDaysFromToday < 5) {
-    return 'A data de abertura das ofertas deve ser pelo menos 5 dias após hoje.'
+  if (!isHistorical) {
+    const diffDaysFromToday = Math.round(
+      (offerDate.getTime() - todayDate.getTime()) / (1000 * 60 * 60 * 24),
+    )
+    if (diffDaysFromToday < 5) {
+      return 'A data de abertura das ofertas deve ser pelo menos 5 dias após hoje.'
+    }
   }
 
   if (disputeDateStr && disputeDateStr.trim()) {
@@ -264,11 +295,15 @@ export function validateOfferOpeningRules(
       : disputeDateStr.trim()
     const disputeDate = new Date(`${disputeOnlyDate}T00:00:00`)
     if (!isNaN(disputeDate.getTime())) {
-      const diffDaysBeforeDispute = Math.round(
-        (disputeDate.getTime() - offerDate.getTime()) / (1000 * 60 * 60 * 24),
-      )
-      if (diffDaysBeforeDispute < 3) {
-        return 'A data de abertura das ofertas deve ser pelo menos 3 dias antes da data da disputa.'
+      if (!isHistorical) {
+        const diffDaysBeforeDispute = Math.round(
+          (disputeDate.getTime() - offerDate.getTime()) / (1000 * 60 * 60 * 24),
+        )
+        if (diffDaysBeforeDispute < 3) {
+          return 'A data de abertura das ofertas deve ser pelo menos 3 dias antes da data da disputa.'
+        }
+      } else if (offerDate.getTime() > disputeDate.getTime()) {
+        return 'A data de abertura das ofertas não pode ser posterior à data da disputa.'
       }
     }
   }

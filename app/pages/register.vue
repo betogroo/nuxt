@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { useZodForm } from '~/composables/useZodForm'
   import { registerSchema } from '~/schemas/forms/auth'
+  import { APP_ROUTES } from '~/utils/routes'
   definePageMeta({ layout: 'auth' })
   const { user, signUp: register, getRedirectUrl } = useAuth()
   const loading = ref(false)
@@ -86,7 +87,7 @@
 
     <p class="text-center text-body-2 text-medium-emphasis mt-5 mb-0">
       Já tem uma conta?
-      <NuxtLink class="text-primary font-weight-medium text-decoration-none" to="/login">
+      <NuxtLink class="text-primary font-weight-medium text-decoration-none" :to="APP_ROUTES.login">
         Entrar
       </NuxtLink>
     </p>

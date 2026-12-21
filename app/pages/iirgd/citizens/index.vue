@@ -54,8 +54,7 @@
   })
 
   const isAddModalOpen = ref(false)
-  const isSaving = ref(false)
-  const saveError = ref('')
+  const { isSaving, error: saveError, run: runSave } = useSaveState()
 
   const { errors, defineField, resetForm, handleSubmit, setFieldValue } = useZodForm(
     iirgdCitizenFormSchema,
@@ -99,26 +98,23 @@
   }
 
   const onSubmit = handleSubmit(async (values) => {
-    isSaving.value = true
-    saveError.value = ''
-    try {
-      await createCitizen({
-        name: formatCitizenName(values.name),
-        rg: !values.is_other_state && values.rg ? padAndFormatRg(values.rg, true) : null,
-        other_document:
-          values.is_other_state && values.other_document
-            ? values.other_document.trim().toUpperCase()
-            : null,
-        cpf: values.cpf ? formatCpf(values.cpf) : null,
-      })
-      isAddModalOpen.value = false
-      toast.success('Cidadão cadastrado com sucesso!')
-      await refresh()
-    } catch (e: unknown) {
-      saveError.value = e instanceof Error ? e.message : 'Erro ao salvar.'
-    } finally {
-      isSaving.value = false
-    }
+    await runSave(
+      async () => {
+        await createCitizen({
+          name: formatCitizenName(values.name),
+          rg: !values.is_other_state && values.rg ? padAndFormatRg(values.rg, true) : null,
+          other_document:
+            values.is_other_state && values.other_document
+              ? values.other_document.trim().toUpperCase()
+              : null,
+          cpf: values.cpf ? formatCpf(values.cpf) : null,
+        })
+        isAddModalOpen.value = false
+        toast.success('Cidadão cadastrado com sucesso!')
+        await refresh()
+      },
+      { fallbackMessage: 'Erro ao salvar.' },
+    )
   })
 </script>
 
@@ -172,10 +168,43 @@
         :items="citizens || []"
         :loading="pending"
       >
+        <template #empty>
+          <UiEmptyState
+            compact
+            :description="
+              searchQuery.trim()
+                ? 'Verifique o Nome, RG ou CPF informado ou limpe a busca.'
+                : 'Cadastre um novo cidadão para iniciar o histórico de solicitações.'
+            "
+            icon="usersGroup"
+            title="Nenhum cidadão encontrado"
+          >
+            <UiButton
+              v-if="searchQuery.trim()"
+              color="secondary"
+              prepend-icon="clear"
+              size="xs"
+              variant="soft"
+              @click="searchQuery = ''"
+            >
+              Limpar busca
+            </UiButton>
+            <UiButton
+              color="primary"
+              prepend-icon="add"
+              size="xs"
+              variant="solid"
+              @click="openAddModal"
+            >
+              Adicionar Cidadão
+            </UiButton>
+          </UiEmptyState>
+        </template>
+
         <template #item-name="{ item }">
           <NuxtLink
             class="text-decoration-none text-primary font-weight-bold"
-            :to="`/iirgd/citizens/${item.id}`"
+            :to="APP_ROUTES.iirgd.citizenDetail(item.id)"
           >
             {{ formatCitizenName(item.name) }}
           </NuxtLink>

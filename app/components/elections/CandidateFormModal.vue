@@ -28,15 +28,18 @@
   const isOpen = ref(false)
   const isEditing = ref(false)
   const candidateId = ref<string | null>(null)
-  const isSaving = ref(false)
-  const formError = ref<string | null>(null)
+  const { isSaving, error: formError, run: runSave } = useSaveState()
 
   // Form fields
   const name = ref('')
   const candidateNumber = ref('')
   const photoUrl = ref('')
-  const selectedFile = ref<File | null>(null)
-  const previewUrl = ref('')
+  const {
+    file: selectedFile,
+    previewUrl,
+    select: selectPreviewFile,
+    clear: clearPreviewFile,
+  } = useFilePreview()
 
   // Field validation errors
   const errors = ref<{
@@ -64,38 +67,27 @@
         return
       }
 
-      selectedFile.value = file
-      previewUrl.value = URL.createObjectURL(file)
+      selectPreviewFile(file)
       errors.value.photo_url = undefined
     } else {
-      selectedFile.value = null
-      previewUrl.value = ''
+      clearPreviewFile()
     }
   }
 
   const randomizePhoto = () => {
-    if (previewUrl.value && selectedFile.value) {
-      URL.revokeObjectURL(previewUrl.value)
-    }
-    selectedFile.value = null
-    previewUrl.value = ''
+    clearPreviewFile()
     photoUrl.value = generateRandomPhotoUrl(candidateNumber.value || undefined)
   }
 
   const clearPhoto = () => {
-    if (previewUrl.value && selectedFile.value) {
-      URL.revokeObjectURL(previewUrl.value)
-    }
-    selectedFile.value = null
-    previewUrl.value = ''
+    clearPreviewFile()
     photoUrl.value = ''
   }
 
   const open = (candidate?: CandidateRow) => {
-    formError.value = null
+    formError.value = ''
     errors.value = {}
-    selectedFile.value = null
-    previewUrl.value = ''
+    clearPreviewFile()
 
     if (candidate) {
       isEditing.value = true
@@ -115,9 +107,7 @@
   }
 
   const close = () => {
-    if (previewUrl.value && selectedFile.value) {
-      URL.revokeObjectURL(previewUrl.value)
-    }
+    clearPreviewFile()
     isOpen.value = false
   }
 
@@ -129,7 +119,7 @@
 
   const validate = (): boolean => {
     errors.value = {}
-    formError.value = null
+    formError.value = ''
 
     const schema = createCandidateSchema(digits.value)
     const result = schema.safeParse({
@@ -154,38 +144,35 @@
   const handleSubmit = async () => {
     if (!validate()) return
 
-    isSaving.value = true
-    formError.value = null
+    await runSave(
+      async () => {
+        const finalName = props.isUppercase ? name.value.trim().toUpperCase() : name.value.trim()
+        const payload: CandidateInput = {
+          name: finalName,
+          candidate_number: candidateNumber.value.trim(),
+          photo_url: selectedFile.value ? null : photoUrl.value.trim() || null,
+          photo_file: selectedFile.value,
+        }
 
-    try {
-      const finalName = props.isUppercase ? name.value.trim().toUpperCase() : name.value.trim()
-      const payload: CandidateInput = {
-        name: finalName,
-        candidate_number: candidateNumber.value.trim(),
-        photo_url: selectedFile.value ? null : photoUrl.value.trim() || null,
-        photo_file: selectedFile.value,
-      }
+        if (isEditing.value && candidateId.value) {
+          await updateCandidate(candidateId.value, {
+            ...payload,
+            election_id: props.electionId,
+          })
+          toast.success('Candidato atualizado com sucesso!')
+        } else {
+          await createCandidate(props.electionId, payload)
+          toast.success('Candidato cadastrado com sucesso!')
+        }
 
-      if (isEditing.value && candidateId.value) {
-        await updateCandidate(candidateId.value, {
-          ...payload,
-          election_id: props.electionId,
-        })
-        toast.success('Candidato atualizado com sucesso!')
-      } else {
-        await createCandidate(props.electionId, payload)
-        toast.success('Candidato cadastrado com sucesso!')
-      }
-
-      emit('saved')
-      close()
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Falha ao salvar candidato.'
-      formError.value = msg
-      toast.error(msg)
-    } finally {
-      isSaving.value = false
-    }
+        emit('saved')
+        close()
+      },
+      {
+        fallbackMessage: 'Falha ao salvar candidato.',
+        onError: (_err, message) => toast.error(message),
+      },
+    )
   }
 
   defineExpose({

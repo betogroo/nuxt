@@ -204,7 +204,7 @@
 
         <UiDivider class="mb-3" />
 
-        <UiRow dense>
+        <UiRow density="compact">
           <UiCol cols="12" sm="3">
             <div class="text-caption text-medium-emphasis font-weight-bold text-uppercase">
               Data da Eleição
@@ -236,7 +236,7 @@
 
       <!-- CONTEÚDO: RELATÓRIO INICIAL (ZERÉSIMA) -->
       <div v-if="reportType === 'initial'" data-testid="initial-report-content">
-        <UiRow class="mb-4" dense>
+        <UiRow class="mb-4" density="compact">
           <UiCol cols="6" sm="3">
             <UiCard class="pa-3 text-center" variant="outline">
               <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis">
@@ -350,7 +350,7 @@
 
       <!-- CONTEÚDO: RELATÓRIO FINAL DE APURAÇÃO -->
       <div v-else data-testid="final-report-content">
-        <UiRow class="mb-4" dense>
+        <UiRow class="mb-4" density="compact">
           <UiCol cols="6" sm="3">
             <UiCard class="pa-3 text-center" variant="outline">
               <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis">

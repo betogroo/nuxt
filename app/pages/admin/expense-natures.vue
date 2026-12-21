@@ -145,7 +145,7 @@
               variant="soft"
               @click="refresh"
             />
-            <UiButton color="primary" prepend-icon="add" @click="openAddModal"
+            <UiButton color="primary" prepend-icon="add" size="sm" @click="openAddModal"
               >Nova Natureza</UiButton
             >
           </div>
@@ -161,6 +161,44 @@
           :items="expenseNatures || []"
           :loading="pending"
         >
+          <template #empty>
+            <UiEmptyState
+              compact
+              :description="
+                searchQuery.trim()
+                  ? 'Nenhuma natureza corresponde ao termo pesquisado.'
+                  : 'Cadastre as naturezas de despesa utilizadas no catálogo de produtos.'
+              "
+              icon="finances"
+              title="Nenhuma natureza de despesa encontrada"
+            >
+              <UiButton
+                v-if="searchQuery.trim()"
+                color="secondary"
+                prepend-icon="clear"
+                size="xs"
+                variant="soft"
+                @click="
+                  () => {
+                    searchQuery = ''
+                    handleSearch('')
+                  }
+                "
+              >
+                Limpar busca
+              </UiButton>
+              <UiButton
+                color="primary"
+                prepend-icon="add"
+                size="xs"
+                variant="solid"
+                @click="openAddModal"
+              >
+                Nova Natureza
+              </UiButton>
+            </UiEmptyState>
+          </template>
+
           <template #item-id="{ item }">
             <UiChip v-if="item.id" color="info" label size="sm" variant="soft">
               {{ item.id }}
@@ -241,10 +279,11 @@
         </div>
         <div v-else>
           <UiCard>
-            <div class="d-flex flex-column align-center py-10 text-medium-emphasis">
-              <UiIcon class="mb-3" name="success" size="40" />
-              <span class="text-body-2">Nenhuma natureza pendente no momento.</span>
-            </div>
+            <UiEmptyState
+              color="success"
+              icon="success"
+              title="Nenhuma natureza pendente no momento."
+            />
           </UiCard>
         </div>
       </UiExpandTransition>

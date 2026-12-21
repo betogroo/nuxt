@@ -1,5 +1,16 @@
 import type { NavTarget, NavGroup, UserRole } from '~/types/route-meta'
+import type { IconName } from '~/components/ui/icons'
 import { ROLES } from '~/constants/roles'
+import { hasAnyRole } from '~/utils/permissions'
+
+export type NavWorkspaceId = 'management' | 'iirgd' | 'elections' | 'schools' | 'admin'
+
+export interface NavWorkspaceMeta {
+  id: NavWorkspaceId
+  label: string
+  icon: IconName
+  section: NavSection
+}
 
 export interface NavLinkMeta {
   path: string
@@ -33,6 +44,7 @@ const GROUP_LABELS: Record<NavGroup, string> = {
   management: 'Gestão',
   iirgd: 'IIRGD',
   elections: 'Eleições',
+  schools: 'Escola',
   admin: 'Administração',
   info: '',
 }
@@ -42,8 +54,9 @@ const GROUP_ORDER: Record<NavGroup, number> = {
   management: 1,
   iirgd: 2,
   elections: 3,
-  admin: 4,
-  info: 5,
+  schools: 4,
+  admin: 5,
+  info: 6,
 }
 
 const SUBGROUP_DEFINITIONS: Record<string, { label: string; icon: string }> = {
@@ -55,6 +68,33 @@ const SUBGROUP_DEFINITIONS: Record<string, { label: string; icon: string }> = {
     label: 'Configurações & Sistema',
     icon: 'settings',
   },
+}
+
+const WORKSPACE_DEFINITIONS: Record<NavWorkspaceId, { label: string; icon: IconName }> = {
+  management: {
+    label: 'Compras & Licitações',
+    icon: 'recordsList',
+  },
+  iirgd: {
+    label: 'IIRGD',
+    icon: 'userBadge',
+  },
+  elections: {
+    label: 'Eleições',
+    icon: 'vote',
+  },
+  schools: {
+    label: 'Escola',
+    icon: 'school',
+  },
+  admin: {
+    label: 'Administração',
+    icon: 'settings',
+  },
+}
+
+const isWorkspaceGroup = (group: NavGroup): group is NavWorkspaceId => {
+  return group in WORKSPACE_DEFINITIONS
 }
 
 export const useNavLinks = () => {
@@ -88,7 +128,7 @@ export const useNavLinks = () => {
 
   /** Filter links by the current user's role */
   const forRole = (links: NavLinkMeta[]) =>
-    links.filter((l) => l.roles.length === 0 || l.roles.includes(userRole.value))
+    links.filter((l) => l.roles.length === 0 || hasAnyRole(userRole.value, l.roles))
 
   /** Filter links by nav target */
   const forTarget = (target: NavTarget) =>
@@ -153,11 +193,75 @@ export const useNavLinks = () => {
     })
   })
 
+  /** Available workspaces derived from permitted drawer sections */
+  const availableWorkspaces = computed<NavWorkspaceMeta[]>(() => {
+    return drawerSections.value
+      .filter((section): section is NavSection & { group: NavWorkspaceId } =>
+        isWorkspaceGroup(section.group),
+      )
+      .map((section) => {
+        const def = WORKSPACE_DEFINITIONS[section.group]
+        return {
+          id: section.group,
+          label: def.label,
+          icon: def.icon,
+          section,
+        }
+      })
+  })
+
+  /** Resolves which workspace owns the given path (supports exact and nested sub-routes) */
+  const resolveWorkspaceForPath = (currentPath: string): NavWorkspaceId | null => {
+    const normalized = currentPath.replace(/\/+$/, '') || '/'
+
+    let bestMatch: { workspace: NavWorkspaceId; length: number } | null = null
+
+    for (const ws of availableWorkspaces.value) {
+      const allWsLinks = [
+        ...ws.section.directLinks,
+        ...ws.section.subgroups.flatMap((sg) => sg.links),
+      ]
+      for (const link of allWsLinks) {
+        const linkPath = link.path.replace(/\/+$/, '') || '/'
+        const isExact = normalized === linkPath
+        const isPrefix = linkPath !== '/' && normalized.startsWith(`${linkPath}/`)
+        if (isExact || isPrefix) {
+          if (!bestMatch || linkPath.length > bestMatch.length) {
+            bestMatch = { workspace: ws.id, length: linkPath.length }
+          }
+        }
+      }
+    }
+
+    return bestMatch?.workspace || null
+  }
+
+  /** Returns drawer sections filtered to the selected workspace (preserving public & info links) */
+  const getDrawerSectionsForWorkspace = (workspaceId: NavWorkspaceId | null): NavSection[] => {
+    if (availableWorkspaces.value.length <= 1 || !workspaceId) {
+      return drawerSections.value
+    }
+
+    return drawerSections.value.filter(
+      (section) =>
+        section.group === 'public' || section.group === workspaceId || section.group === 'info',
+    )
+  }
+
   /** Cards for the home page quick-access section */
   const homeLinks = forTarget('home')
 
   /** Shortcut buttons for the admin dashboard */
   const adminShortcuts = forTarget('admin-shortcuts')
 
-  return { drawerLinks, drawerByGroup, drawerSections, homeLinks, adminShortcuts }
+  return {
+    drawerLinks,
+    drawerByGroup,
+    drawerSections,
+    availableWorkspaces,
+    resolveWorkspaceForPath,
+    getDrawerSectionsForWorkspace,
+    homeLinks,
+    adminShortcuts,
+  }
 }

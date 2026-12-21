@@ -4,6 +4,8 @@
 
 export type BidStatus = 'classified' | 'disqualified'
 
+export const DISQUALIFICATION_REASON_ABOVE_REFERENCE = 'Valor ofertado acima do valor referencial.'
+
 export interface BidItem {
   amount: number | string
   status?: BidStatus | string | null
@@ -13,9 +15,19 @@ export interface BidItem {
 }
 
 /**
- * Compara dois lances por valor crescente e, em caso de empate, pela ordem de cadastro (o mais antigo vence).
+ * Compara dois lances:
+ * 1. Lances desclassificados são sempre posicionados no final.
+ * 2. Compara por valor crescente (menor valor primeiro).
+ * 3. Em caso de empate, pela ordem de cadastro (o mais antigo vence).
  */
 export function compareBids(a: BidItem, b: BidItem): number {
+  const isDisqualifiedA = a.status === 'disqualified'
+  const isDisqualifiedB = b.status === 'disqualified'
+
+  if (isDisqualifiedA !== isDisqualifiedB) {
+    return isDisqualifiedA ? 1 : -1
+  }
+
   const amountA = Number(a.amount)
   const amountB = Number(b.amount)
 
@@ -59,19 +71,43 @@ export function getWinningBid<T extends BidItem>(bids: T[] | null | undefined): 
   return winningBid
 }
 
+export interface FormatBidStatusOptions {
+  isWinning?: boolean
+  isDisputeClosed?: boolean
+}
+
 /**
  * Formata o rótulo de exibição do status do lance.
+ * - 'disqualified' -> 'Desclassificado'
+ * - Caso isWinning seja false (demais lances válidos após o 1º colocado):
+ *   - isDisputeClosed === true -> 'Não Vencedor'
+ *   - Caso contrário -> 'Apto'
+ * - Caso contrário (1º colocado / vencedor ou padrão) -> 'Classificado'
  */
-export function formatBidStatus(status?: string | null): string {
+export function formatBidStatus(status?: string | null, options?: FormatBidStatusOptions): string {
   if (status === 'disqualified') return 'Desclassificado'
+  if (options?.isWinning === false) {
+    return options?.isDisputeClosed ? 'Não Vencedor' : 'Apto'
+  }
   return 'Classificado'
 }
 
 /**
  * Retorna a cor semântica correspondente ao status do lance.
+ * - 'disqualified' -> 'error'
+ * - isWinning === false:
+ *   - isDisputeClosed === true -> 'default'
+ *   - Caso contrário -> 'info'
+ * - Caso contrário -> 'success'
  */
-export function getBidStatusColor(status?: string | null): 'error' | 'success' {
+export function getBidStatusColor(
+  status?: string | null,
+  options?: FormatBidStatusOptions,
+): 'error' | 'success' | 'info' | 'default' {
   if (status === 'disqualified') return 'error'
+  if (options?.isWinning === false) {
+    return options?.isDisputeClosed ? 'default' : 'info'
+  }
   return 'success'
 }
 
@@ -101,13 +137,32 @@ export interface ItemDisputeResult<T extends BidItem = BidItem> {
 
 /**
  * Apura o resultado do item na disputa:
+ * - 'cancelled' (Empenho cancelado): o item torna-se automaticamente Fracassado.
  * - 'deserted' (Deserto): nenhum lance registrado (0 lances).
  * - 'failed' (Fracassado): lances registrados, mas todos foram desclassificados.
  * - 'winner' (Vencedor): possui pelo menos um lance classificado (o menor valor vence).
  */
 export function getItemDisputeResult<
-  T extends BidItem & { suppliers?: { company_name?: string; name?: string } | null },
->(item: { quantity?: number | null; demand_product_bids?: T[] | null }): ItemDisputeResult<T> {
+  T extends BidItem & {
+    supplier_name_snapshot?: string | null
+    suppliers?: { company_name?: string; name?: string } | null
+  },
+>(item: {
+  quantity?: number | null
+  execution_status?: string | null
+  demand_product_bids?: T[] | null
+}): ItemDisputeResult<T> {
+  if (item.execution_status === 'cancelled') {
+    return {
+      outcome: 'failed',
+      label: 'Fracassado',
+      color: 'error',
+      winningBid: null,
+      winningAmount: 0,
+      totalFinal: 0,
+    }
+  }
+
   const bids = item.demand_product_bids || []
   if (!bids.length) {
     return {
@@ -130,13 +185,17 @@ export function getItemDisputeResult<
 
   const numericAmount = Number(winning.amount) || 0
   const qty = Number(item.quantity) || 1
+  const snapshotName = winning.supplier_name_snapshot?.trim() || null
   return {
     outcome: 'winner',
     label: 'Vencedor',
     color: 'success',
     winningBid: winning,
     winnerSupplierName:
-      winning.suppliers?.company_name || winning.suppliers?.name || 'Fornecedor Vencedor',
+      snapshotName ||
+      winning.suppliers?.company_name ||
+      winning.suppliers?.name ||
+      'Fornecedor Vencedor',
     winningAmount: numericAmount,
     totalFinal: numericAmount * qty,
   }

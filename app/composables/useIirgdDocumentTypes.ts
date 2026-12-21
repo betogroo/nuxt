@@ -1,7 +1,21 @@
 import type { Database } from '~/types/database.types'
+import {
+  PENDING_ITEM_FLAGS,
+  buildApprovePayload,
+  registerPendingItem,
+} from '~/utils/pendingCatalog'
 
 export type IirgdDocumentTypeRow = Database['public']['Tables']['iirgd_document_types']['Row']
 export type IirgdDocumentTypeInsert = Database['public']['Tables']['iirgd_document_types']['Insert']
+
+export interface IirgdDocumentTypeWithStats extends IirgdDocumentTypeRow {
+  usage_count: number
+  is_frequent: boolean
+}
+
+interface RawDocumentTypeWithCount extends IirgdDocumentTypeRow {
+  iirgd_demands?: { count: number }[] | null
+}
 
 export const useIirgdDocumentTypes = () => {
   const supabase = useSupabaseClient<Database>()
@@ -20,6 +34,7 @@ export const useIirgdDocumentTypes = () => {
       .select('*', { count: 'exact' })
       .eq('is_pending', false)
       .order('name', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, to)
 
     if (searchQuery) {
@@ -55,6 +70,56 @@ export const useIirgdDocumentTypes = () => {
     return (data || []) as IirgdDocumentTypeRow[]
   }
 
+  const fetchActiveDocumentTypesByUsage = async (): Promise<IirgdDocumentTypeWithStats[]> => {
+    const { data, error } = await supabase
+      .from('iirgd_document_types')
+      .select('*, iirgd_demands(count)')
+      .eq('is_active', true)
+      .eq('is_pending', false)
+
+    if (error) throw error
+
+    const rows: IirgdDocumentTypeWithStats[] = (
+      (data as unknown as RawDocumentTypeWithCount[]) || []
+    ).map((row) => {
+      const countArr = row.iirgd_demands
+      const usageCount =
+        Array.isArray(countArr) && countArr.length > 0 && typeof countArr[0]?.count === 'number'
+          ? countArr[0].count
+          : 0
+      return {
+        id: row.id,
+        name: row.name,
+        is_active: row.is_active,
+        is_pending: row.is_pending,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        usage_count: usageCount,
+        is_frequent: false,
+      }
+    })
+
+    rows.sort((a, b) => {
+      if (b.usage_count !== a.usage_count) {
+        return b.usage_count - a.usage_count
+      }
+      return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })
+    })
+
+    const TOP_FREQUENT_LIMIT = 3
+    let frequentAssigned = 0
+    for (const item of rows) {
+      if (item.usage_count > 0 && frequentAssigned < TOP_FREQUENT_LIMIT) {
+        item.is_frequent = true
+        frequentAssigned++
+      } else {
+        break
+      }
+    }
+
+    return rows
+  }
+
   const createDocumentType = async (payload: IirgdDocumentTypeInsert) => {
     const { error, data } = await supabase
       .from('iirgd_document_types')
@@ -71,17 +136,20 @@ export const useIirgdDocumentTypes = () => {
    * It is stored as pending/inactive so an admin can review it later.
    */
   const createPendingDocumentType = async (name: string) => {
-    const { error, data } = await supabase
-      .from('iirgd_document_types')
-      .insert({ name: name.trim(), is_pending: true, is_active: false })
-      .select()
-      .single()
-    if (error) throw error
-    await logAction(
-      'CREATE_PENDING_IIRGD_DOCUMENT_TYPE',
-      `Usuário sugeriu novo tipo de documento IIRGD: ${data.name}`,
+    return registerPendingItem<IirgdDocumentTypeRow>(
+      () =>
+        supabase
+          .from('iirgd_document_types')
+          .insert({ name: name.trim(), ...PENDING_ITEM_FLAGS })
+          .select()
+          .single(),
+      async (row) => {
+        await logAction(
+          'CREATE_PENDING_IIRGD_DOCUMENT_TYPE',
+          `Usuário sugeriu novo tipo de documento IIRGD: ${row.name}`,
+        )
+      },
     )
-    return data
   }
 
   const updateDocumentType = async (id: string, payload: { name: string; is_active: boolean }) => {
@@ -116,7 +184,7 @@ export const useIirgdDocumentTypes = () => {
   const approvePendingDocumentType = async (item: IirgdDocumentTypeRow, newName: string) => {
     const { error } = await supabase
       .from('iirgd_document_types')
-      .update({ name: newName, is_pending: false, is_active: true })
+      .update(buildApprovePayload(newName))
       .eq('id', item.id)
 
     if (error) throw error
@@ -153,6 +221,7 @@ export const useIirgdDocumentTypes = () => {
     fetchDocumentTypes,
     fetchPendingDocumentTypes,
     fetchAllActiveDocumentTypes,
+    fetchActiveDocumentTypesByUsage,
     createDocumentType,
     createPendingDocumentType,
     updateDocumentType,

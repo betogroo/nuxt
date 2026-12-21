@@ -28,10 +28,13 @@ describe('useSuppliers', () => {
     expect(composable.fetchAllActiveSuppliers).toBeDefined()
     expect(composable.fetchSupplierById).toBeDefined()
     expect(composable.fetchSupplierWonDemands).toBeDefined()
+    expect(composable.fetchSupplierWonProductsDetailed).toBeDefined()
     expect(composable.createSupplier).toBeDefined()
     expect(composable.createSupplierFast).toBeDefined()
     expect(composable.updateSupplier).toBeDefined()
     expect(composable.toggleSupplierStatus).toBeDefined()
+    expect(composable.checkExistingSuppliersByCnpjs).toBeDefined()
+    expect(composable.createSuppliersBatch).toBeDefined()
   })
 
   describe('fetchSupplierById', () => {
@@ -110,10 +113,13 @@ describe('useSuppliers', () => {
 
       expect(result).toEqual({
         totalDemandsWon: 0,
+        totalDemandsParticipated: 0,
         totalItemsWon: 0,
+        totalItemsParticipated: 0,
         totalAmountWon: 0,
         averageDemandAmount: 0,
         demands: [],
+        participatedDemands: [],
       })
     })
 
@@ -277,6 +283,88 @@ describe('useSuppliers', () => {
       expect(result.demands[1].items_count).toBe(2)
     })
 
+    it('captures supplier_name_snapshot from winning bid and skips soft-deleted demands', async () => {
+      mockSupabaseClient.from.mockReturnValueOnce({
+        select: vi.fn().mockReturnValueOnce({
+          eq: vi.fn().mockResolvedValueOnce({
+            data: [
+              { demand_product_id: 'prod-1', amount: 25 },
+              { demand_product_id: 'prod-deleted', amount: 10 },
+            ],
+            error: null,
+          }),
+        }),
+      })
+
+      mockSupabaseClient.from.mockReturnValueOnce({
+        select: vi.fn().mockReturnValueOnce({
+          in: vi.fn().mockResolvedValueOnce({
+            data: [
+              {
+                id: 'prod-1',
+                demand_id: 'demand-1',
+                product_name_snapshot: 'Papel A4',
+                unit_name_snapshot: 'CX',
+                quantity: 2,
+                reference_price: 30,
+                demands: {
+                  id: 'demand-1',
+                  name: 'Demanda Abril',
+                  process_number: '001/2026',
+                  status: 'completed',
+                  type: 'consumption',
+                  dispute_date: '2026-04-10',
+                  deleted_at: null,
+                },
+                demand_product_bids: [
+                  {
+                    id: 'b-1',
+                    supplier_id: 'sup-1',
+                    supplier_name_snapshot: 'XXX ME',
+                    amount: 25,
+                    status: 'classified',
+                  },
+                ],
+              },
+              {
+                id: 'prod-deleted',
+                demand_id: 'demand-del',
+                product_name_snapshot: 'Item Excluído',
+                unit_name_snapshot: 'UN',
+                quantity: 1,
+                reference_price: 20,
+                demands: {
+                  id: 'demand-del',
+                  name: 'Demanda Excluída',
+                  process_number: '099/2026',
+                  status: 'planning',
+                  type: 'consumption',
+                  dispute_date: '2026-05-10',
+                  deleted_at: '2026-05-12T10:00:00Z',
+                },
+                demand_product_bids: [
+                  {
+                    id: 'b-2',
+                    supplier_id: 'sup-1',
+                    amount: 10,
+                    status: 'classified',
+                  },
+                ],
+              },
+            ],
+            error: null,
+          }),
+        }),
+      })
+
+      const { fetchSupplierWonDemands } = useSuppliers()
+      const result = await fetchSupplierWonDemands('sup-1')
+
+      expect(result.totalDemandsWon).toBe(1)
+      expect(result.demands[0].demand_id).toBe('demand-1')
+      expect(result.demands[0].supplier_name_snapshot).toBe('XXX ME')
+    })
+
     it('ignores disqualified bids when computing won items for a supplier', async () => {
       mockSupabaseClient.from.mockReturnValueOnce({
         select: vi.fn().mockReturnValueOnce({
@@ -323,6 +411,262 @@ describe('useSuppliers', () => {
       expect(result.totalDemandsWon).toBe(1)
       expect(result.totalItemsWon).toBe(1)
       expect(result.totalAmountWon).toBe(50)
+    })
+
+    it('includes participated demands without winning in participatedDemands with zero extra requests', async () => {
+      mockSupabaseClient.from.mockReturnValueOnce({
+        select: vi.fn().mockReturnValueOnce({
+          eq: vi.fn().mockResolvedValueOnce({
+            data: [
+              { demand_product_id: 'prod-won', amount: 20 },
+              { demand_product_id: 'prod-lost', amount: 35 },
+              { demand_product_id: 'prod-disq', amount: 15 },
+            ],
+            error: null,
+          }),
+        }),
+      })
+
+      mockSupabaseClient.from.mockReturnValueOnce({
+        select: vi.fn().mockReturnValueOnce({
+          in: vi.fn().mockResolvedValueOnce({
+            data: [
+              {
+                id: 'prod-won',
+                demand_id: 'demand-won',
+                product_name_snapshot: 'Papel A4',
+                unit_name_snapshot: 'CX',
+                quantity: 2,
+                reference_price: 30,
+                demands: {
+                  id: 'demand-won',
+                  name: 'Demanda Vencida',
+                  process_number: '010/2026',
+                  status: 'completed',
+                  type: 'consumption',
+                  dispute_date: '2026-10-01',
+                },
+                demand_product_bids: [
+                  {
+                    id: 'b-1',
+                    supplier_id: 'sup-1',
+                    supplier_name_snapshot: 'ANTIGA LTDA',
+                    amount: 20,
+                    status: 'classified',
+                  },
+                ],
+              },
+              {
+                id: 'prod-lost',
+                demand_id: 'demand-lost',
+                product_name_snapshot: 'Notebook',
+                unit_name_snapshot: 'UN',
+                quantity: 1,
+                reference_price: 4000,
+                demands: {
+                  id: 'demand-lost',
+                  name: 'Demanda Perdida',
+                  process_number: '011/2026',
+                  status: 'completed',
+                  type: 'permanente',
+                  dispute_date: '2026-11-01',
+                },
+                demand_product_bids: [
+                  {
+                    id: 'b-2',
+                    supplier_id: 'sup-1',
+                    supplier_name_snapshot: 'ANTIGA LTDA',
+                    amount: 3900,
+                    status: 'classified',
+                  },
+                  {
+                    id: 'b-3',
+                    supplier_id: 'sup-winner',
+                    amount: 3500,
+                    status: 'classified',
+                  },
+                ],
+              },
+              {
+                id: 'prod-disq',
+                demand_id: 'demand-lost',
+                product_name_snapshot: 'Monitor',
+                unit_name_snapshot: 'UN',
+                quantity: 1,
+                reference_price: 1000,
+                demands: {
+                  id: 'demand-lost',
+                  name: 'Demanda Perdida',
+                  process_number: '011/2026',
+                  status: 'completed',
+                  type: 'permanente',
+                  dispute_date: '2026-11-01',
+                },
+                demand_product_bids: [
+                  {
+                    id: 'b-4',
+                    supplier_id: 'sup-1',
+                    amount: 800,
+                    status: 'disqualified',
+                  },
+                  {
+                    id: 'b-5',
+                    supplier_id: 'sup-winner',
+                    amount: 950,
+                    status: 'classified',
+                  },
+                ],
+              },
+            ],
+            error: null,
+          }),
+        }),
+      })
+
+      const { fetchSupplierWonDemands } = useSuppliers()
+      const result = await fetchSupplierWonDemands('sup-1')
+
+      // Only 2 database queries were executed
+      expect(mockSupabaseClient.from).toHaveBeenCalledTimes(2)
+
+      // Won demands summary remains focused on wins
+      expect(result.totalDemandsWon).toBe(1)
+      expect(result.totalItemsWon).toBe(1)
+      expect(result.demands).toHaveLength(1)
+      expect(result.demands[0].demand_id).toBe('demand-won')
+
+      // All participations include both won and lost demands
+      expect(result.totalDemandsParticipated).toBe(2)
+      expect(result.totalItemsParticipated).toBe(3)
+      expect(result.participatedDemands).toHaveLength(2)
+
+      const lostDemand = result.participatedDemands?.find((d) => d.demand_id === 'demand-lost')
+      expect(lostDemand).toBeDefined()
+      expect(lostDemand?.items_count).toBe(0)
+      expect(lostDemand?.did_win_any).toBe(false)
+      expect(lostDemand?.participated_items_count).toBe(2)
+      expect(lostDemand?.disqualified_items_count).toBe(1)
+      expect(lostDemand?.supplier_name_snapshot).toBe('ANTIGA LTDA')
+    })
+  })
+
+  describe('fetchSupplierWonProductsDetailed', () => {
+    it('should flatten won items into technical certificate item format', async () => {
+      mockSupabaseClient.from.mockReturnValueOnce({
+        select: vi.fn().mockReturnValueOnce({
+          eq: vi.fn().mockResolvedValueOnce({
+            data: [{ demand_product_id: 'prod-1', amount: 25 }],
+            error: null,
+          }),
+        }),
+      })
+
+      mockSupabaseClient.from.mockReturnValueOnce({
+        select: vi.fn().mockReturnValueOnce({
+          in: vi.fn().mockResolvedValueOnce({
+            data: [
+              {
+                id: 'prod-1',
+                demand_id: 'demand-1',
+                product_name_snapshot: 'Papel A4',
+                unit_name_snapshot: 'CX',
+                quantity: 4,
+                reference_price: 30,
+                demands: {
+                  id: 'demand-1',
+                  name: 'Demanda 1',
+                  process_number: '001/2026',
+                  contract_number: '10/2026',
+                  status: 'completed',
+                  type: 'consumption',
+                  dispute_date: '2026-09-01',
+                },
+                demand_product_bids: [
+                  { id: 'b-1', supplier_id: 'sup-1', amount: 25, status: 'classified' },
+                ],
+              },
+            ],
+            error: null,
+          }),
+        }),
+      })
+
+      const { fetchSupplierWonProductsDetailed } = useSuppliers()
+      const items = await fetchSupplierWonProductsDetailed('sup-1')
+
+      expect(items).toHaveLength(1)
+      expect(items[0]).toEqual({
+        id: 'prod-1',
+        product_name: 'Papel A4',
+        unit_name: 'CX',
+        quantity: 4,
+        unit_price: 25,
+        total_price: 100,
+        demand_id: 'demand-1',
+        demand_name: 'Demanda 1',
+        process_number: '001/2026',
+        contract_number: '10/2026',
+        bidding_notice_number: undefined,
+        internal_process_number: undefined,
+        dispute_date: '2026-09-01',
+      })
+    })
+  })
+
+  describe('checkExistingSuppliersByCnpjs', () => {
+    it('deve retornar mapa vazio se o array de CNPJs for vazio', async () => {
+      const { checkExistingSuppliersByCnpjs } = useSuppliers()
+      const res = await checkExistingSuppliersByCnpjs([])
+      expect(res.size).toBe(0)
+    })
+
+    it('deve consultar variantes e indexar por dígitos limpos', async () => {
+      const mockRows = [{ id: 's-1', cnpj: '00.000.000/0001-91', company_name: 'Alpha LTDA' }]
+
+      mockSupabaseClient.from.mockReturnValueOnce({
+        select: vi.fn().mockReturnValueOnce({
+          in: vi.fn().mockResolvedValueOnce({
+            data: mockRows,
+            error: null,
+          }),
+        }),
+      })
+
+      const { checkExistingSuppliersByCnpjs } = useSuppliers()
+      const res = await checkExistingSuppliersByCnpjs(['00000000000191'])
+
+      expect(mockSupabaseClient.from).toHaveBeenCalledWith('suppliers')
+      expect(res.has('00000000000191')).toBe(true)
+      expect(res.get('00000000000191')?.company_name).toBe('Alpha LTDA')
+    })
+  })
+
+  describe('createSuppliersBatch', () => {
+    it('deve formatar CNPJ, inserir no banco e registrar logAction', async () => {
+      const items = [{ cnpj: '00000000000191', company_name: 'Empresa Teste' }]
+      const createdRows = [
+        { id: 's-1', cnpj: '00.000.000/0001-91', company_name: 'Empresa Teste', is_active: true },
+      ]
+
+      mockSupabaseClient.from.mockReturnValueOnce({
+        insert: vi.fn().mockReturnValueOnce({
+          select: vi.fn().mockResolvedValueOnce({
+            data: createdRows,
+            error: null,
+          }),
+        }),
+      })
+
+      const { createSuppliersBatch } = useSuppliers()
+      const res = await createSuppliersBatch(items)
+
+      expect(mockSupabaseClient.from).toHaveBeenCalledWith('suppliers')
+      expect(res).toEqual(createdRows)
+      expect(mockLogAction).toHaveBeenCalledWith(
+        'CREATE_SUPPLIERS_BATCH',
+        '1 fornecedores cadastrados em lote',
+        'user-1',
+      )
     })
   })
 })

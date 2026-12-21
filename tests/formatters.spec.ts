@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest'
 import {
   formatCurrency,
   formatReferencePrice,
+  formatUnitPrice,
   formatDate,
   formatDateTime,
+  getTodayDateString,
   formatCnpj,
   slugify,
   formatCpf,
@@ -50,14 +52,18 @@ describe('Formatadores (utils/formatters.ts)', () => {
     })
   })
 
-  describe('formatReferencePrice', () => {
-    it('deve formatar com 4 casas decimais', () => {
-      const resultado = formatReferencePrice(12.3456)
+  describe('formatReferencePrice and formatUnitPrice', () => {
+    it('deve formatar com 4 casas decimais sem arredondar para 2 casas', () => {
+      const resultado = formatUnitPrice(12.3456)
       expect(resultado.replace(/\s/g, ' ')).toContain('12,3456')
+      expect(formatUnitPrice(25.5).replace(/\s/g, ' ')).toContain('25,5000')
+      expect(formatUnitPrice(0.005).replace(/\s/g, ' ')).toContain('0,0050')
     })
 
-    it('deve retornar "-" quando nulo', () => {
+    it('deve retornar "-" quando nulo ou inválido', () => {
+      expect(formatUnitPrice(null)).toBe('-')
       expect(formatReferencePrice(null)).toBe('-')
+      expect(formatUnitPrice('')).toBe('-')
     })
   })
 
@@ -67,6 +73,20 @@ describe('Formatadores (utils/formatters.ts)', () => {
       const res = formatDate(dateStr)
       expect(res).not.toBe('-')
       expect(res).toMatch(/\d{2}\/\d{2}\/\d{4}/)
+    })
+
+    it('deve formatar string de data YYYY-MM-DD sem regressão de dia por fuso horário', () => {
+      expect(formatDate('2026-03-18')).toBe('18/03/2026')
+      expect(formatDate('2026-01-01')).toBe('01/01/2026')
+      expect(formatDate('2026-12-31')).toBe('31/12/2026')
+    })
+
+    it('deve gerar string de data de hoje no formato YYYY-MM-DD', () => {
+      const today = getTodayDateString()
+      expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      const now = new Date()
+      const currentYear = now.getFullYear().toString()
+      expect(today.startsWith(currentYear)).toBe(true)
     })
 
     it('deve retornar "-" para data inválida ou nula', () => {
@@ -272,6 +292,18 @@ describe('Formatadores (utils/formatters.ts)', () => {
       )
       // 22 é exatamente 3 dias antes (válido)
       expect(validateOfferOpeningRules('2026-10-22', '10:00', '2026-10-25', fixedNow)).toBeNull()
+    })
+
+    it('quando isHistorical = true, deve permitir datas passadas e dispensar regra de 5 dias e horários estritos', () => {
+      // Data passada (2025-06-10) com disputa passada (2025-06-15) -> válido quando histórico
+      expect(
+        validateOfferOpeningRules('2025-06-10', '00:00', '2025-06-15', fixedNow, true),
+      ).toBeNull()
+
+      // Quando histórico, se abertura for posterior à disputa, deve rejeitar
+      expect(validateOfferOpeningRules('2025-06-20', '10:00', '2025-06-15', fixedNow, true)).toBe(
+        'A data de abertura das ofertas não pode ser posterior à data da disputa.',
+      )
     })
   })
 })

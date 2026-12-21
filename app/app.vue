@@ -8,6 +8,21 @@
 </template>
 
 <style>
+  @layer vuetify-core, vuetify-components, vuetify-overrides, vuetify-utilities, vuetify-final;
+
+  /* Blindagem global para .v-btn contra inversão de @layer (button { font: inherit }) no Vuetify 4 */
+  .v-btn {
+    font-size: var(--v-btn-size, 0.875rem) !important;
+    line-height: normal !important;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0.0178571429em;
+  }
+
+  .v-btn.v-btn--density-default:not(.v-btn--icon):not(.v-btn--stacked) {
+    height: var(--v-btn-height, 36px);
+  }
+
   /* Decoupled flexbox gap utilities */
   .gap-0 {
     gap: 0px !important;
@@ -62,8 +77,8 @@
 
   /* Tooltip High-Contrast Styling */
   .v-tooltip > .v-overlay__content {
-    background-color: #1e293b !important;
-    color: #ffffff !important;
+    background-color: rgb(var(--v-theme-on-surface-variant)) !important;
+    color: rgb(var(--v-theme-surface)) !important;
     font-size: 0.75rem !important;
     font-weight: 500 !important;
     line-height: 1.25 !important;
@@ -77,9 +92,9 @@
   }
 
   .v-theme--dark .v-tooltip > .v-overlay__content {
-    background-color: #334155 !important;
-    color: #f8fafc !important;
-    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    background-color: rgb(var(--v-theme-surface-variant)) !important;
+    color: rgb(var(--v-theme-on-surface-variant)) !important;
+    border: 1px solid rgba(var(--v-border-color), 0.18) !important;
   }
 
   /* Salvaguarda de Alto Contraste para .bg-surface-variant */

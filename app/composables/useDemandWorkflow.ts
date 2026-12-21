@@ -3,7 +3,9 @@ import type { Database } from '~/types/database.types'
 import type { DemandRow } from '~/composables/useDemands'
 import type { DemandProductRow } from '~/composables/useDemandProducts'
 import { splitDateTime, combineDateTime, validateOfferOpeningRules } from '~/utils/formatters'
+import { formatDemandStatus } from '~/utils/demandStatus'
 import { getItemDisputeResult } from '~/utils/bids'
+import { useToast } from '~/composables/useToast'
 
 export function useDemandWorkflow(
   demandId: string,
@@ -15,6 +17,7 @@ export function useDemandWorkflow(
     useDemands()
   const supabase = useSupabaseClient<Database>()
   const user = useSupabaseUser()
+  const toast = useToast()
 
   const statusList: Database['public']['Enums']['demand_status'][] = [
     'planning',
@@ -63,6 +66,7 @@ export function useDemandWorkflow(
     if (!prev) return
 
     revertModal.startSaving()
+    revertModal.error.value = ''
 
     try {
       await revertDemandStatus(demandId, prev as Database['public']['Enums']['demand_status'])
@@ -71,8 +75,11 @@ export function useDemandWorkflow(
       if (refreshItems) {
         await refreshItems()
       }
+      toast.success(`Demanda retornada para ${formatDemandStatus(prev)} com sucesso!`)
     } catch (err: unknown) {
-      revertModal.error.value = err instanceof Error ? err.message : String(err)
+      const msg = err instanceof Error ? err.message : String(err)
+      revertModal.error.value = msg
+      toast.error(msg)
     } finally {
       revertModal.stopSaving()
     }
@@ -87,8 +94,10 @@ export function useDemandWorkflow(
     try {
       await requestDemandReturn(demandId)
       await reloadDemand()
+      toast.success('Solicitação de retorno enviada com sucesso!')
     } catch (err: unknown) {
-      console.error(err)
+      const msg = err instanceof Error ? err.message : String(err)
+      toast.error(msg)
     } finally {
       isReturnRequesting.value = false
     }
@@ -130,6 +139,7 @@ export function useDemandWorkflow(
 
   const confirmAdvanceStatus = async () => {
     advanceModal.startSaving()
+    advanceModal.error.value = ''
 
     try {
       const payload: Partial<Database['public']['Tables']['demands']['Update']> = {}
@@ -167,6 +177,18 @@ export function useDemandWorkflow(
           )
         }
 
+        const itemsWithoutBidInterval = items.value.filter(
+          (i) => i.bid_interval == null || Number(i.bid_interval) <= 0 || !i.bid_interval_type,
+        )
+        if (itemsWithoutBidInterval.length > 0) {
+          const names = itemsWithoutBidInterval
+            .map((i) => i.product_name_snapshot || i.product?.name || 'Produto desconhecido')
+            .join(', ')
+          throw new Error(
+            `Informe o tipo e o valor do intervalo de lances de todos os produtos antes de avançar para o Aviso de Contratação. Pendentes: ${names}.`,
+          )
+        }
+
         // Bidding notice and dispute fields are optional when advancing to bidding_notice
         if (advanceModal.payload.value.bidding_notice_number?.trim()) {
           payload.bidding_notice_number = advanceModal.payload.value.bidding_notice_number.trim()
@@ -190,6 +212,8 @@ export function useDemandWorkflow(
             offerDate,
             offerTime,
             advanceModal.payload.value.dispute_date,
+            undefined,
+            Boolean(demand.value?.is_historical),
           )
           if (dateError) {
             throw new Error(dateError)
@@ -228,7 +252,13 @@ export function useDemandWorkflow(
           )
         }
 
-        const dateError = validateOfferOpeningRules(offerDate, offerTime, disputeDate)
+        const dateError = validateOfferOpeningRules(
+          offerDate,
+          offerTime,
+          disputeDate,
+          undefined,
+          Boolean(demand.value?.is_historical),
+        )
         if (dateError) {
           throw new Error(dateError)
         }
@@ -283,13 +313,17 @@ export function useDemandWorkflow(
         }
       }
 
+      const advancedStatusLabel = formatDemandStatus(targetStatus.value)
       advanceModal.close()
       await reloadDemand()
       if (refreshItems) {
         await refreshItems()
       }
+      toast.success(`Demanda avançada para ${advancedStatusLabel} com sucesso!`)
     } catch (err: unknown) {
-      advanceModal.error.value = err instanceof Error ? err.message : String(err)
+      const msg = err instanceof Error ? err.message : String(err)
+      advanceModal.error.value = msg
+      toast.error(msg)
     } finally {
       advanceModal.stopSaving()
     }

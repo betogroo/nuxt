@@ -14,6 +14,9 @@ const mockUpdateProduct = vi.fn().mockResolvedValue({})
 const mockRemoveProductUnit = vi.fn().mockResolvedValue({})
 const mockUpsertProductCharacteristic = vi.fn().mockResolvedValue({})
 const mockRemoveProductCharacteristic = vi.fn().mockResolvedValue({})
+const mockAddRealProduct = vi.fn().mockResolvedValue({})
+const mockUpdateRealProduct = vi.fn().mockResolvedValue({})
+const mockRemoveRealProduct = vi.fn().mockResolvedValue({})
 const mockToast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }
 const mockRefresh = vi.fn()
 
@@ -50,6 +53,15 @@ const buildProduct = (overrides: Record<string, unknown> = {}) => ({
       aliases: [],
     },
   ],
+  real_products: [
+    {
+      id: 'rp-1',
+      brand: 'Chamex',
+      name: 'Chamex Multi 75g',
+      link: 'https://chamex.com.br',
+      created_at: '2026-02-01T10:00:00Z',
+    },
+  ],
   ...overrides,
 })
 
@@ -69,6 +81,9 @@ mockNuxtImport('useProducts', () => () => ({
   removeProductUnit: mockRemoveProductUnit,
   upsertProductCharacteristic: mockUpsertProductCharacteristic,
   removeProductCharacteristic: mockRemoveProductCharacteristic,
+  addRealProduct: mockAddRealProduct,
+  updateRealProduct: mockUpdateRealProduct,
+  removeRealProduct: mockRemoveRealProduct,
 }))
 mockNuxtImport('useMeasurementUnits', () => () => ({
   fetchAllActiveUnits: vi.fn().mockResolvedValue([]),
@@ -88,6 +103,9 @@ mockNuxtImport('useProductClasses', () => () => ({
 mockNuxtImport('useProductCharacteristics', () => () => ({
   fetchAllSelectableKeys: vi.fn().mockResolvedValue([]),
   fetchDistinctValuesForKey: vi.fn().mockResolvedValue([]),
+}))
+mockNuxtImport('useBrands', () => () => ({
+  fetchAllActiveBrands: vi.fn().mockResolvedValue([]),
 }))
 mockNuxtImport('useAsyncData', () => {
   return (key: string) => {
@@ -126,7 +144,15 @@ const stubs = {
   NuxtLink: { template: '<a><slot /></a>' },
   UiModal: { template: '<div class="ui-modal"><slot /><slot name="actions" /></div>' },
   UiInput: true,
+  UiTextarea: true,
+  UiDivider: true,
   UiSwitch: true,
+  ProductDuplicateModal: true,
+  ProductTransferToDemandModal: true,
+  ProductEditModal: true,
+  ProductCharacteristicModal: true,
+  ProductCharacteristicBatchModal: true,
+  ProductRealProductModal: true,
   UiAutocomplete: { props: ['items'], template: '<div class="ui-autocomplete"><slot /></div>' },
   UiTable: {
     props: ['headers', 'items'],
@@ -236,31 +262,16 @@ describe('Product Detail Page', () => {
     expect(wrapper.text()).toContain('Produto não encontrado.')
   })
 
-  it('allows admin to open edit modal and save updated CATMAT and CATBEC', async () => {
+  it('allows admin to open edit modal', () => {
     const wrapper = mountPage()
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const vm = wrapper.vm as any
+    const vm = wrapper.vm as unknown as {
+      openEditModal: () => void
+      isEditModalOpen: boolean
+    }
 
+    expect(vm.isEditModalOpen).toBe(false)
     vm.openEditModal()
-    expect(vm.editModal.isOpen.value).toBe(true)
-    expect(vm.editName).toBe('Papel A4')
-    expect(vm.editCatMat).toBe(123456)
-    expect(vm.editCatBec).toBe(78910)
-
-    vm.editCatMat = 998877
-    vm.editCatBec = 554433
-
-    await vm.saveProductEdit()
-
-    expect(mockUpdateProduct).toHaveBeenCalledWith(
-      'prod-1',
-      expect.objectContaining({
-        name: 'Papel A4',
-        cat_mat: 998877,
-        cat_bec: 554433,
-      }),
-    )
-    expect(vm.editModal.isOpen.value).toBe(false)
+    expect(vm.isEditModalOpen).toBe(true)
   })
 
   it('provides getBecProductUrl for CATBEC chip link', () => {
@@ -289,61 +300,10 @@ describe('Product Detail Page', () => {
     expect(vm.isDeleteUnitModalOpen).toBe(false)
   })
 
-  it('opens characteristic modal and saves a new characteristic closing modal', async () => {
+  it('opens characteristic modal in add and edit modes with target characteristic', () => {
     const wrapper = mountPage()
     const vm = wrapper.vm as unknown as {
       openAddCharacteristic: () => void
-      isCharacteristicModalOpen: boolean
-      isEditingCharacteristic: boolean
-      characteristicKeyInput: string
-      characteristicValueInput: string
-      saveCharacteristic: (keepOpen?: boolean) => Promise<void>
-    }
-
-    vm.openAddCharacteristic()
-    expect(vm.isCharacteristicModalOpen).toBe(true)
-    expect(vm.isEditingCharacteristic).toBe(false)
-
-    vm.characteristicKeyInput = 'Cor'
-    vm.characteristicValueInput = 'Azul'
-
-    await vm.saveCharacteristic(false)
-
-    expect(mockUpsertProductCharacteristic).toHaveBeenCalledWith('prod-1', 'Cor', 'Azul')
-    expect(mockToast.success).toHaveBeenCalledWith(
-      expect.stringContaining('Característica vinculada ao produto!'),
-    )
-    expect(vm.isCharacteristicModalOpen).toBe(false)
-  })
-
-  it('saves characteristic and keeps modal open when saving and continuing', async () => {
-    const wrapper = mountPage()
-    const vm = wrapper.vm as unknown as {
-      openAddCharacteristic: () => void
-      isCharacteristicModalOpen: boolean
-      characteristicKeyInput: string
-      characteristicValueInput: string
-      saveCharacteristic: (keepOpen?: boolean) => Promise<void>
-    }
-
-    vm.openAddCharacteristic()
-    vm.characteristicKeyInput = 'Voltagem'
-    vm.characteristicValueInput = '220V'
-
-    await vm.saveCharacteristic(true)
-
-    expect(mockUpsertProductCharacteristic).toHaveBeenCalledWith('prod-1', 'Voltagem', '220V')
-    expect(mockToast.success).toHaveBeenCalledWith(
-      expect.stringContaining('Característica vinculada ao produto!'),
-    )
-    expect(vm.characteristicKeyInput).toBe('')
-    expect(vm.characteristicValueInput).toBe('')
-    expect(vm.isCharacteristicModalOpen).toBe(true)
-  })
-
-  it('opens characteristic modal in edit mode with prepopulated values', () => {
-    const wrapper = mountPage()
-    const vm = wrapper.vm as unknown as {
       openEditCharacteristic: (char: {
         id: string
         key_id: string
@@ -353,24 +313,24 @@ describe('Product Detail Page', () => {
         is_active: boolean
       }) => void
       isCharacteristicModalOpen: boolean
-      isEditingCharacteristic: boolean
-      characteristicKeyInput: string
-      characteristicValueInput: string
+      editingCharacteristic: { id: string; key_name: string; value: string } | null
     }
 
-    vm.openEditCharacteristic({
+    vm.openAddCharacteristic()
+    expect(vm.isCharacteristicModalOpen).toBe(true)
+    expect(vm.editingCharacteristic).toBeNull()
+
+    const target = {
       id: 'char-1',
       key_id: 'k-1',
       key_name: 'Ponta',
       value: '1.0mm',
       is_pending: false,
       is_active: true,
-    })
-
+    }
+    vm.openEditCharacteristic(target)
     expect(vm.isCharacteristicModalOpen).toBe(true)
-    expect(vm.isEditingCharacteristic).toBe(true)
-    expect(vm.characteristicKeyInput).toBe('Ponta')
-    expect(vm.characteristicValueInput).toBe('1.0mm')
+    expect(vm.editingCharacteristic).toEqual(target)
   })
 
   it('opens characteristic deletion modal and confirms removal', async () => {
@@ -406,5 +366,46 @@ describe('Product Detail Page', () => {
     expect(mockRemoveProductCharacteristic).toHaveBeenCalledWith('char-1', 'Cor: Preta')
     expect(mockToast.success).toHaveBeenCalledWith('Característica removida do produto.')
     expect(vm.isDeleteCharacteristicModalOpen).toBe(false)
+  })
+
+  it('renders duplicate product button and opens duplicate modal on click', async () => {
+    const wrapper = mountPage()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const vm = wrapper.vm as any
+
+    expect(wrapper.text()).toContain('Duplicar Produto')
+    expect(vm.isDuplicateModalOpen).toBe(false)
+
+    vm.isDuplicateModalOpen = true
+    await wrapper.vm.$nextTick()
+    expect(vm.isDuplicateModalOpen).toBe(true)
+  })
+
+  it('renders real products table with brand, name and link button', () => {
+    const wrapper = mountPage()
+    const text = wrapper.text()
+    expect(text).toContain('Produtos Reais (Referências de Mercado)')
+    expect(text).toContain('Chamex')
+    expect(text).toContain('Chamex Multi 75g')
+    expect(text).toContain('Acessar Link')
+  })
+
+  it('shows empty state when product has no real products', () => {
+    mockProductData.value = buildProduct({ real_products: [] })
+    const wrapper = mountPage()
+    expect(wrapper.text()).toContain('Nenhum produto real cadastrado')
+  })
+
+  it('opens add real product modal with null target', () => {
+    const wrapper = mountPage()
+    const vm = wrapper.vm as unknown as {
+      openAddRealProduct: () => void
+      isRealProductModalOpen: boolean
+      editingRealProduct: Record<string, unknown> | null
+    }
+
+    vm.openAddRealProduct()
+    expect(vm.isRealProductModalOpen).toBe(true)
+    expect(vm.editingRealProduct).toBeNull()
   })
 })

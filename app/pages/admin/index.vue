@@ -1,5 +1,15 @@
 <script setup lang="ts">
-  import type { IconName } from '~/components/ui/icons'
+  import {
+    ADMIN_QUICK_ACCESS_IDS,
+    buildAdminMetricCards,
+    buildAdminModules,
+    buildAdminPendingItems,
+    type AdminModule,
+    type AdminPendingBadges,
+    type AdminPendingItem,
+    type AdminTabId,
+    type MetricCard,
+  } from '~/constants/admin-modules'
 
   definePageMeta({
     middleware: ['admin'],
@@ -15,7 +25,7 @@
 
   useHead({ title: 'Painel de Administração - Geral' })
 
-  const { fetchDashboardMetrics, getLogColor } = useAdminDashboard()
+  const { fetchDashboardMetrics, getLogColor, getBackupHealth } = useAdminDashboard()
   const {
     data: metrics,
     pending,
@@ -26,6 +36,8 @@
     pendingUnitsCount,
     pendingExpenseNaturesCount,
     pendingProductClassesCount,
+    pendingCharacteristicKeysCount,
+    pendingBrandsCount,
     pendingIirgdDocumentTypesCount,
     pendingReturnsCount,
     totalPending,
@@ -34,7 +46,7 @@
 
   const isRefreshing = ref(false)
   const searchQuery = ref('')
-  const activeCategoryFilter = ref<'all' | 'catalog' | 'iirgd' | 'governance'>('all')
+  const activeTab = ref<AdminTabId>('actions')
 
   const handleRefresh = async () => {
     isRefreshing.value = true
@@ -45,268 +57,106 @@
     }
   }
 
-  interface MetricCard {
-    id: string
-    label: string
-    subtitle: string
-    value: number | undefined
-    icon: IconName
-    color: string
-    to: string
-    highlight?: boolean
-  }
+  const pendingBadges = computed<AdminPendingBadges>(() => ({
+    pendingUnitsCount: pendingUnitsCount.value,
+    pendingExpenseNaturesCount: pendingExpenseNaturesCount.value,
+    pendingProductClassesCount: pendingProductClassesCount.value,
+    pendingCharacteristicKeysCount: pendingCharacteristicKeysCount.value,
+    pendingBrandsCount: pendingBrandsCount.value,
+    pendingIirgdDocumentTypesCount: pendingIirgdDocumentTypesCount.value,
+  }))
 
-  const metricCards = computed<MetricCard[]>(() => [
-    {
-      id: 'users',
-      label: 'Usuários',
-      subtitle: 'Perfis e acessos',
-      value: metrics.value?.usersCount,
-      icon: 'usersGroup',
-      color: 'primary',
-      to: APP_ROUTES.users,
-    },
-    {
-      id: 'demands',
-      label: 'Demandas Gerais',
-      subtitle: 'Processos de compras',
-      value: metrics.value?.demandsCount,
-      icon: 'document',
-      color: 'success',
-      to: APP_ROUTES.demands.index,
-    },
-    {
-      id: 'iirgd',
-      label: 'Demandas IIRGD',
-      subtitle: 'Identificação civil',
-      value: metrics.value?.iirgdDemandsCount,
-      icon: 'recordsList',
-      color: 'deep-purple',
-      to: APP_ROUTES.iirgd.index,
-    },
-    {
-      id: 'products',
-      label: 'Produtos Ativos',
-      subtitle: 'Catálogo de materiais',
-      value: metrics.value?.productsCount,
-      icon: 'product',
-      color: 'info',
-      to: APP_ROUTES.products.index,
-    },
-    {
-      id: 'suppliers',
-      label: 'Fornecedores',
-      subtitle: 'Empresas cadastradas',
-      value: metrics.value?.suppliersCount,
-      icon: 'company',
-      color: 'indigo',
-      to: APP_ROUTES.suppliers.index,
-    },
-    {
-      id: 'pending',
-      label: 'Tarefas Pendentes',
-      subtitle: 'Revisão necessária',
-      value: totalPending.value,
-      icon: 'clipboardClock',
-      color: totalPending.value > 0 ? 'warning' : 'default',
-      to: '#central-pendencias',
-      highlight: totalPending.value > 0,
-    },
-  ])
+  const metricCards = computed<MetricCard[]>(() =>
+    buildAdminMetricCards(metrics.value, totalPending.value),
+  )
 
-  interface AdminModule {
-    id: string
-    title: string
-    description: string
-    icon: IconName
-    color: string
-    to: string
-    category: 'catalog' | 'iirgd' | 'governance'
-    categoryLabel: string
-    badge?: number
-    badgeColor?: string
-    badgeLabel?: string
-    keywords: string[]
-  }
+  const pendingItems = computed<AdminPendingItem[]>(() =>
+    buildAdminPendingItems(pendingBadges.value),
+  )
 
-  const allModules = computed<AdminModule[]>(() => [
-    {
-      id: 'units',
-      title: 'Unidades de Medida',
-      description: 'Gerenciamento de unidades padrão, abreviações e aliases do sistema.',
-      icon: 'balance',
-      color: 'warning',
-      to: APP_ROUTES.admin.units,
-      category: 'catalog',
-      categoryLabel: 'Catálogo & Suprimentos',
-      badge: pendingUnitsCount.value,
-      badgeColor: 'warning',
-      badgeLabel: 'Pendentes',
-      keywords: ['unidades', 'medida', 'alias', 'abreviação', 'kg', 'metro', 'litro'],
-    },
-    {
-      id: 'expense-natures',
-      title: 'Naturezas de Despesa',
-      description: 'Classificação orçamentária e códigos de despesas para aquisições.',
-      icon: 'finances',
-      color: 'orange',
-      to: APP_ROUTES.admin.expenseNatures,
-      category: 'catalog',
-      categoryLabel: 'Catálogo & Suprimentos',
-      badge: pendingExpenseNaturesCount.value,
-      badgeColor: 'orange',
-      badgeLabel: 'Pendentes',
-      keywords: ['despesa', 'natureza', 'orçamento', 'financeiro', 'código', 'gasto'],
-    },
-    {
-      id: 'product-classes',
-      title: 'Classes de Produtos',
-      description: 'Categorização de materiais e itens permanentes ou de consumo.',
-      icon: 'categories',
-      color: 'teal',
-      to: APP_ROUTES.admin.productClasses,
-      category: 'catalog',
-      categoryLabel: 'Catálogo & Suprimentos',
-      badge: pendingProductClassesCount.value,
-      badgeColor: 'teal',
-      badgeLabel: 'Pendentes',
-      keywords: ['classe', 'produtos', 'categoria', 'material', 'consumo', 'permanente'],
-    },
-    {
-      id: 'suppliers',
-      title: 'Fornecedores',
-      description: 'Cadastro de fornecedores parceiros, CNPJ e contatos para cotações.',
-      icon: 'company',
-      color: 'indigo',
-      to: APP_ROUTES.suppliers.index,
-      category: 'catalog',
-      categoryLabel: 'Catálogo & Suprimentos',
-      keywords: ['fornecedores', 'empresas', 'cnpj', 'cotação', 'propostas', 'parceiros'],
-    },
-    {
-      id: 'iirgd-doc-types',
-      title: 'Tipos de Documento IIRGD',
-      description: 'Tipos de certidões e documentos exigidos na emissão de RG.',
-      icon: 'document',
-      color: 'deep-purple',
-      to: APP_ROUTES.admin.iirgdDocumentTypes,
-      category: 'iirgd',
-      categoryLabel: 'Módulo IIRGD',
-      badge: pendingIirgdDocumentTypesCount.value,
-      badgeColor: 'deep-purple',
-      badgeLabel: 'Pendentes',
-      keywords: ['iirgd', 'documentos', 'rg', 'certidão', 'nascimento', 'casamento'],
-    },
-    {
-      id: 'iirgd-settings',
-      title: 'SLA & Prazos IIRGD',
-      description: 'Definição de tempos de alerta, prioridades e limites de atendimento.',
-      icon: 'settings',
-      color: 'amber',
-      to: APP_ROUTES.admin.iirgdSettings,
-      category: 'iirgd',
-      categoryLabel: 'Módulo IIRGD',
-      keywords: ['sla', 'prazos', 'iirgd', 'alerta', 'dias', 'prioridade', 'configuração'],
-    },
-    {
-      id: 'iirgd-reports',
-      title: 'Relatórios do IIRGD',
-      description: 'Painel analítico, estatísticas e relatórios operacionais consolidados.',
-      icon: 'chart',
-      color: 'purple',
-      to: APP_ROUTES.iirgd.reports,
-      category: 'iirgd',
-      categoryLabel: 'Módulo IIRGD',
-      keywords: ['relatórios', 'iirgd', 'estatísticas', 'gráficos', 'métricas', 'produtividade'],
-    },
-    {
-      id: 'users',
-      title: 'Usuários & Permissões',
-      description: 'Controle de contas de acesso, perfis funcionais e papéis administrativos.',
-      icon: 'usersGroup',
-      color: 'primary',
-      to: APP_ROUTES.users,
-      category: 'governance',
-      categoryLabel: 'Governança & Segurança',
-      keywords: ['usuários', 'perfis', 'permissões', 'admin', 'acesso', 'contas', 'senhas'],
-    },
-    {
-      id: 'backup',
-      title: 'Backup & Restauração',
-      description: 'Exportação completa e recuperação transacional dos dados do sistema.',
-      icon: 'backup',
-      color: 'cyan',
-      to: APP_ROUTES.admin.backup,
-      category: 'governance',
-      categoryLabel: 'Governança & Segurança',
-      keywords: [
-        'backup',
-        'restauração',
-        'restaurar',
-        'exportar',
-        'download',
-        'segurança',
-        'banco',
-      ],
-    },
-    {
-      id: 'system-settings',
-      title: 'Configurações do Sistema',
-      description: 'URL base do catálogo BEC e integrações externas.',
-      icon: 'settings',
-      color: 'blue-grey',
-      to: APP_ROUTES.admin.settings,
-      category: 'governance',
-      categoryLabel: 'Governança & Segurança',
-      keywords: ['configurações', 'bec', 'url', 'sistema', 'catálogo', 'parâmetros'],
-    },
-    {
-      id: 'logs',
-      title: 'Trilha de Auditoria',
-      description: 'Histórico detalhado de alterações, eventos e rastreabilidade operacional.',
-      icon: 'history',
-      color: 'blue-grey',
-      to: APP_ROUTES.logs,
-      category: 'governance',
-      categoryLabel: 'Governança & Segurança',
-      keywords: ['logs', 'auditoria', 'histórico', 'rastreabilidade', 'eventos', 'ações'],
-    },
-  ])
+  const allModules = computed<AdminModule[]>(() => buildAdminModules(pendingBadges.value))
 
-  const filteredModules = computed<AdminModule[]>(() => {
+  const catalogModules = computed<AdminModule[]>(() =>
+    allModules.value.filter((mod) => mod.category === 'catalog'),
+  )
+
+  const iirgdModules = computed<AdminModule[]>(() =>
+    allModules.value.filter((mod) => mod.category === 'iirgd'),
+  )
+
+  const templateModules = computed<AdminModule[]>(() =>
+    allModules.value.filter((mod) => mod.category === 'templates'),
+  )
+
+  const governanceModules = computed<AdminModule[]>(() =>
+    allModules.value.filter((mod) => mod.category === 'governance'),
+  )
+
+  const quickAccessModules = computed<AdminModule[]>(() => {
+    const idSet = new Set<string>(ADMIN_QUICK_ACCESS_IDS)
+    return allModules.value.filter((mod) => idSet.has(mod.id))
+  })
+
+  const catalogPendingCount = computed<number>(
+    () =>
+      (pendingUnitsCount.value || 0) +
+      (pendingExpenseNaturesCount.value || 0) +
+      (pendingProductClassesCount.value || 0) +
+      (pendingCharacteristicKeysCount.value || 0) +
+      (pendingBrandsCount.value || 0),
+  )
+
+  const isSearching = computed<boolean>(() => searchQuery.value.trim().length > 0)
+
+  const backupHealth = computed(() => getBackupHealth(metrics.value?.lastBackupLog?.created_at))
+
+  const searchResults = computed<AdminModule[]>(() => {
     const q = searchQuery.value.trim().toLowerCase()
-    return allModules.value.filter((m) => {
-      const matchesCategory =
-        activeCategoryFilter.value === 'all' || m.category === activeCategoryFilter.value
+    if (!q) return []
 
-      if (!matchesCategory) return false
-      if (!q) return true
-
-      return (
-        m.title.toLowerCase().includes(q) ||
-        m.description.toLowerCase().includes(q) ||
-        m.categoryLabel.toLowerCase().includes(q) ||
-        m.keywords.some((k) => k.toLowerCase().includes(q))
-      )
-    })
+    return allModules.value.filter(
+      (mod) =>
+        mod.title.toLowerCase().includes(q) ||
+        mod.description.toLowerCase().includes(q) ||
+        mod.categoryLabel.toLowerCase().includes(q) ||
+        mod.keywords.some((k) => k.toLowerCase().includes(q)),
+    )
   })
 
   const clearSearch = () => {
     searchQuery.value = ''
-    activeCategoryFilter.value = 'all'
+  }
+
+  const handleMetricClick = (card: MetricCard) => {
+    if (card.id === 'pending') {
+      searchQuery.value = ''
+      activeTab.value = 'actions'
+    }
   }
 </script>
 
 <template>
   <div class="admin-dashboard-page">
-    <!-- Cabeçalho com Ações Rápidas -->
-    <div class="d-flex flex-column flex-sm-row align-sm-center justify-space-between gap-4 mb-6">
+    <!-- Cabeçalho limpo com busca global e ação de atualizar -->
+    <div class="d-flex flex-column flex-md-row align-md-center justify-space-between gap-4 mb-5">
       <UiPageHeader
         class="mb-0"
-        subtitle="Métricas em tempo real e central unificada de configurações"
+        subtitle="Gerencie pendências, cadastros e configurações em um só lugar"
         title="Painel de Administração"
       />
-      <div class="d-flex align-center gap-3 flex-wrap">
+      <div class="d-flex align-center gap-3 flex-wrap admin-header-actions">
+        <div class="admin-global-search flex-grow-1">
+          <UiInput
+            v-model="searchQuery"
+            clearable
+            density="compact"
+            hide-details
+            label="Buscar configuração..."
+            placeholder="ex: marcas, etp, sla, backup"
+            prepend-inner-icon="search"
+            size="sm"
+          />
+        </div>
         <UiButton
           color="default"
           :loading="isRefreshing"
@@ -316,17 +166,7 @@
           variant="outline"
           @click="handleRefresh"
         >
-          Atualizar Dados
-        </UiButton>
-        <UiButton
-          color="cyan"
-          prepend-icon="backup"
-          rounded="lg"
-          size="sm"
-          to="/admin/backup"
-          variant="soft"
-        >
-          Backup & Restauração
+          Atualizar
         </UiButton>
       </div>
     </div>
@@ -340,433 +180,575 @@
     </div>
 
     <template v-else-if="metrics">
-      <!-- 1. Cards Principais de Indicadores (KPIs) -->
-      <UiRow class="mb-6">
-        <UiCol v-for="card in metricCards" :key="card.id" cols="12" lg="2" md="4" sm="6">
-          <UiCard
-            border
-            class="kpi-card h-100"
-            :class="{ 'kpi-card--highlight': card.highlight }"
-            elevation="0"
-            rounded="xl"
-            :to="card.to"
-          >
-            <div class="d-flex flex-column justify-space-between h-100">
-              <div class="d-flex align-center justify-space-between mb-3">
-                <span class="text-caption text-uppercase font-weight-bold text-medium-emphasis">
-                  {{ card.label }}
-                </span>
-                <UiAvatar :color="card.color" rounded="lg" size="38" variant="soft">
-                  <UiIcon :name="card.icon" size="20" />
-                </UiAvatar>
-              </div>
-
-              <div>
-                <div class="text-h4 font-weight-black mb-1" :class="`text-${card.color}`">
-                  <UiSkeletonLoader v-if="card.value === undefined" type="text" width="40" />
-                  <span v-else>{{ card.value }}</span>
-                </div>
-                <div class="text-caption text-medium-emphasis">
-                  {{ card.subtitle }}
-                </div>
-              </div>
-            </div>
-          </UiCard>
+      <!-- 1. Faixa Compacta de Indicadores -->
+      <UiRow class="mb-5" density="compact">
+        <UiCol v-for="card in metricCards" :key="card.id" cols="6" lg="2" md="4" sm="4">
+          <UiStatCard
+            clickable
+            :color="card.color"
+            compact
+            :highlight="card.highlight"
+            :icon="card.icon"
+            :label="card.label"
+            :to="card.id === 'pending' ? undefined : card.to"
+            :value="card.value"
+            @click="handleMetricClick(card)"
+          />
         </UiCol>
       </UiRow>
 
-      <!-- 2. Central de Pendências e Alertas Críticos -->
-      <UiExpandTransition>
-        <div v-if="totalPending > 0" id="central-pendencias" class="mb-6">
-          <UiAlert
-            border="start"
-            color="warning"
-            icon="clipboardClock"
-            rounded="xl"
-            title="Atenção: Itens Pendentes de Revisão Administrativa"
-            variant="soft"
-          >
-            <div class="text-body-2 text-medium-emphasis mb-4">
-              Existem registros aguardando aprovação ou retornos de demandas que necessitam de
-              intervenção.
-            </div>
-
-            <UiRow class="ga-y-3">
-              <!-- Unidades de Medida -->
-              <UiCol v-if="pendingUnitsCount > 0" cols="12" md="4" sm="6">
-                <div
-                  class="d-flex align-center justify-space-between pa-3 rounded-lg bg-surface border"
-                >
-                  <div class="d-flex align-center gap-2">
-                    <UiIcon color="warning" name="balance" size="18" />
-                    <div>
-                      <div class="text-caption font-weight-bold">Unidades de Medida</div>
-                      <div class="text-caption text-medium-emphasis">
-                        {{ pendingUnitsCount }} {{ pendingUnitsCount === 1 ? 'item' : 'itens' }}
-                      </div>
-                    </div>
-                  </div>
-                  <UiButton color="warning" size="xs" to="/admin/units" variant="soft">
-                    Revisar
-                  </UiButton>
-                </div>
-              </UiCol>
-
-              <!-- Naturezas de Despesa -->
-              <UiCol v-if="pendingExpenseNaturesCount > 0" cols="12" md="4" sm="6">
-                <div
-                  class="d-flex align-center justify-space-between pa-3 rounded-lg bg-surface border"
-                >
-                  <div class="d-flex align-center gap-2">
-                    <UiIcon color="orange" name="finances" size="18" />
-                    <div>
-                      <div class="text-caption font-weight-bold">Naturezas de Despesa</div>
-                      <div class="text-caption text-medium-emphasis">
-                        {{ pendingExpenseNaturesCount }}
-                        {{ pendingExpenseNaturesCount === 1 ? 'item' : 'itens' }}
-                      </div>
-                    </div>
-                  </div>
-                  <UiButton color="orange" size="xs" to="/admin/expense-natures" variant="soft">
-                    Revisar
-                  </UiButton>
-                </div>
-              </UiCol>
-
-              <!-- Classes de Produtos -->
-              <UiCol v-if="pendingProductClassesCount > 0" cols="12" md="4" sm="6">
-                <div
-                  class="d-flex align-center justify-space-between pa-3 rounded-lg bg-surface border"
-                >
-                  <div class="d-flex align-center gap-2">
-                    <UiIcon color="teal" name="categories" size="18" />
-                    <div>
-                      <div class="text-caption font-weight-bold">Classes de Produtos</div>
-                      <div class="text-caption text-medium-emphasis">
-                        {{ pendingProductClassesCount }}
-                        {{ pendingProductClassesCount === 1 ? 'item' : 'itens' }}
-                      </div>
-                    </div>
-                  </div>
-                  <UiButton color="teal" size="xs" to="/admin/product-classes" variant="soft">
-                    Revisar
-                  </UiButton>
-                </div>
-              </UiCol>
-
-              <!-- Tipos de Documento IIRGD -->
-              <UiCol v-if="pendingIirgdDocumentTypesCount > 0" cols="12" md="4" sm="6">
-                <div
-                  class="d-flex align-center justify-space-between pa-3 rounded-lg bg-surface border"
-                >
-                  <div class="d-flex align-center gap-2">
-                    <UiIcon color="deep-purple" name="document" size="18" />
-                    <div>
-                      <div class="text-caption font-weight-bold">Documentos IIRGD</div>
-                      <div class="text-caption text-medium-emphasis">
-                        {{ pendingIirgdDocumentTypesCount }}
-                        {{ pendingIirgdDocumentTypesCount === 1 ? 'tipo' : 'tipos' }}
-                      </div>
-                    </div>
-                  </div>
-                  <UiButton
-                    color="deep-purple"
-                    size="xs"
-                    to="/admin/iirgd-document-types"
-                    variant="soft"
-                  >
-                    Revisar
-                  </UiButton>
-                </div>
-              </UiCol>
-
-              <!-- Retornos Solicitados -->
-              <UiCol v-if="pendingReturnsCount > 0" cols="12" md="8">
-                <div class="pa-3 rounded-lg bg-surface border">
-                  <div class="d-flex align-center justify-space-between mb-2">
-                    <div class="d-flex align-center gap-2">
-                      <UiIcon color="warning" name="alert" size="18" />
-                      <span class="text-caption font-weight-bold"
-                        >Retornos de Status em Demandas</span
-                      >
-                    </div>
-                    <UiChip color="warning" label size="xs"
-                      >{{ pendingReturnsCount }} pendente(s)</UiChip
-                    >
-                  </div>
-                  <div class="d-flex flex-column gap-2 mt-2">
-                    <div
-                      v-for="demand in metrics.pendingReturnDemands"
-                      :key="demand.id"
-                      class="d-flex align-center justify-space-between pa-2 rounded bg-background"
-                    >
-                      <div class="text-truncate mr-2">
-                        <span class="text-body-2 font-weight-medium">{{ demand.name }}</span>
-                        <span class="text-caption text-medium-emphasis ml-2"
-                          >Status: {{ demand.status }}</span
-                        >
-                      </div>
-                      <UiButton
-                        color="primary"
-                        size="xs"
-                        :to="`/demands/${demand.id}`"
-                        variant="soft"
-                      >
-                        Acessar
-                      </UiButton>
-                    </div>
-                  </div>
-                </div>
-              </UiCol>
-            </UiRow>
-          </UiAlert>
-        </div>
-      </UiExpandTransition>
-
-      <!-- 3. Central de Configurações e Módulos do Sistema -->
-      <div class="mb-6">
-        <UiCard elevation="0" rounded="xl">
-          <template #header>
-            <div
-              class="d-flex flex-column flex-md-row align-md-center justify-space-between w-100 gap-3"
-            >
-              <div class="d-flex align-center gap-2">
-                <UiAvatar color="primary" rounded="lg" size="36" variant="soft">
-                  <UiIcon name="settings" size="20" />
-                </UiAvatar>
-                <div>
-                  <div class="text-subtitle-1 font-weight-bold">
-                    Central de Configurações & Módulos
-                  </div>
-                  <div class="text-caption text-medium-emphasis">
-                    Acesso direto e simplificado a todos os recursos administrativos
-                  </div>
-                </div>
+      <!-- 2. Destaque de Backup & Restauração -->
+      <UiCard
+        v-if="!isSearching"
+        border
+        class="backup-spotlight-card mb-5"
+        :class="{ 'backup-spotlight-card--warning': backupHealth.status !== 'ok' }"
+        elevation="0"
+        rounded="xl"
+      >
+        <div class="d-flex flex-column flex-sm-row align-sm-center justify-space-between gap-4">
+          <div class="d-flex align-center gap-3 min-w-0">
+            <UiAvatar :color="backupHealth.color" rounded="lg" size="44" variant="soft">
+              <UiIcon name="backup" size="22" />
+            </UiAvatar>
+            <div class="min-w-0">
+              <div class="d-flex align-center gap-2 flex-wrap mb-1">
+                <span class="text-subtitle-1 font-weight-bold">Backup & Restauração</span>
+                <UiChip :color="backupHealth.color" label size="xs" variant="soft">
+                  {{ backupHealth.label }}
+                </UiChip>
               </div>
-
-              <!-- Filtros e Busca Rápida -->
-              <div
-                class="d-flex align-center gap-2 flex-wrap"
-                style="min-width: 300px; max-width: 500px"
-              >
-                <div class="flex-grow-1">
-                  <UiInput
-                    v-model="searchQuery"
-                    clearable
-                    density="compact"
-                    hide-details
-                    label="Buscar configuração ou módulo..."
-                    placeholder="ex: unidades, sla, backup, fornecedores"
-                    prepend-inner-icon="search"
-                    size="sm"
-                  />
-                </div>
+              <div class="text-body-2 text-medium-emphasis">
+                <template v-if="metrics.lastBackupLog">
+                  Último backup em {{ formatDateTime(metrics.lastBackupLog.created_at) }} por
+                  <strong>{{ metrics.lastBackupLog.profiles?.name || 'Sistema' }}</strong>
+                </template>
+                <template v-else>
+                  Gere cópias de segurança completas ou restaure dados do sistema com segurança.
+                </template>
               </div>
             </div>
-          </template>
-
-          <!-- Filtros de Categoria em Chips -->
-          <div class="d-flex align-center gap-2 mb-5 flex-wrap">
-            <span class="text-caption font-weight-medium text-medium-emphasis mr-1"
-              >Filtrar por:</span
-            >
-            <UiChip
-              :color="activeCategoryFilter === 'all' ? 'primary' : 'default'"
-              filter
-              label
-              size="sm"
-              :variant="activeCategoryFilter === 'all' ? 'solid' : 'soft'"
-              @click="activeCategoryFilter = 'all'"
-            >
-              Todos ({{ allModules.length }})
-            </UiChip>
-            <UiChip
-              :color="activeCategoryFilter === 'catalog' ? 'primary' : 'default'"
-              filter
-              label
-              size="sm"
-              :variant="activeCategoryFilter === 'catalog' ? 'solid' : 'soft'"
-              @click="activeCategoryFilter = 'catalog'"
-            >
-              Catálogo & Suprimentos
-            </UiChip>
-            <UiChip
-              :color="activeCategoryFilter === 'iirgd' ? 'primary' : 'default'"
-              filter
-              label
-              size="sm"
-              :variant="activeCategoryFilter === 'iirgd' ? 'solid' : 'soft'"
-              @click="activeCategoryFilter = 'iirgd'"
-            >
-              Módulo IIRGD
-            </UiChip>
-            <UiChip
-              :color="activeCategoryFilter === 'governance' ? 'primary' : 'default'"
-              filter
-              label
-              size="sm"
-              :variant="activeCategoryFilter === 'governance' ? 'solid' : 'soft'"
-              @click="activeCategoryFilter = 'governance'"
-            >
-              Governança & Segurança
-            </UiChip>
           </div>
 
-          <!-- Grade de Módulos Dinâmica -->
-          <UiRow v-if="filteredModules.length > 0">
-            <UiCol v-for="mod in filteredModules" :key="mod.id" cols="12" lg="4" md="6">
-              <UiCard border class="module-card h-100" elevation="0" rounded="xl" :to="mod.to">
-                <div class="d-flex flex-column justify-space-between h-100">
-                  <div>
-                    <div class="d-flex align-center justify-space-between mb-3">
-                      <UiAvatar :color="mod.color" rounded="lg" size="44" variant="soft">
-                        <UiIcon :name="mod.icon" size="22" />
+          <UiButton
+            color="cyan"
+            prepend-icon="backup"
+            rounded="lg"
+            size="sm"
+            :to="APP_ROUTES.admin.backup"
+            variant="solid"
+          >
+            Acessar Backup & Restauração
+          </UiButton>
+        </div>
+      </UiCard>
+
+      <!-- 3. Modo Busca Global Instantânea -->
+      <UiCard v-if="isSearching" border elevation="0" rounded="xl">
+        <template #header>
+          <div class="d-flex align-center justify-space-between w-100 gap-2 flex-wrap">
+            <div class="d-flex align-center gap-2">
+              <UiIcon color="primary" name="search" size="20" />
+              <span class="text-subtitle-1 font-weight-bold">
+                Resultados para "{{ searchQuery.trim() }}"
+              </span>
+              <UiChip color="primary" label size="xs" variant="soft">
+                {{ searchResults.length }}
+              </UiChip>
+            </div>
+            <UiButton color="default" size="xs" variant="ghost" @click="clearSearch">
+              Limpar busca
+            </UiButton>
+          </div>
+        </template>
+
+        <UiList v-if="searchResults.length > 0" class="py-0" density="comfortable" lines="two">
+          <template v-for="(mod, index) in searchResults" :key="mod.id">
+            <UiListItem class="module-list-item" rounded="lg" :to="mod.to">
+              <template #prepend>
+                <UiAvatar class="mr-3" :color="mod.color" rounded="lg" size="38" variant="soft">
+                  <UiIcon :name="mod.icon" size="20" />
+                </UiAvatar>
+              </template>
+
+              <template #title>
+                <div class="d-flex align-center gap-2 flex-wrap">
+                  <span class="font-weight-semibold text-body-2">{{ mod.title }}</span>
+                  <UiChip color="default" label size="xs" variant="soft">
+                    {{ mod.categoryLabel }}
+                  </UiChip>
+                  <UiChip
+                    v-if="mod.badge && mod.badge > 0"
+                    :color="mod.badgeColor || 'warning'"
+                    label
+                    size="xs"
+                  >
+                    {{ mod.badge }} {{ mod.badgeLabel || 'pendentes' }}
+                  </UiChip>
+                </div>
+              </template>
+
+              <template #subtitle>
+                <span class="text-caption text-medium-emphasis">{{ mod.description }}</span>
+              </template>
+
+              <template #append>
+                <UiIcon color="medium-emphasis" name="chevronRight" size="18" />
+              </template>
+            </UiListItem>
+            <UiDivider v-if="index < searchResults.length - 1" class="my-1" />
+          </template>
+        </UiList>
+
+        <UiEmptyState
+          v-else
+          description='Tente buscar por outro termo como "unidades", "minuta", "sla" ou "backup".'
+          icon="search"
+          title="Nenhuma configuração encontrada"
+        >
+          <UiButton color="primary" size="sm" variant="soft" @click="clearSearch">
+            Voltar ao painel
+          </UiButton>
+        </UiEmptyState>
+      </UiCard>
+
+      <!-- 3. Painel Principal por Abas de Contexto -->
+      <UiCard v-else border elevation="0" rounded="xl">
+        <template #header>
+          <div class="w-100">
+            <UiTabs v-model="activeTab" color="primary" density="comfortable" show-arrows>
+              <UiTab value="actions">
+                <div class="d-flex align-center gap-2">
+                  <UiIcon name="clipboardClock" size="18" />
+                  <span>Ações & Pendências</span>
+                  <UiChip v-if="totalPending > 0" color="warning" label size="xs" variant="solid">
+                    {{ totalPending }}
+                  </UiChip>
+                </div>
+              </UiTab>
+
+              <UiTab value="catalog">
+                <div class="d-flex align-center gap-2">
+                  <UiIcon name="categories" size="18" />
+                  <span>Catálogo & Compras</span>
+                  <UiChip
+                    v-if="catalogPendingCount > 0"
+                    color="warning"
+                    label
+                    size="xs"
+                    variant="soft"
+                  >
+                    {{ catalogPendingCount }}
+                  </UiChip>
+                </div>
+              </UiTab>
+
+              <UiTab value="iirgd_templates">
+                <div class="d-flex align-center gap-2">
+                  <UiIcon name="document" size="18" />
+                  <span>IIRGD & Minutas</span>
+                  <UiChip
+                    v-if="pendingIirgdDocumentTypesCount > 0"
+                    color="deep-purple"
+                    label
+                    size="xs"
+                    variant="soft"
+                  >
+                    {{ pendingIirgdDocumentTypesCount }}
+                  </UiChip>
+                </div>
+              </UiTab>
+
+              <UiTab value="system">
+                <div class="d-flex align-center gap-2">
+                  <UiIcon name="settings" size="18" />
+                  <span>Sistema & Auditoria</span>
+                </div>
+              </UiTab>
+            </UiTabs>
+          </div>
+        </template>
+
+        <!-- ABA 1: Ações & Pendências -->
+        <div v-if="activeTab === 'actions'">
+          <div id="central-pendencias" class="mb-6">
+            <UiAlert
+              v-if="totalPending === 0"
+              border="start"
+              color="success"
+              icon="checkCircle"
+              rounded="lg"
+              title="Tudo em dia"
+              variant="soft"
+            >
+              <span class="text-body-2 text-medium-emphasis">
+                Não há itens pendentes de aprovação nem solicitações de retorno de demandas no
+                momento.
+              </span>
+            </UiAlert>
+
+            <UiAlert
+              v-else
+              border="start"
+              color="warning"
+              icon="clipboardClock"
+              rounded="lg"
+              title="Itens aguardando revisão administrativa"
+              variant="soft"
+            >
+              <div class="text-body-2 text-medium-emphasis mb-4">
+                Revise os cadastros sugeridos pelos usuários e solicitações de retorno de demandas.
+              </div>
+
+              <UiRow v-if="pendingItems.length > 0" class="mb-2" density="compact">
+                <UiCol v-for="item in pendingItems" :key="item.id" cols="12" md="4" sm="6">
+                  <div
+                    class="d-flex align-center justify-space-between pa-3 rounded-lg bg-surface border"
+                  >
+                    <div class="d-flex align-center gap-2 min-w-0">
+                      <UiIcon :color="item.color" :name="item.icon" size="18" />
+                      <div class="min-w-0">
+                        <div class="text-caption font-weight-bold text-truncate">
+                          {{ item.title }}
+                        </div>
+                        <div class="text-caption text-medium-emphasis">
+                          {{ item.count }}
+                          {{ item.count === 1 ? item.unitLabel.singular : item.unitLabel.plural }}
+                        </div>
+                      </div>
+                    </div>
+                    <UiButton :color="item.color" size="xs" :to="item.to" variant="soft">
+                      Revisar
+                    </UiButton>
+                  </div>
+                </UiCol>
+              </UiRow>
+
+              <div v-if="pendingReturnsCount > 0" class="pa-3 rounded-lg bg-surface border mt-3">
+                <div class="d-flex align-center justify-space-between mb-2">
+                  <div class="d-flex align-center gap-2">
+                    <UiIcon color="warning" name="alert" size="18" />
+                    <span class="text-caption font-weight-bold">
+                      Retornos de Status em Demandas
+                    </span>
+                  </div>
+                  <UiChip color="warning" label size="xs">
+                    {{ pendingReturnsCount }} pendente(s)
+                  </UiChip>
+                </div>
+
+                <div class="d-flex flex-column gap-2 mt-2">
+                  <div
+                    v-for="demand in metrics.pendingReturnDemands"
+                    :key="demand.id"
+                    class="d-flex align-center justify-space-between pa-2 rounded bg-background"
+                  >
+                    <div class="text-truncate mr-2">
+                      <span class="text-body-2 font-weight-medium">{{ demand.name }}</span>
+                      <span class="text-caption text-medium-emphasis ml-2">
+                        Status: {{ demand.status }}
+                      </span>
+                    </div>
+                    <UiButton
+                      color="primary"
+                      size="xs"
+                      :to="APP_ROUTES.demands.detail(demand.id)"
+                      variant="soft"
+                    >
+                      Acessar
+                    </UiButton>
+                  </div>
+                </div>
+              </div>
+            </UiAlert>
+          </div>
+
+          <!-- Atalhos Rápidos Mais Usados -->
+          <div>
+            <div class="text-subtitle-2 font-weight-bold mb-2 text-medium-emphasis">
+              Acessos Rápidos
+            </div>
+            <UiList class="py-0" density="comfortable" lines="two">
+              <template v-for="(mod, index) in quickAccessModules" :key="mod.id">
+                <UiListItem class="module-list-item" rounded="lg" :to="mod.to">
+                  <template #prepend>
+                    <UiAvatar class="mr-3" :color="mod.color" rounded="lg" size="36" variant="soft">
+                      <UiIcon :name="mod.icon" size="18" />
+                    </UiAvatar>
+                  </template>
+
+                  <template #title>
+                    <span class="font-weight-semibold text-body-2">{{ mod.title }}</span>
+                  </template>
+
+                  <template #subtitle>
+                    <span class="text-caption text-medium-emphasis">{{ mod.description }}</span>
+                  </template>
+
+                  <template #append>
+                    <UiIcon color="medium-emphasis" name="chevronRight" size="18" />
+                  </template>
+                </UiListItem>
+                <UiDivider v-if="index < quickAccessModules.length - 1" class="my-1" />
+              </template>
+            </UiList>
+          </div>
+        </div>
+
+        <!-- ABA 2: Catálogo & Compras -->
+        <div v-else-if="activeTab === 'catalog'">
+          <UiList class="py-0" density="comfortable" lines="two">
+            <template v-for="(mod, index) in catalogModules" :key="mod.id">
+              <UiListItem class="module-list-item" rounded="lg" :to="mod.to">
+                <template #prepend>
+                  <UiAvatar class="mr-3" :color="mod.color" rounded="lg" size="38" variant="soft">
+                    <UiIcon :name="mod.icon" size="20" />
+                  </UiAvatar>
+                </template>
+
+                <template #title>
+                  <div class="d-flex align-center gap-2 flex-wrap">
+                    <span class="font-weight-semibold text-body-2">{{ mod.title }}</span>
+                    <UiChip
+                      v-if="mod.badge && mod.badge > 0"
+                      :color="mod.badgeColor || 'warning'"
+                      label
+                      size="xs"
+                    >
+                      {{ mod.badge }} {{ mod.badgeLabel || 'pendentes' }}
+                    </UiChip>
+                  </div>
+                </template>
+
+                <template #subtitle>
+                  <span class="text-caption text-medium-emphasis">{{ mod.description }}</span>
+                </template>
+
+                <template #append>
+                  <UiIcon color="medium-emphasis" name="chevronRight" size="18" />
+                </template>
+              </UiListItem>
+              <UiDivider v-if="index < catalogModules.length - 1" class="my-1" />
+            </template>
+          </UiList>
+        </div>
+
+        <!-- ABA 3: IIRGD & Minutas -->
+        <div v-else-if="activeTab === 'iirgd_templates'">
+          <UiRow>
+            <UiCol cols="12" md="6">
+              <div class="text-subtitle-2 font-weight-bold mb-2 text-medium-emphasis">
+                Módulo IIRGD
+              </div>
+              <UiList class="py-0" density="comfortable" lines="two">
+                <template v-for="(mod, index) in iirgdModules" :key="mod.id">
+                  <UiListItem class="module-list-item" rounded="lg" :to="mod.to">
+                    <template #prepend>
+                      <UiAvatar
+                        class="mr-3"
+                        :color="mod.color"
+                        rounded="lg"
+                        size="38"
+                        variant="soft"
+                      >
+                        <UiIcon :name="mod.icon" size="20" />
                       </UiAvatar>
-                      <div class="d-flex align-center gap-2">
+                    </template>
+
+                    <template #title>
+                      <div class="d-flex align-center gap-2 flex-wrap">
+                        <span class="font-weight-semibold text-body-2">{{ mod.title }}</span>
                         <UiChip
                           v-if="mod.badge && mod.badge > 0"
                           :color="mod.badgeColor || 'warning'"
                           label
                           size="xs"
                         >
-                          {{ mod.badge }} {{ mod.badgeLabel || 'pendências' }}
-                        </UiChip>
-                        <UiChip color="default" label size="xs" variant="soft">
-                          {{ mod.categoryLabel }}
+                          {{ mod.badge }} {{ mod.badgeLabel || 'pendentes' }}
                         </UiChip>
                       </div>
-                    </div>
+                    </template>
 
-                    <div class="text-subtitle-1 font-weight-bold mb-1 text-high-emphasis">
-                      {{ mod.title }}
-                    </div>
-                    <div class="text-body-2 text-medium-emphasis mb-4">
-                      {{ mod.description }}
-                    </div>
-                  </div>
+                    <template #subtitle>
+                      <span class="text-caption text-medium-emphasis">{{ mod.description }}</span>
+                    </template>
 
-                  <div class="d-flex align-center justify-space-between pt-2 border-top">
-                    <span class="text-caption font-weight-medium text-primary">
-                      Acessar configuração
-                    </span>
-                    <UiIcon color="primary" name="next" size="16" />
-                  </div>
-                </div>
-              </UiCard>
+                    <template #append>
+                      <UiIcon color="medium-emphasis" name="chevronRight" size="18" />
+                    </template>
+                  </UiListItem>
+                  <UiDivider v-if="index < iirgdModules.length - 1" class="my-1" />
+                </template>
+              </UiList>
+            </UiCol>
+
+            <UiCol cols="12" md="6">
+              <div class="text-subtitle-2 font-weight-bold mb-2 text-medium-emphasis">
+                Minutas Padrão
+              </div>
+              <UiList class="py-0" density="comfortable" lines="two">
+                <template v-for="(mod, index) in templateModules" :key="mod.id">
+                  <UiListItem class="module-list-item" rounded="lg" :to="mod.to">
+                    <template #prepend>
+                      <UiAvatar
+                        class="mr-3"
+                        :color="mod.color"
+                        rounded="lg"
+                        size="38"
+                        variant="soft"
+                      >
+                        <UiIcon :name="mod.icon" size="20" />
+                      </UiAvatar>
+                    </template>
+
+                    <template #title>
+                      <span class="font-weight-semibold text-body-2">{{ mod.title }}</span>
+                    </template>
+
+                    <template #subtitle>
+                      <span class="text-caption text-medium-emphasis">{{ mod.description }}</span>
+                    </template>
+
+                    <template #append>
+                      <UiIcon color="medium-emphasis" name="chevronRight" size="18" />
+                    </template>
+                  </UiListItem>
+                  <UiDivider v-if="index < templateModules.length - 1" class="my-1" />
+                </template>
+              </UiList>
             </UiCol>
           </UiRow>
+        </div>
 
-          <!-- Estado Vazio quando a busca não encontra nada -->
-          <div v-else class="text-center py-12">
-            <UiAvatar class="mb-3" color="default" rounded="circle" size="56" variant="soft">
-              <UiIcon name="search" size="28" />
-            </UiAvatar>
-            <div class="text-subtitle-1 font-weight-bold mb-1">Nenhuma configuração encontrada</div>
-            <div class="text-body-2 text-medium-emphasis mb-4">
-              Não encontramos nenhum módulo para o termo "{{ searchQuery }}".
-            </div>
-            <UiButton color="primary" size="sm" variant="soft" @click="clearSearch">
-              Limpar Filtros
-            </UiButton>
-          </div>
-        </UiCard>
-      </div>
+        <!-- ABA 4: Sistema & Auditoria -->
+        <div v-else-if="activeTab === 'system'">
+          <UiRow>
+            <UiCol cols="12" lg="5">
+              <div class="text-subtitle-2 font-weight-bold mb-2 text-medium-emphasis">
+                Governança & Segurança
+              </div>
+              <UiList class="py-0" density="comfortable" lines="two">
+                <template v-for="(mod, index) in governanceModules" :key="mod.id">
+                  <UiListItem class="module-list-item" rounded="lg" :to="mod.to">
+                    <template #prepend>
+                      <UiAvatar
+                        class="mr-3"
+                        :color="mod.color"
+                        rounded="lg"
+                        size="38"
+                        variant="soft"
+                      >
+                        <UiIcon :name="mod.icon" size="20" />
+                      </UiAvatar>
+                    </template>
 
-      <!-- 4. Atividade Recente e Histórico de Auditoria -->
-      <UiRow>
-        <UiCol cols="12">
-          <UiCard elevation="0" rounded="xl">
-            <template #header>
-              <div class="d-flex align-center justify-space-between w-100">
-                <div class="d-flex align-center gap-2">
-                  <UiAvatar color="primary" rounded="lg" size="36" variant="soft">
-                    <UiIcon name="history" size="20" />
-                  </UiAvatar>
-                  <div>
-                    <div class="text-subtitle-1 font-weight-bold">
-                      Atividade Recente & Auditoria
-                    </div>
-                    <div class="text-caption text-medium-emphasis">
-                      Registro das últimas operações realizadas no sistema
-                    </div>
-                  </div>
+                    <template #title>
+                      <span class="font-weight-semibold text-body-2">{{ mod.title }}</span>
+                    </template>
+
+                    <template #subtitle>
+                      <span class="text-caption text-medium-emphasis">{{ mod.description }}</span>
+                    </template>
+
+                    <template #append>
+                      <UiIcon color="medium-emphasis" name="chevronRight" size="18" />
+                    </template>
+                  </UiListItem>
+                  <UiDivider v-if="index < governanceModules.length - 1" class="my-1" />
+                </template>
+              </UiList>
+            </UiCol>
+
+            <UiCol cols="12" lg="7">
+              <div class="d-flex align-center justify-space-between mb-2">
+                <div class="text-subtitle-2 font-weight-bold text-medium-emphasis">
+                  Atividade Recente
                 </div>
-                <UiButton color="primary" prepend-icon="next" size="sm" to="/logs" variant="ghost">
-                  Ver Histórico Completo
+                <UiButton
+                  color="primary"
+                  prepend-icon="next"
+                  size="xs"
+                  :to="APP_ROUTES.logs"
+                  variant="ghost"
+                >
+                  Histórico completo
                 </UiButton>
               </div>
-            </template>
 
-            <div v-if="metrics.recentLogs.length > 0">
-              <UiTimeline align="start" size="sm" truncate-line="both">
-                <UiTimelineItem
-                  v-for="log in metrics.recentLogs"
-                  :key="log.id"
-                  :dot-color="getLogColor(log.action)"
-                  size="xs"
-                >
-                  <div class="pb-3">
-                    <div class="d-flex align-center gap-2 mb-1 flex-wrap">
-                      <span class="text-body-2 font-weight-semibold">
-                        {{ log.action.replace(/_/g, ' ') }}
-                      </span>
-                      <UiChip color="default" label size="xs" variant="soft">
-                        {{ log.profiles?.name || 'Sistema' }}
-                      </UiChip>
-                      <span class="text-caption text-medium-emphasis ml-auto">
-                        {{ formatDateTime(log.created_at) }}
-                      </span>
+              <div v-if="metrics.recentLogs.length > 0" class="pa-3 rounded-lg border bg-surface">
+                <UiTimeline align="start" size="sm" truncate-line="both">
+                  <UiTimelineItem
+                    v-for="log in metrics.recentLogs"
+                    :key="log.id"
+                    :dot-color="getLogColor(log.action)"
+                    size="xs"
+                  >
+                    <div class="pb-2">
+                      <div class="d-flex align-center gap-2 mb-1 flex-wrap">
+                        <span class="text-body-2 font-weight-semibold">
+                          {{ log.action.replace(/_/g, ' ') }}
+                        </span>
+                        <UiChip color="default" label size="xs" variant="soft">
+                          {{ log.profiles?.name || 'Sistema' }}
+                        </UiChip>
+                        <span class="text-caption text-medium-emphasis ml-auto">
+                          {{ formatDateTime(log.created_at) }}
+                        </span>
+                      </div>
+                      <div class="text-caption text-medium-emphasis">{{ log.description }}</div>
                     </div>
-                    <div class="text-body-2 text-medium-emphasis">{{ log.description }}</div>
-                  </div>
-                </UiTimelineItem>
-              </UiTimeline>
-            </div>
+                  </UiTimelineItem>
+                </UiTimeline>
+              </div>
 
-            <div v-else class="d-flex flex-column align-center py-10 text-medium-emphasis">
-              <UiIcon class="mb-2" name="history" size="36" />
-              <span class="text-body-2">Nenhuma atividade registrada recentemente.</span>
-            </div>
-          </UiCard>
-        </UiCol>
-      </UiRow>
+              <div v-else class="rounded-lg border">
+                <UiEmptyState
+                  compact
+                  icon="history"
+                  title="Nenhuma atividade registrada recentemente."
+                />
+              </div>
+            </UiCol>
+          </UiRow>
+        </div>
+      </UiCard>
     </template>
   </div>
 </template>
 
 <style scoped>
-  .kpi-card {
-    transition:
-      transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-      box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    text-decoration: none;
-    border: 1px solid rgba(var(--v-border-color), 0.1);
-  }
-  .kpi-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08) !important;
-  }
-  .kpi-card--highlight {
-    border-color: rgba(var(--v-theme-warning), 0.4) !important;
-    background-color: rgba(var(--v-theme-warning), 0.02) !important;
+  .admin-header-actions {
+    min-width: 280px;
   }
 
-  .module-card {
-    transition:
-      transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-      box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-      border-color 0.2s;
-    text-decoration: none;
-    cursor: pointer;
-    border: 1px solid rgba(var(--v-border-color), 0.1);
-  }
-  .module-card:hover {
-    transform: translateY(-3px);
-    border-color: rgba(var(--v-theme-primary), 0.3) !important;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08) !important;
+  .admin-global-search {
+    min-width: 240px;
+    max-width: 360px;
   }
 
-  .border-top {
-    border-top: 1px solid rgba(var(--v-border-color), 0.08);
+  .backup-spotlight-card {
+    border-color: rgba(var(--v-theme-info), 0.35) !important;
+    background: linear-gradient(
+      90deg,
+      rgba(var(--v-theme-info), 0.05) 0%,
+      rgba(var(--v-theme-surface), 1) 65%
+    );
+  }
+
+  .backup-spotlight-card--warning {
+    border-color: rgba(var(--v-theme-warning), 0.45) !important;
+    background: linear-gradient(
+      90deg,
+      rgba(var(--v-theme-warning), 0.06) 0%,
+      rgba(var(--v-theme-surface), 1) 65%
+    );
+  }
+
+  .module-list-item {
+    transition: background-color 0.15s ease;
+  }
+
+  .min-w-0 {
+    min-width: 0;
   }
 </style>

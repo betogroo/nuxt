@@ -1,21 +1,31 @@
 import { onMounted, getCurrentInstance } from 'vue'
 import type { Database } from '~/types/database.types'
 import type { DemandProductRow } from '~/composables/useDemandProducts'
+import {
+  isCommitmentCycleCompleted,
+  type DemandItemExecutionStatus,
+} from '~/constants/demand-item-status'
 import { useToast } from '~/composables/useToast'
-import { getWinningBid, getItemSubtotal } from '~/utils/bids'
+import { getItemSubtotal, getItemDisputeResult } from '~/utils/bids'
 
 export interface SupplierCommitmentGroup {
   commitmentNumber: string
   itemsCount: number
   totalAmount: number
   itemNames: string[]
+  status: DemandItemExecutionStatus
+  statuses: DemandItemExecutionStatus[]
 }
 
 export interface WinningSupplierSummaryItem {
   id: string
   company_name: string
+  current_company_name?: string
+  former_company_names?: string[]
   cnpj: string
   email?: string | null
+  is_simples_optant?: boolean
+  simples_optant_verified_at?: string | null
   participatedCount: number
   wonCount: number
   totalAmountWon: number
@@ -55,6 +65,7 @@ export function useDemandDetail(demandId: string) {
       internal_process_number,
       id_pca,
       type,
+      modality,
       contract_number,
       siafem_number,
     } = demand.value
@@ -63,6 +74,7 @@ export function useDemandDetail(demandId: string) {
       !internal_process_number ||
       !id_pca ||
       !type ||
+      !modality ||
       !contract_number ||
       !siafem_number
     )
@@ -125,6 +137,7 @@ export function useDemandDetail(demandId: string) {
     data: items,
     pending: itemsPending,
     refresh: refreshItems,
+    error: itemsError,
   } = useAsyncData(`demand-items-${demandId}`, async () => {
     return await fetchDemandProducts(demandId)
   })
@@ -187,12 +200,18 @@ export function useDemandDetail(demandId: string) {
       string,
       {
         supplier: Record<string, unknown>
+        snapshotName: string | null
         participated: Set<string>
         won: Set<string>
         totalAmountWon: number
         commitmentsMap: Map<
           string,
-          { itemsCount: number; totalAmount: number; itemNames: string[] }
+          {
+            itemsCount: number
+            totalAmount: number
+            itemNames: string[]
+            statuses: Set<DemandItemExecutionStatus>
+          }
         >
         pendingCommitmentsCount: number
         pendingCommitmentsAmount: number
@@ -207,6 +226,7 @@ export function useDemandDetail(demandId: string) {
           if (!supplierStats.has(suppId)) {
             supplierStats.set(suppId, {
               supplier: bid.suppliers as unknown as Record<string, unknown>,
+              snapshotName: bid.supplier_name_snapshot?.trim() || null,
               participated: new Set(),
               won: new Set(),
               totalAmountWon: 0,
@@ -214,21 +234,37 @@ export function useDemandDetail(demandId: string) {
               pendingCommitmentsCount: 0,
               pendingCommitmentsAmount: 0,
             })
+          } else if (
+            !supplierStats.get(suppId)!.snapshotName &&
+            bid.supplier_name_snapshot?.trim()
+          ) {
+            supplierStats.get(suppId)!.snapshotName = bid.supplier_name_snapshot.trim()
           }
           supplierStats.get(suppId)!.participated.add(product.id)
         }
       })
 
-      const winningBid = getWinningBid(bids)
-      if (winningBid && winningBid.suppliers) {
+      const disputeRes = getItemDisputeResult(product)
+      if (
+        disputeRes.outcome === 'winner' &&
+        disputeRes.winningBid &&
+        disputeRes.winningBid.suppliers
+      ) {
+        const winningBid = disputeRes.winningBid
         const stats = supplierStats.get(winningBid.supplier_id)
         if (stats) {
+          if (winningBid.supplier_name_snapshot?.trim()) {
+            stats.snapshotName = winningBid.supplier_name_snapshot.trim()
+          }
           stats.won.add(product.id)
-          const subtotal = getItemSubtotal(winningBid.amount, product.quantity)
+          const subtotal =
+            disputeRes.totalFinal ?? getItemSubtotal(winningBid.amount, product.quantity)
           stats.totalAmountWon += subtotal
 
           const trimmedCommitment = product.commitment_number?.trim() || null
           const itemName = product.product_name_snapshot || product.product?.name || 'Item'
+          const itemStatus = (product.execution_status ||
+            'homologated') as DemandItemExecutionStatus
 
           if (trimmedCommitment) {
             const existing = stats.commitmentsMap.get(trimmedCommitment)
@@ -236,11 +272,13 @@ export function useDemandDetail(demandId: string) {
               existing.itemsCount += 1
               existing.totalAmount = Number((existing.totalAmount + subtotal).toFixed(2))
               existing.itemNames.push(itemName)
+              existing.statuses.add(itemStatus)
             } else {
               stats.commitmentsMap.set(trimmedCommitment, {
                 itemsCount: 1,
                 totalAmount: subtotal,
                 itemNames: [itemName],
+                statuses: new Set([itemStatus]),
               })
             }
           } else {
@@ -257,12 +295,17 @@ export function useDemandDetail(demandId: string) {
       .filter((s) => s.won.size > 0)
       .map((s) => {
         const commitments: SupplierCommitmentGroup[] = Array.from(s.commitmentsMap.entries())
-          .map(([commitmentNumber, group]) => ({
-            commitmentNumber,
-            itemsCount: group.itemsCount,
-            totalAmount: group.totalAmount,
-            itemNames: group.itemNames,
-          }))
+          .map(([commitmentNumber, group]) => {
+            const statuses = Array.from(group.statuses)
+            return {
+              commitmentNumber,
+              itemsCount: group.itemsCount,
+              totalAmount: group.totalAmount,
+              itemNames: group.itemNames,
+              status: statuses[0] || 'homologated',
+              statuses,
+            }
+          })
           .sort((a, b) => a.commitmentNumber.localeCompare(b.commitmentNumber))
 
         const wonCount = s.won.size
@@ -272,12 +315,23 @@ export function useDemandDetail(demandId: string) {
         const hasPendingCommitments = pendingCommitmentsCount > 0
         const allPendingCommitments = hasPendingCommitments && !hasCommitments
 
+        const currentCompanyName = String(s.supplier.company_name || '')
+        const effectiveCompanyName = s.snapshotName || currentCompanyName
+        const formerNames = Array.isArray(s.supplier.former_company_names)
+          ? (s.supplier.former_company_names as string[])
+          : []
+
         return {
           ...s.supplier,
           id: String(s.supplier.id || ''),
-          company_name: String(s.supplier.company_name || ''),
+          company_name: effectiveCompanyName,
+          current_company_name: currentCompanyName,
+          former_company_names: formerNames,
           cnpj: String(s.supplier.cnpj || ''),
           email: (s.supplier.email as string | null) || null,
+          is_simples_optant: Boolean(s.supplier.is_simples_optant),
+          simples_optant_verified_at:
+            (s.supplier.simples_optant_verified_at as string | null) || null,
           participatedCount: s.participated.size,
           wonCount,
           totalAmountWon: Number(s.totalAmountWon.toFixed(2)),
@@ -290,6 +344,38 @@ export function useDemandDetail(demandId: string) {
       })
 
     return winners.sort((a, b) => b.wonCount - a.wonCount)
+  })
+
+  const isReadyForCompletion = computed<boolean>(() => {
+    if (
+      !demand.value ||
+      demand.value.status === 'completed' ||
+      demand.value.status === 'cancelled'
+    ) {
+      return false
+    }
+
+    const winners = winningSuppliersSummary.value
+    if (!winners || winners.length === 0) return false
+
+    let totalCommitments = 0
+    for (const w of winners) {
+      if (w.hasPendingCommitments || w.pendingCommitmentsCount > 0) {
+        return false
+      }
+      totalCommitments += w.commitments?.length || 0
+      for (const group of w.commitments || []) {
+        const statuses = group.statuses?.length ? group.statuses : [group.status]
+        const allDoneOrCancelled = statuses.every(
+          (st) => isCommitmentCycleCompleted(st) || st === 'cancelled',
+        )
+        if (!allDoneOrCancelled) {
+          return false
+        }
+      }
+    }
+
+    return totalCommitments > 0
   })
 
   // Ensure fresh data on component mount (client navigation / return)
@@ -305,6 +391,7 @@ export function useDemandDetail(demandId: string) {
     refreshDemand,
     updateDemand,
     isPlanningIncomplete,
+    isReadyForCompletion,
 
     responsibles,
     refreshResponsibles,
@@ -314,6 +401,7 @@ export function useDemandDetail(demandId: string) {
 
     items,
     itemsPending,
+    itemsError,
     refreshItems,
     isReordering,
     moveItemUp,

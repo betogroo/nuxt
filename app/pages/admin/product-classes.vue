@@ -92,10 +92,30 @@
 
 <template>
   <div>
-    <UiPageHeader
-      subtitle="Gerencie as Classes de Produtos do sistema"
-      title="Classes de Produtos"
-    />
+    <UiPageHeader subtitle="Gerencie as Classes de Produtos do sistema" title="Classes de Produtos">
+      <template #actions>
+        <div class="d-flex align-center ga-2 flex-wrap">
+          <UiButton
+            color="primary"
+            prepend-icon="settings"
+            size="sm"
+            :to="APP_ROUTES.admin.settings"
+            variant="outline"
+          >
+            Configurar Teto Anual
+          </UiButton>
+          <UiButton
+            color="teal"
+            prepend-icon="chart"
+            size="sm"
+            :to="APP_ROUTES.demands.classSpending"
+            variant="soft"
+          >
+            Gastos por Classe
+          </UiButton>
+        </div>
+      </template>
+    </UiPageHeader>
 
     <UiTabs v-model="activeTab" class="mb-5" color="primary" size="sm">
       <UiTab value="active">
@@ -145,7 +165,7 @@
               variant="soft"
               @click="refresh"
             />
-            <UiButton color="primary" prepend-icon="add" @click="openAddModal">
+            <UiButton color="primary" prepend-icon="add" size="sm" @click="openAddModal">
               Nova Classe
             </UiButton>
           </div>

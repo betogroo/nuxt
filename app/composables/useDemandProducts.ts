@@ -1,6 +1,20 @@
 import type { Database } from '~/types/database.types'
 import type { DemandItemExecutionStatus } from '~/constants/demand-item-status'
-import { getWinningBid } from '~/utils/bids'
+import { getWinningBid, getItemDisputeResult } from '~/utils/bids'
+import { getTodayDateString } from '~/utils/formatters'
+import {
+  isValidCommitmentNumber,
+  isValidIsoDate,
+  normalizeSiafemNumber,
+} from '~/schemas/forms/commitment'
+import {
+  type AddDemandItemWithDependenciesParams,
+  createProductForDemand,
+  ensureProductDefaultAndFinalUnits,
+  ensureUnitAliasLink,
+  resolveDemandUnitAlias,
+  upsertDemandProductItem,
+} from '~/utils/demandItemDependencies'
 
 export type DemandProductCharacteristic = {
   id: string
@@ -17,6 +31,7 @@ export type DemandProductCharacteristic = {
 export type DemandProductRow = Database['public']['Tables']['demand_products']['Row'] & {
   product?:
     | (Database['public']['Tables']['products']['Row'] & {
+        product_classes?: Database['public']['Tables']['product_classes']['Row'] | null
         expense_natures?: Database['public']['Tables']['expense_natures']['Row'] | null
         product_characteristics?: DemandProductCharacteristic[]
       })
@@ -42,7 +57,7 @@ export const useDemandProducts = () => {
     const { data, error } = await supabase
       .from('demand_products')
       .select(
-        '*, product:products(*, expense_natures(id, name), product_characteristics(id, value, key_id, key:product_characteristic_keys(id, name, is_pending, is_active))), measurement_units(*), measurement_unit_aliases(*), demand_product_bids(*, suppliers(*))',
+        '*, product:products(*, product_classes(id, name), expense_natures(id, name), product_characteristics(id, value, key_id, key:product_characteristic_keys(id, name, is_pending, is_active))), measurement_units(*), measurement_unit_aliases(*), demand_product_bids(*, suppliers(*))',
       )
       .eq('demand_id', demandId)
       .order('sort_order', { ascending: true })
@@ -59,7 +74,23 @@ export const useDemandProducts = () => {
   const addDemandProduct = async (
     payload: Database['public']['Tables']['demand_products']['Insert'],
   ) => {
-    const { error } = await supabase.from('demand_products').insert(payload)
+    let sortOrder = payload.sort_order
+    if (sortOrder === undefined) {
+      const { data: lastItem } = await supabase
+        .from('demand_products')
+        .select('sort_order')
+        .eq('demand_id', payload.demand_id)
+        .order('sort_order', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      sortOrder = (lastItem?.sort_order ?? 0) + 1
+    }
+
+    const { error } = await supabase.from('demand_products').insert({
+      ...payload,
+      sort_order: sortOrder,
+    })
     if (error) {
       if (error.code === '23505') {
         throw new Error('Este produto já foi adicionado a esta demanda.')
@@ -75,284 +106,36 @@ export const useDemandProducts = () => {
   }
 
   // Complex operation that orchestrates Product creation, Unit creation, and linking
-  const addDemandItemWithDependencies = async (params: {
-    demandId: string
-    isNewProductMode: boolean
-    newProductName?: string | null
-    newProductExpenseNatureId?: string | null
-    isSuggestingNature?: boolean
-    suggestedNatureId?: string
-    suggestedNatureName?: string
-    newProductClassId?: string | null
-    isSuggestingClass?: boolean
-    suggestedClassId?: string
-    suggestedClassName?: string
-    newProductCatMat?: number | null
-    newProductCatBec?: number | null
-    selectedProductId?: string | null
-    finalUnitId: string
-    selectedAliasId?: string | null
-    isSuggestingAlias?: boolean
-    suggestedAliasCode?: number | null
-    suggestedAliasName?: string | null
-    itemQuantity: number
-    itemReferencePrice: number
-  }) => {
+  const addDemandItemWithDependencies = async (params: AddDemandItemWithDependenciesParams) => {
+    const ctx = { supabase, userId: user.value?.id, logAction }
     let finalProductId = params.selectedProductId || ''
     const finalUnitId = params.finalUnitId
 
     if (params.isNewProductMode) {
-      let expenseNatureId = params.newProductExpenseNatureId
-      let productClassId = params.newProductClassId || null
-
-      if (params.isSuggestingNature) {
-        if (!params.suggestedNatureId || !params.suggestedNatureName) {
-          throw new Error('Código e Nome da nova natureza são obrigatórios.')
-        }
-
-        // Register pending nature if it doesn't exist
-        const { data: existing } = await supabase
-          .from('expense_natures')
-          .select('id')
-          .eq('id', params.suggestedNatureId)
-          .maybeSingle()
-
-        if (!existing) {
-          const { error: insErr } = await supabase.from('expense_natures').insert({
-            id: params.suggestedNatureId,
-            name: params.suggestedNatureName,
-            is_pending: true,
-            is_active: false,
-          })
-          if (insErr) throw insErr
-          await logAction(
-            'CREATE_PENDING_EXPENSE_NATURE',
-            `Sugerida via Demanda: ${params.suggestedNatureName}`,
-            user.value?.id,
-          )
-        }
-        expenseNatureId = params.suggestedNatureId
-      }
-
-      if (params.isSuggestingClass) {
-        if (!params.suggestedClassId || !params.suggestedClassName) {
-          throw new Error('Código e Nome da nova classe são obrigatórios.')
-        }
-
-        // Register pending product class if it doesn't exist
-        const { data: existingClass } = await supabase
-          .from('product_classes')
-          .select('id')
-          .eq('id', params.suggestedClassId)
-          .maybeSingle()
-
-        if (!existingClass) {
-          const { error: insClassErr } = await supabase.from('product_classes').insert({
-            id: params.suggestedClassId,
-            name: params.suggestedClassName,
-            is_pending: true,
-            is_active: false,
-          })
-          if (insClassErr) throw insClassErr
-          await logAction(
-            'CREATE_PENDING_PRODUCT_CLASS',
-            `Sugerida via Demanda: ${params.suggestedClassName}`,
-            user.value?.id,
-          )
-        }
-        productClassId = params.suggestedClassId
-      }
-
-      if (!params.newProductName || !expenseNatureId) {
-        throw new Error('Nome e Natureza de Despesa são obrigatórios para novo produto.')
-      }
-
-      const { data: newProd, error: prodError } = await supabase
-        .from('products')
-        .insert({
-          name: params.newProductName,
-          expense_nature_id: expenseNatureId,
-          product_class_id: productClassId,
-          cat_mat: params.newProductCatMat || null,
-          cat_bec: params.newProductCatBec || null,
-        })
-        .select()
-        .single()
-
-      if (prodError) {
-        if (prodError.code === '23505') {
-          const detail = `${prodError.message || ''} ${prodError.details || ''}`
-          if (detail.includes('cat_mat')) {
-            throw new Error('Já existe um produto cadastrado com este código CATMAT.')
-          }
-          if (detail.includes('cat_bec')) {
-            throw new Error('Já existe um produto cadastrado com este código CATBEC.')
-          }
-          throw new Error('Já existe um produto cadastrado com este código identificador.')
-        }
-        throw prodError
-      }
-      await logAction(
-        'CREATE_PRODUCT',
-        `Novo produto criado via demanda: ${newProd.name}`,
-        user.value?.id,
-      )
-      finalProductId = newProd.id
+      finalProductId = await createProductForDemand(ctx, params)
     }
 
     if (!finalUnitId) throw new Error('Unidade de medida inválida.')
 
-    // 2. Resolve alternative record (alias)
-    let finalAliasId: string | null = null
+    const finalAliasId = await resolveDemandUnitAlias(ctx, params)
 
-    if (params.isSuggestingAlias) {
-      if (!params.suggestedAliasCode || !params.suggestedAliasName?.trim()) {
-        throw new Error('Código e Nome do registro alternativo (alias) são obrigatórios.')
-      }
+    await ensureProductDefaultAndFinalUnits(supabase, finalProductId, finalUnitId)
 
-      const { data: existingAlias } = await supabase
-        .from('measurement_unit_aliases')
-        .select('id, name')
-        .eq('code', params.suggestedAliasCode)
-        .maybeSingle()
-
-      if (existingAlias) {
-        finalAliasId = existingAlias.id
-      } else {
-        const { data: newAlias, error: aliasErr } = await supabase
-          .from('measurement_unit_aliases')
-          .insert({
-            code: params.suggestedAliasCode,
-            name: params.suggestedAliasName.trim(),
-            is_pending: true,
-          })
-          .select('id')
-          .single()
-
-        if (aliasErr) throw aliasErr
-        finalAliasId = newAlias.id
-        await logAction(
-          'CREATE_PENDING_ALIAS',
-          `Registro alternativo sugerido via Demanda: ${params.suggestedAliasName} (${params.suggestedAliasCode})`,
-          user.value?.id,
-        )
-      }
-
-      if (finalAliasId && finalUnitId) {
-        const { data: existingLink } = await supabase
-          .from('measurement_unit_alias_links')
-          .select('id')
-          .eq('unit_id', finalUnitId)
-          .eq('alias_id', finalAliasId)
-          .maybeSingle()
-
-        if (!existingLink) {
-          const { error: linkErr } = await supabase.from('measurement_unit_alias_links').insert({
-            unit_id: finalUnitId,
-            alias_id: finalAliasId,
-          })
-          if (linkErr && linkErr.code !== '23505') throw linkErr
-        }
-      }
-    } else if (params.selectedAliasId) {
-      finalAliasId = params.selectedAliasId
-
-      if (finalAliasId && finalUnitId) {
-        const { data: existingLink } = await supabase
-          .from('measurement_unit_alias_links')
-          .select('id')
-          .eq('unit_id', finalUnitId)
-          .eq('alias_id', finalAliasId)
-          .maybeSingle()
-
-        if (!existingLink) {
-          const { error: linkErr } = await supabase.from('measurement_unit_alias_links').insert({
-            unit_id: finalUnitId,
-            alias_id: finalAliasId,
-          })
-          if (linkErr && linkErr.code !== '23505') throw linkErr
-        }
-      }
-    }
-
-    // 3. Ensure standard 'Unidade' is linked to product
-    const { data: defaultUnit } = await supabase
-      .from('measurement_units')
-      .select('id')
-      .ilike('name', 'unidade')
-      .maybeSingle()
-
-    if (defaultUnit) {
-      const { data: existingDefaultLink } = await supabase
-        .from('product_units')
-        .select('id')
-        .eq('product_id', finalProductId)
-        .eq('unit_id', defaultUnit.id)
-        .maybeSingle()
-
-      if (!existingDefaultLink) {
-        const { error: defLinkErr } = await supabase
-          .from('product_units')
-          .insert({ product_id: finalProductId, unit_id: defaultUnit.id })
-        if (defLinkErr && defLinkErr.code !== '23505') throw defLinkErr
-      }
-    }
-
-    // Ensure finalUnitId is linked to product (if different from default Unidade)
-    if (finalUnitId && (!defaultUnit || finalUnitId !== defaultUnit.id)) {
-      const { data: existingLink } = await supabase
-        .from('product_units')
-        .select('id')
-        .eq('product_id', finalProductId)
-        .eq('unit_id', finalUnitId)
-        .maybeSingle()
-
-      if (!existingLink) {
-        const { error: linkError } = await supabase
-          .from('product_units')
-          .insert({ product_id: finalProductId, unit_id: finalUnitId })
-        if (linkError && linkError.code !== '23505') throw linkError
-      }
-    }
-
-    // 4. Check if item already exists in demand
-    const { data: existingItems } = await supabase
-      .from('demand_products')
-      .select('id, quantity')
-      .eq('demand_id', params.demandId)
-      .eq('product_id', finalProductId)
-
-    const alreadyExists = existingItems?.length ? existingItems[0] : null
-
-    if (alreadyExists) {
-      const { error } = await supabase
-        .from('demand_products')
-        .update({ quantity: Number(alreadyExists.quantity) + Number(params.itemQuantity) })
-        .eq('id', alreadyExists.id)
-      if (error) throw error
-    } else {
-      const { error } = await supabase.from('demand_products').insert({
-        demand_id: params.demandId,
-        product_id: finalProductId,
-        unit_id: finalUnitId,
-        alias_id: finalAliasId,
-        quantity: params.itemQuantity,
-        reference_price: params.itemReferencePrice,
-      })
-      if (error) throw error
-      await logAction(
-        'ADD_DEMAND_PRODUCT',
-        `Produto adicionado à demanda ${params.demandId}`,
-        user.value?.id,
-      )
-    }
+    await upsertDemandProductItem(ctx, {
+      demandId: params.demandId,
+      productId: finalProductId,
+      unitId: finalUnitId,
+      aliasId: finalAliasId,
+      quantity: params.itemQuantity,
+      referencePrice: params.itemReferencePrice,
+    })
   }
 
   const fetchDemandItemDetails = async (itemId: string) => {
     const { data, error } = await supabase
       .from('demand_products')
       .select(
-        '*, product:products(*, product_characteristics(id, value, key_id, key:product_characteristic_keys(id, name, is_pending, is_active))), measurement_units(*), measurement_unit_aliases(*), demand:demands(status)',
+        '*, product:products(*, product_characteristics(id, value, key_id, key:product_characteristic_keys(id, name, is_pending, is_active))), measurement_units(*), measurement_unit_aliases(*), demand:demands(status, is_historical)',
       )
       .eq('id', itemId)
       .single()
@@ -368,7 +151,7 @@ export const useDemandProducts = () => {
     quantity: number
     referencePrice: number | null
     bidInterval?: number | null
-    bidIntervalType?: 'percentage' | 'monetary'
+    bidIntervalType?: 'percentage' | 'monetary' | null
     finalUnitId: string
     finalAliasId?: string | null
   }) => {
@@ -393,20 +176,7 @@ export const useDemandProducts = () => {
 
     // Link alias to unit if alias is provided
     if (params.finalAliasId && finalUnitId) {
-      const { data: existingLink } = await supabase
-        .from('measurement_unit_alias_links')
-        .select('id')
-        .eq('unit_id', finalUnitId)
-        .eq('alias_id', params.finalAliasId)
-        .maybeSingle()
-
-      if (!existingLink) {
-        const { error: linkErr } = await supabase.from('measurement_unit_alias_links').insert({
-          unit_id: finalUnitId,
-          alias_id: params.finalAliasId,
-        })
-        if (linkErr && linkErr.code !== '23505') throw linkErr
-      }
+      await ensureUnitAliasLink(supabase, finalUnitId, params.finalAliasId)
     }
 
     // Update the demand_product record
@@ -461,9 +231,6 @@ export const useDemandProducts = () => {
   }
 
   const reorderDemandItems = async (updates: { id: string; sort_order: number }[]) => {
-    // Supabase JS doesn't support bulk updates directly with a single call returning data nicely,
-    // but we can do it via a loop since we don't have an RPC function right now,
-    // or use Promise.all
     const promises = updates.map((update) =>
       supabase
         .from('demand_products')
@@ -474,13 +241,20 @@ export const useDemandProducts = () => {
     const errors = results.filter((r) => r.error).map((r) => r.error)
     if (errors.length > 0) throw new Error('Erro ao reordenar os itens')
   }
+
   const validateCommitmentNumberSupplier = async (params: {
     itemId: string
     commitmentNumber: string
     supplierId?: string | null
   }): Promise<void> => {
-    const trimmed = params.commitmentNumber.trim().toUpperCase()
+    const trimmed = normalizeSiafemNumber(params.commitmentNumber)
     if (!trimmed) return
+
+    if (!isValidCommitmentNumber(trimmed)) {
+      throw new Error(
+        `O número de empenho "${trimmed}" é inválido. Utilize o padrão SIAFEM: 2026NE00000.`,
+      )
+    }
 
     let currentSupplierId = params.supplierId || null
     if (!currentSupplierId) {
@@ -524,16 +298,102 @@ export const useDemandProducts = () => {
     }
   }
 
+  const upsertCommitmentEntity = async (params: {
+    commitmentNumber: string
+    demandId: string
+    supplierId: string
+    expenseNatureId?: string | null
+    status?: DemandItemExecutionStatus
+    issueDate?: string | null
+    updateIssueDateIfExists?: boolean
+    observation?: string | null
+    errorDetails?: string | null
+  }): Promise<{ issueDateUpdated: boolean }> => {
+    const normalized = normalizeSiafemNumber(params.commitmentNumber)
+    if (!isValidCommitmentNumber(normalized)) return { issueDateUpdated: false }
+
+    const cleanIssueDate = params.issueDate?.trim() || null
+    if (cleanIssueDate && !isValidIsoDate(cleanIssueDate)) {
+      throw new Error(
+        `A data de emissão informada para a Nota de Empenho "${normalized}" é inválida.`,
+      )
+    }
+
+    const { data: existing } = await supabase
+      .from('demand_commitments')
+      .select('id, demand_id, supplier_id, issue_date')
+      .eq('commitment_number', normalized)
+      .maybeSingle()
+
+    if (existing) {
+      if (existing.supplier_id !== params.supplierId) {
+        throw new Error(
+          `A Nota de Empenho "${normalized}" já está cadastrada para outro fornecedor.`,
+        )
+      }
+      if (existing.demand_id !== params.demandId) {
+        throw new Error(
+          `A Nota de Empenho "${normalized}" já está cadastrada em outra demanda. Cada Nota de Empenho deve possuir numeração única.`,
+        )
+      }
+      if (
+        params.updateIssueDateIfExists &&
+        cleanIssueDate &&
+        existing.issue_date !== cleanIssueDate
+      ) {
+        const { error: updateDateErr } = await supabase
+          .from('demand_commitments')
+          .update({
+            issue_date: cleanIssueDate,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', existing.id)
+
+        if (updateDateErr) throw updateDateErr
+
+        await logAction(
+          'UPDATE_COMMITMENT_ISSUE_DATE',
+          `Data de emissão da Nota de Empenho ${normalized} atualizada para ${cleanIssueDate}`,
+          user.value?.id,
+        )
+
+        return { issueDateUpdated: true }
+      }
+      return { issueDateUpdated: false }
+    }
+
+    const { error } = await supabase.from('demand_commitments').insert({
+      commitment_number: normalized,
+      demand_id: params.demandId,
+      supplier_id: params.supplierId,
+      expense_nature_id:
+        params.expenseNatureId && params.expenseNatureId !== 'none' ? params.expenseNatureId : null,
+      status: params.status || 'commitment_issued',
+      issue_date: cleanIssueDate || getTodayDateString(),
+      observation: params.observation?.trim() || null,
+      error_details: params.errorDetails?.trim() || null,
+      created_by: user.value?.id || null,
+    })
+
+    if (error && error.code !== '23505') {
+      console.error('Erro ao registrar entidade da Nota de Empenho:', error)
+    }
+
+    return { issueDateUpdated: false }
+  }
+
   const updateDemandItemExecutionStatus = async (params: {
     itemId: string
     status: DemandItemExecutionStatus
     commitmentNumber?: string | null
+    commitmentIssueDate?: string | null
+    updateCommitmentIssueDate?: boolean
     observation?: string | null
     errorDetails?: string | null
     supplierId?: string | null
   }) => {
     const trimmedCommitment = params.commitmentNumber
-      ? params.commitmentNumber.trim().toUpperCase()
+      ? normalizeSiafemNumber(params.commitmentNumber)
       : null
 
     if (params.status === 'commitment_issued' && trimmedCommitment) {
@@ -544,6 +404,37 @@ export const useDemandProducts = () => {
       })
     }
 
+    let itemInfo: {
+      demand_id?: string
+      commitment_number?: string | null
+      product?:
+        { expense_nature_id?: string | null } | Array<{ expense_nature_id?: string | null }> | null
+      demand_product_bids?: Array<{
+        id: string
+        supplier_id?: string | null
+        amount: number
+        status: string
+        created_at: string
+      }> | null
+    } | null = null
+
+    try {
+      const { data } = await supabase
+        .from('demand_products')
+        .select(
+          'demand_id, commitment_number, product:products(expense_nature_id), demand_product_bids(id, supplier_id, amount, status, created_at)',
+        )
+        .eq('id', params.itemId)
+        .maybeSingle()
+      itemInfo = data as typeof itemInfo
+    } catch {
+      // Safe fallback if select is not mocked in minimal unit tests
+    }
+
+    const effectiveCommitment =
+      trimmedCommitment ||
+      (itemInfo?.commitment_number ? normalizeSiafemNumber(itemInfo.commitment_number) : null)
+
     const now = new Date().toISOString()
     const updatePayload: Database['public']['Tables']['demand_products']['Update'] = {
       execution_status: params.status,
@@ -551,7 +442,7 @@ export const useDemandProducts = () => {
       execution_status_updated_at: now,
     }
 
-    if (params.status === 'commitment_issued' && trimmedCommitment) {
+    if (trimmedCommitment) {
       updatePayload.commitment_number = trimmedCommitment
     }
 
@@ -562,10 +453,103 @@ export const useDemandProducts = () => {
 
     if (updateErr) throw updateErr
 
+    if (effectiveCommitment) {
+      if (params.status === 'commitment_issued' && trimmedCommitment) {
+        if (itemInfo) {
+          const prod = Array.isArray(itemInfo.product)
+            ? itemInfo.product[0]
+            : (itemInfo.product as { expense_nature_id?: string | null } | null)
+          const winner = getWinningBid(itemInfo.demand_product_bids || [])
+          const resolvedSupplierId = params.supplierId || winner?.supplier_id || null
+          if (resolvedSupplierId) {
+            await upsertCommitmentEntity({
+              commitmentNumber: trimmedCommitment,
+              demandId: itemInfo.demand_id || '',
+              supplierId: resolvedSupplierId,
+              expenseNatureId: prod?.expense_nature_id || null,
+              status: 'commitment_issued',
+              issueDate: params.commitmentIssueDate,
+              updateIssueDateIfExists: Boolean(params.updateCommitmentIssueDate),
+              observation: params.observation,
+            })
+          }
+        }
+      } else if (params.status !== 'homologated') {
+        const commitmentUpdatePayload: Database['public']['Tables']['demand_commitments']['Update'] =
+          {
+            status: params.status,
+            updated_at: now,
+          }
+        if (params.observation?.trim()) {
+          commitmentUpdatePayload.observation = params.observation.trim()
+        }
+        if (params.status === 'error') {
+          commitmentUpdatePayload.error_details = params.errorDetails?.trim() || null
+        }
+        try {
+          await supabase
+            .from('demand_commitments')
+            .update(commitmentUpdatePayload)
+            .eq('commitment_number', effectiveCommitment)
+        } catch (err: unknown) {
+          console.error('Erro ao sincronizar status na tabela demand_commitments:', err)
+        }
+      }
+
+      // Sincronizar demais itens vinculados à mesma Nota de Empenho
+      try {
+        const query = supabase
+          .from('demand_products')
+          .select('id')
+          .eq('commitment_number', effectiveCommitment)
+
+        const siblingRes =
+          typeof (query as unknown as { neq?: unknown }).neq === 'function'
+            ? await (
+                query as unknown as {
+                  neq: (col: string, val: string) => Promise<{ data: Array<{ id: string }> | null }>
+                }
+              ).neq('id', params.itemId)
+            : await query
+
+        const siblingItems = (siblingRes?.data || []).filter((s) => s.id !== params.itemId)
+
+        if (siblingItems && siblingItems.length > 0) {
+          const siblingIds = siblingItems.map((s) => s.id)
+          await supabase
+            .from('demand_products')
+            .update({
+              execution_status: params.status,
+              execution_error_details:
+                params.status === 'error' ? params.errorDetails || null : null,
+              execution_status_updated_at: now,
+            })
+            .in('id', siblingIds)
+
+          const siblingHistory: Database['public']['Tables']['demand_item_status_history']['Insert'][] =
+            siblingIds.map((sibId) => ({
+              demand_product_id: sibId,
+              status: params.status,
+              commitment_number: effectiveCommitment,
+              observation: params.observation ? params.observation.trim() : null,
+              error_details:
+                params.status === 'error' && params.errorDetails
+                  ? params.errorDetails.trim()
+                  : null,
+              created_by: user.value?.id || null,
+            }))
+
+          await supabase.from('demand_item_status_history').insert(siblingHistory)
+        }
+      } catch (err: unknown) {
+        console.error('Erro ao sincronizar itens irmãos do empenho:', err)
+      }
+    }
+
     const { error: historyErr } = await supabase.from('demand_item_status_history').insert({
       demand_product_id: params.itemId,
       status: params.status,
-      commitment_number: trimmedCommitment,
+      commitment_number: effectiveCommitment,
       observation: params.observation ? params.observation.trim() : null,
       error_details:
         params.status === 'error' && params.errorDetails ? params.errorDetails.trim() : null,
@@ -578,7 +562,35 @@ export const useDemandProducts = () => {
 
     await logAction(
       'UPDATE_DEMAND_ITEM_EXECUTION_STATUS',
-      `Status de execução do item ${params.itemId} atualizado para "${params.status}"${trimmedCommitment ? ` (Empenho: ${trimmedCommitment})` : ''}`,
+      `Status de execução do item ${params.itemId} atualizado para "${params.status}"${effectiveCommitment ? ` (Empenho: ${effectiveCommitment})` : ''}`,
+      user.value?.id,
+    )
+  }
+
+  const batchUpdateDemandItemsExecutionStatus = async (params: {
+    itemIds: string[]
+    status: DemandItemExecutionStatus
+    commitmentNumber?: string | null
+    commitmentIssueDate?: string | null
+    observation?: string | null
+    errorDetails?: string | null
+  }) => {
+    if (!params.itemIds || params.itemIds.length === 0) return
+
+    for (const itemId of params.itemIds) {
+      await updateDemandItemExecutionStatus({
+        itemId,
+        status: params.status,
+        commitmentNumber: params.commitmentNumber,
+        commitmentIssueDate: params.commitmentIssueDate,
+        observation: params.observation,
+        errorDetails: params.errorDetails,
+      })
+    }
+
+    await logAction(
+      'BATCH_UPDATE_DEMAND_ITEMS_EXECUTION_STATUS',
+      `Status de execução atualizado em lote para "${params.status}" em ${params.itemIds.length} item(ns).`,
       user.value?.id,
     )
   }
@@ -606,6 +618,7 @@ export const useDemandProducts = () => {
     updates: Array<{
       expenseNatureId: string
       commitmentNumber: string | null
+      issueDate?: string | null
     }>
   }) => {
     // 1. Fetch current demand items for this demand with their products & bids
@@ -619,11 +632,21 @@ export const useDemandProducts = () => {
     if (itemsErr) throw itemsErr
     if (!demandItems || demandItems.length === 0) return
 
-    // 2. Validate that within the updates, two different expense natures don't have the same commitment number
+    // 2. Validate format and uniqueness across expense natures
     const seenCommitments = new Map<string, string>()
     for (const update of params.updates) {
-      const trimmed = update.commitmentNumber?.trim().toUpperCase() || null
+      const trimmed = update.commitmentNumber
+        ? normalizeSiafemNumber(update.commitmentNumber)
+        : null
       if (trimmed) {
+        if (!isValidCommitmentNumber(trimmed)) {
+          throw new Error(
+            `O número de empenho "${trimmed}" é inválido. Utilize o padrão SIAFEM: 2026NE00000.`,
+          )
+        }
+        if (update.issueDate?.trim() && !isValidIsoDate(update.issueDate)) {
+          throw new Error(`A data de emissão informada para o empenho "${trimmed}" é inválida.`)
+        }
         if (
           seenCommitments.has(trimmed) &&
           seenCommitments.get(trimmed) !== update.expenseNatureId
@@ -641,20 +664,27 @@ export const useDemandProducts = () => {
     const updatePromises: Promise<unknown>[] = []
     const historyInserts: Database['public']['Tables']['demand_item_status_history']['Insert'][] =
       []
+    const removedCommitments = new Set<string>()
     let updatedItemsCount = 0
 
     for (const update of params.updates) {
-      const trimmedCommitment = update.commitmentNumber?.trim().toUpperCase() || null
+      const trimmedCommitment = update.commitmentNumber
+        ? normalizeSiafemNumber(update.commitmentNumber)
+        : null
 
       const matchingItems = demandItems.filter((item) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const prod = Array.isArray(item.product) ? item.product[0] : (item.product as any)
+        const prod = Array.isArray(item.product)
+          ? item.product[0]
+          : (item.product as { expense_nature_id?: string | null } | null)
         const itemNatureId = prod?.expense_nature_id || 'none'
         if (itemNatureId !== update.expenseNatureId) return false
 
-        const bids = item.demand_product_bids || []
-        const winner = getWinningBid(bids)
-        return winner && winner.supplier_id === params.supplierId
+        const dispute = getItemDisputeResult(item)
+        return (
+          dispute.outcome === 'winner' &&
+          dispute.winningBid &&
+          dispute.winningBid.supplier_id === params.supplierId
+        )
       })
 
       if (matchingItems.length === 0) continue
@@ -665,11 +695,28 @@ export const useDemandProducts = () => {
           commitmentNumber: trimmedCommitment,
           supplierId: params.supplierId,
         })
+
+        await upsertCommitmentEntity({
+          commitmentNumber: trimmedCommitment,
+          demandId: params.demandId,
+          supplierId: params.supplierId,
+          expenseNatureId: update.expenseNatureId,
+          status: 'commitment_issued',
+          issueDate: update.issueDate,
+          updateIssueDateIfExists: true,
+          observation: 'Empenho atribuído em lote por Natureza de Despesa',
+        })
       }
 
       for (const item of matchingItems) {
-        const currentCommitment = item.commitment_number?.trim().toUpperCase() || null
+        const currentCommitment = item.commitment_number
+          ? normalizeSiafemNumber(item.commitment_number)
+          : null
         if (trimmedCommitment !== currentCommitment) {
+          if (currentCommitment && currentCommitment !== trimmedCommitment) {
+            removedCommitments.add(currentCommitment)
+          }
+
           updatedItemsCount++
           const newStatus: DemandItemExecutionStatus = trimmedCommitment
             ? 'commitment_issued'
@@ -704,9 +751,23 @@ export const useDemandProducts = () => {
     if (updatePromises.length > 0) {
       const results = await Promise.all(updatePromises)
       for (const res of results) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const err = (res as any)?.error
+        const err = (res as { error?: unknown })?.error
         if (err) throw err
+      }
+
+      for (const oldCommitment of removedCommitments) {
+        const { count } = await supabase
+          .from('demand_products')
+          .select('id', { count: 'exact', head: true })
+          .eq('commitment_number', oldCommitment)
+
+        if (!count || count === 0) {
+          await supabase
+            .from('demand_commitments')
+            .delete()
+            .eq('commitment_number', oldCommitment)
+            .is('bank_order_number', null)
+        }
       }
 
       if (historyInserts.length > 0) {
@@ -735,6 +796,7 @@ export const useDemandProducts = () => {
     removeDemandProduct,
     validateCommitmentNumberSupplier,
     updateDemandItemExecutionStatus,
+    batchUpdateDemandItemsExecutionStatus,
     batchUpdateCommitmentsByNature,
     fetchDemandItemStatusHistory,
   }

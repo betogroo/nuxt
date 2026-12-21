@@ -30,11 +30,21 @@ export const useBackup = () => {
         { count: productsCount },
         { count: productUnitsCount },
         { count: productCharacteristicsCount },
+        { count: brandsCount },
+        { count: realProductsCount },
+        { count: productKeywordsCount },
         { count: demandsCount },
+        { count: demandCommitmentsCount },
+        { count: demandCommitmentLiquidationsCount },
+        { count: demandEtpsCount },
+        { count: demandTrsCount },
+        { count: demandContractingNoticesCount },
         { count: demandProductsCount },
         { count: demandBidsCount },
         { count: demandResponsiblesCount },
         { count: demandItemHistoryCount },
+        { count: warehouseSheetsCount },
+        { count: warehouseSheetItemsCount },
         { count: citizensCount },
         { count: docTypesCount },
         { count: iirgdDemandsCount },
@@ -48,6 +58,8 @@ export const useBackup = () => {
         { count: votersCount },
         { count: voterAttendanceCount },
         { count: electionVotesCount },
+        { count: schoolIncidentsCount },
+        { count: schoolIncidentParticipantsCount },
         { count: logsCount },
       ] = await Promise.all([
         supabase.from('profiles').select('id', { count: 'exact', head: true }),
@@ -61,11 +73,23 @@ export const useBackup = () => {
         supabase.from('products').select('id', { count: 'exact', head: true }),
         supabase.from('product_units').select('id', { count: 'exact', head: true }),
         supabase.from('product_characteristics').select('id', { count: 'exact', head: true }),
+        supabase.from('brands').select('id', { count: 'exact', head: true }),
+        supabase.from('real_products').select('id', { count: 'exact', head: true }),
+        supabase.from('product_keywords').select('id', { count: 'exact', head: true }),
         supabase.from('demands').select('id', { count: 'exact', head: true }),
+        supabase.from('demand_commitments').select('id', { count: 'exact', head: true }),
+        supabase
+          .from('demand_commitment_liquidations')
+          .select('id', { count: 'exact', head: true }),
+        supabase.from('demand_etps').select('id', { count: 'exact', head: true }),
+        supabase.from('demand_trs').select('id', { count: 'exact', head: true }),
+        supabase.from('demand_contracting_notices').select('id', { count: 'exact', head: true }),
         supabase.from('demand_products').select('id', { count: 'exact', head: true }),
         supabase.from('demand_product_bids').select('id', { count: 'exact', head: true }),
         supabase.from('demand_responsibles').select('id', { count: 'exact', head: true }),
         supabase.from('demand_item_status_history').select('id', { count: 'exact', head: true }),
+        supabase.from('warehouse_sheets').select('id', { count: 'exact', head: true }),
+        supabase.from('warehouse_sheet_items').select('id', { count: 'exact', head: true }),
         supabase.from('iirgd_citizens').select('id', { count: 'exact', head: true }),
         supabase.from('iirgd_document_types').select('id', { count: 'exact', head: true }),
         supabase.from('iirgd_demands').select('id', { count: 'exact', head: true }),
@@ -79,6 +103,8 @@ export const useBackup = () => {
         supabase.from('election_voters').select('id', { count: 'exact', head: true }),
         supabase.from('election_voter_attendance').select('id', { count: 'exact', head: true }),
         supabase.from('election_votes').select('id', { count: 'exact', head: true }),
+        supabase.from('school_incidents').select('id', { count: 'exact', head: true }),
+        supabase.from('school_incident_participants').select('id', { count: 'exact', head: true }),
         supabase.from('logs').select('id', { count: 'exact', head: true }),
       ])
 
@@ -94,11 +120,21 @@ export const useBackup = () => {
         products: productsCount || 0,
         product_units: productUnitsCount || 0,
         product_characteristics: productCharacteristicsCount || 0,
+        brands: brandsCount || 0,
+        real_products: realProductsCount || 0,
+        product_keywords: productKeywordsCount || 0,
         demands: demandsCount || 0,
+        demand_commitments: demandCommitmentsCount || 0,
+        demand_commitment_liquidations: demandCommitmentLiquidationsCount || 0,
+        demand_etps: demandEtpsCount || 0,
+        demand_trs: demandTrsCount || 0,
+        demand_contracting_notices: demandContractingNoticesCount || 0,
         demand_products: demandProductsCount || 0,
         demand_product_bids: demandBidsCount || 0,
         demand_responsibles: demandResponsiblesCount || 0,
         demand_item_status_history: demandItemHistoryCount || 0,
+        warehouse_sheets: warehouseSheetsCount || 0,
+        warehouse_sheet_items: warehouseSheetItemsCount || 0,
         iirgd_citizens: citizensCount || 0,
         iirgd_document_types: docTypesCount || 0,
         iirgd_demands: iirgdDemandsCount || 0,
@@ -112,6 +148,8 @@ export const useBackup = () => {
         election_voters: votersCount || 0,
         election_voter_attendance: voterAttendanceCount || 0,
         election_votes: electionVotesCount || 0,
+        school_incidents: schoolIncidentsCount || 0,
+        school_incident_participants: schoolIncidentParticipantsCount || 0,
         logs: logsCount || 0,
       }
     } finally {
@@ -186,7 +224,21 @@ export const useBackup = () => {
         product_characteristics: Array.isArray(data.product_characteristics)
           ? data.product_characteristics.length
           : 0,
+        brands: Array.isArray(data.brands) ? data.brands.length : 0,
+        real_products: Array.isArray(data.real_products) ? data.real_products.length : 0,
+        product_keywords: Array.isArray(data.product_keywords) ? data.product_keywords.length : 0,
         demands: Array.isArray(data.demands) ? data.demands.length : 0,
+        demand_commitments: Array.isArray(data.demand_commitments)
+          ? data.demand_commitments.length
+          : 0,
+        demand_commitment_liquidations: Array.isArray(data.demand_commitment_liquidations)
+          ? data.demand_commitment_liquidations.length
+          : 0,
+        demand_etps: Array.isArray(data.demand_etps) ? data.demand_etps.length : 0,
+        demand_trs: Array.isArray(data.demand_trs) ? data.demand_trs.length : 0,
+        demand_contracting_notices: Array.isArray(data.demand_contracting_notices)
+          ? data.demand_contracting_notices.length
+          : 0,
         demand_products: Array.isArray(data.demand_products) ? data.demand_products.length : 0,
         demand_product_bids: Array.isArray(data.demand_product_bids)
           ? data.demand_product_bids.length
@@ -196,6 +248,10 @@ export const useBackup = () => {
           : 0,
         demand_item_status_history: Array.isArray(data.demand_item_status_history)
           ? data.demand_item_status_history.length
+          : 0,
+        warehouse_sheets: Array.isArray(data.warehouse_sheets) ? data.warehouse_sheets.length : 0,
+        warehouse_sheet_items: Array.isArray(data.warehouse_sheet_items)
+          ? data.warehouse_sheet_items.length
           : 0,
         iirgd_citizens: Array.isArray(data.iirgd_citizens) ? data.iirgd_citizens.length : 0,
         iirgd_document_types: Array.isArray(data.iirgd_document_types)
@@ -218,6 +274,10 @@ export const useBackup = () => {
           ? data.election_voter_attendance.length
           : 0,
         election_votes: Array.isArray(data.election_votes) ? data.election_votes.length : 0,
+        school_incidents: Array.isArray(data.school_incidents) ? data.school_incidents.length : 0,
+        school_incident_participants: Array.isArray(data.school_incident_participants)
+          ? data.school_incident_participants.length
+          : 0,
         logs: Array.isArray(data.logs) ? data.logs.length : 0,
       }
 
