@@ -3,7 +3,7 @@ import type { IconName } from '~/components/ui/icons'
 import { ROLES } from '~/constants/roles'
 import { hasAnyRole } from '~/utils/permissions'
 
-export type NavWorkspaceId = 'management' | 'iirgd' | 'elections' | 'schools' | 'admin'
+export type NavWorkspaceId = 'management' | 'iirgd' | 'elections' | 'schools'
 
 export interface NavWorkspaceMeta {
   id: NavWorkspaceId
@@ -86,10 +86,6 @@ const WORKSPACE_DEFINITIONS: Record<NavWorkspaceId, { label: string; icon: IconN
   schools: {
     label: 'Escola',
     icon: 'school',
-  },
-  admin: {
-    label: 'Administração',
-    icon: 'settings',
   },
 }
 
@@ -236,7 +232,7 @@ export const useNavLinks = () => {
     return bestMatch?.workspace || null
   }
 
-  /** Returns drawer sections filtered to the selected workspace (preserving public & info links) */
+  /** Returns drawer sections filtered to the selected workspace (preserving public, admin & info links) */
   const getDrawerSectionsForWorkspace = (workspaceId: NavWorkspaceId | null): NavSection[] => {
     if (availableWorkspaces.value.length <= 1 || !workspaceId) {
       return drawerSections.value
@@ -244,8 +240,18 @@ export const useNavLinks = () => {
 
     return drawerSections.value.filter(
       (section) =>
-        section.group === 'public' || section.group === workspaceId || section.group === 'info',
+        section.group === 'public' ||
+        section.group === workspaceId ||
+        section.group === 'admin' ||
+        section.group === 'info',
     )
+  }
+
+  /** Returns the initial (home) path for the given workspace based on permitted links */
+  const getWorkspaceHomePath = (workspaceId: NavWorkspaceId): string | null => {
+    const ws = availableWorkspaces.value.find((w) => w.id === workspaceId)
+    if (!ws) return null
+    return ws.section.directLinks[0]?.path ?? ws.section.subgroups[0]?.links[0]?.path ?? null
   }
 
   /** Cards for the home page quick-access section */
@@ -261,6 +267,7 @@ export const useNavLinks = () => {
     availableWorkspaces,
     resolveWorkspaceForPath,
     getDrawerSectionsForWorkspace,
+    getWorkspaceHomePath,
     homeLinks,
     adminShortcuts,
   }

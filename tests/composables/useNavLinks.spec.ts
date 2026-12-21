@@ -274,7 +274,7 @@ describe('useNavLinks', () => {
     expect(paths).not.toContain('/users')
   })
 
-  it('exposes multiple availableWorkspaces for admin and a single workspace for restricted roles', () => {
+  it('exposes operational availableWorkspaces (excluding admin) for admin and a single workspace for restricted roles', () => {
     mockProfileRef.value = { role: 'admin' }
     const adminNav = useNavLinks()
     expect(adminNav.availableWorkspaces.value.map((w) => w.id)).toEqual([
@@ -282,7 +282,6 @@ describe('useNavLinks', () => {
       'iirgd',
       'elections',
       'schools',
-      'admin',
     ])
 
     mockProfileRef.value = { role: 'uge' }
@@ -294,23 +293,37 @@ describe('useNavLinks', () => {
     expect(electionNav.availableWorkspaces.value.map((w) => w.id)).toEqual(['elections'])
   })
 
-  it('resolves workspace from exact and nested paths and filters drawer sections by active workspace', () => {
+  it('resolves workspace from exact and nested paths, keeps admin always visible for admins, and resolves workspace home paths', () => {
     mockProfileRef.value = { role: 'admin' }
-    const { resolveWorkspaceForPath, getDrawerSectionsForWorkspace } = useNavLinks()
+    const { resolveWorkspaceForPath, getDrawerSectionsForWorkspace, getWorkspaceHomePath } =
+      useNavLinks()
 
     expect(resolveWorkspaceForPath('/demands')).toBe('management')
     expect(resolveWorkspaceForPath('/demands/123/items/456')).toBe('management')
     expect(resolveWorkspaceForPath('/iirgd/abc')).toBe('iirgd')
     expect(resolveWorkspaceForPath('/elections/99')).toBe('elections')
     expect(resolveWorkspaceForPath('/schools/incidents/1')).toBe('schools')
-    expect(resolveWorkspaceForPath('/admin/units')).toBe('admin')
-    expect(resolveWorkspaceForPath('/users')).toBe('admin')
+    expect(resolveWorkspaceForPath('/admin/units')).toBeNull()
+    expect(resolveWorkspaceForPath('/users')).toBeNull()
     expect(resolveWorkspaceForPath('/about')).toBeNull()
 
-    const adminOnlySections = getDrawerSectionsForWorkspace('admin')
-    expect(adminOnlySections.map((s) => s.group)).toEqual(['admin', 'info'])
+    const mgmtSections = getDrawerSectionsForWorkspace('management')
+    expect(mgmtSections.map((s) => s.group)).toEqual(['management', 'admin', 'info'])
 
-    const mgmtOnlySections = getDrawerSectionsForWorkspace('management')
-    expect(mgmtOnlySections.map((s) => s.group)).toEqual(['management', 'info'])
+    const iirgdSections = getDrawerSectionsForWorkspace('iirgd')
+    expect(iirgdSections.map((s) => s.group)).toEqual(['iirgd', 'admin', 'info'])
+
+    expect(getWorkspaceHomePath('management')).toBe('/demands')
+    expect(getWorkspaceHomePath('iirgd')).toBe('/iirgd')
+    expect(getWorkspaceHomePath('elections')).toBe('/elections')
+    expect(getWorkspaceHomePath('schools')).toBe('/schools')
+
+    mockProfileRef.value = { role: 'uge' }
+    const ugeNav = useNavLinks()
+    expect(ugeNav.getDrawerSectionsForWorkspace('management').map((s) => s.group)).toEqual([
+      'management',
+    ])
+    expect(ugeNav.getWorkspaceHomePath('management')).toBe('/demands')
+    expect(ugeNav.getWorkspaceHomePath('iirgd')).toBeNull()
   })
 })
