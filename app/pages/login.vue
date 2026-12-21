@@ -31,6 +31,7 @@
   // Login com senha
   const loadingPassword = ref(false)
   const errorPassword = ref('')
+  const showPassword = ref(false)
 
   const {
     errors: passErrors,
@@ -42,6 +43,11 @@
   })
   const [emailPassword, emailPasswordProps] = passDefine('email')
   const [password, passwordProps] = passDefine('password')
+
+  const forgotPasswordTo = computed(() => {
+    const email = emailPassword.value?.trim()
+    return email ? { path: APP_ROUTES.forgotPassword, query: { email } } : APP_ROUTES.forgotPassword
+  })
 
   const signInWithPassword = passSubmit(async (values) => {
     loadingPassword.value = true
@@ -159,12 +165,23 @@
       <UiInput
         v-model="password"
         v-bind="passwordProps"
+        :append-inner-icon="showPassword ? 'eyeOff' : 'eye'"
         :error-messages="passErrors.password"
         label="Senha"
         prepend-inner-icon="lock"
-        type="password"
+        :type="showPassword ? 'text' : 'password'"
+        @click:append-inner="showPassword = !showPassword"
         @keyup.enter="signInWithPassword"
       />
+
+      <div class="d-flex justify-end mb-4">
+        <NuxtLink
+          class="text-body-2 text-primary font-weight-medium text-decoration-none"
+          :to="forgotPasswordTo"
+        >
+          Esqueceu a senha?
+        </NuxtLink>
+      </div>
 
       <UiButton
         block

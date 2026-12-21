@@ -33,7 +33,10 @@ const stubs = {
   UiIcon: { template: '<span />' },
   UiInput: { template: '<input />' },
   UiOtpInput: { template: '<input />' },
-  NuxtLink: { template: '<a><slot /></a>' },
+  NuxtLink: {
+    props: ['to'],
+    template: '<a :data-to="typeof to === \'string\' ? to : to?.path"><slot /></a>',
+  },
 }
 
 describe('LoginPage redirect stability', () => {
@@ -76,6 +79,15 @@ describe('LoginPage redirect stability', () => {
     await nextTick()
 
     expect(navigateToMock).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('renders the "Esqueceu a senha?" link pointing to /forgot-password', () => {
+    const wrapper = mount(LoginPage, { global: { stubs } })
+    const forgotLink = wrapper.findAll('a').find((a) => a.text().includes('Esqueceu a senha?'))
+
+    expect(forgotLink).toBeDefined()
+    expect(forgotLink?.attributes('data-to')).toBe('/forgot-password')
     wrapper.unmount()
   })
 })

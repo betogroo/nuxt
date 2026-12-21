@@ -2,6 +2,7 @@
   import { ref, computed, watch } from 'vue'
   import { useZodForm } from '~/composables/useZodForm'
   import { profileFormSchema, type ProfileFormInput } from '~/schemas/forms/profile'
+  import { changePasswordSchema, type ChangePasswordInput } from '~/schemas/forms/auth'
   import UiFileInput from '~/components/ui/UiFileInput.vue'
 
   useHead({ title: 'Meu Perfil' })
@@ -17,12 +18,55 @@
     ],
   })
 
-  const { user } = useAuth()
+  const { user, changePassword } = useAuth()
   const { profile, updateProfile, uploadAvatar, removeAvatar } = useProfile()
   const { logAction } = useLogger()
 
   const { isSaving, error: saveError, run: runSave } = useSaveState()
   const saveMessage = ref('')
+
+  // Estado do formulário de alteração de senha
+  const {
+    isSaving: isSavingPassword,
+    error: passwordSaveError,
+    run: runPasswordSave,
+  } = useSaveState()
+  const passwordSaveMessage = ref('')
+  const showCurrentPassword = ref(false)
+  const showNewPassword = ref(false)
+  const showConfirmPassword = ref(false)
+
+  const {
+    errors: passwordErrors,
+    defineField: definePasswordField,
+    handleSubmit: handlePasswordSubmit,
+    resetForm: resetPasswordForm,
+  } = useZodForm(changePasswordSchema, {
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  })
+  const [currentPassword, currentPasswordProps] = definePasswordField('currentPassword')
+  const [newPassword, newPasswordProps] = definePasswordField('newPassword')
+  const [confirmPassword, confirmPasswordProps] = definePasswordField('confirmPassword')
+
+  const saveNewPassword = handlePasswordSubmit(async (values: ChangePasswordInput) => {
+    passwordSaveMessage.value = ''
+    await runPasswordSave(
+      async () => {
+        const { error } = await changePassword(values.currentPassword, values.newPassword)
+        if (error) {
+          throw error
+        }
+        resetPasswordForm()
+        passwordSaveMessage.value = 'Senha alterada com sucesso!'
+      },
+      {
+        formatError: (error) =>
+          error instanceof Error ? error.message : 'Erro ao alterar a senha.',
+      },
+    )
+  })
 
   // Avatar local file state
   const {
@@ -298,6 +342,71 @@
                 variant="solid"
               >
                 Salvar Alterações
+              </UiButton>
+            </div>
+          </UiForm>
+        </UiCard>
+
+        <!-- Alterar Senha -->
+        <UiCard class="mt-6">
+          <template #header>
+            <UiIcon class="mr-2" color="primary" name="lockReset" />
+            Alterar Senha
+          </template>
+
+          <UiAlert v-if="passwordSaveMessage" class="mb-5" closable type="success" variant="soft">
+            {{ passwordSaveMessage }}
+          </UiAlert>
+
+          <UiAlert v-if="passwordSaveError" class="mb-5" closable type="error" variant="soft">
+            {{ passwordSaveError }}
+          </UiAlert>
+
+          <UiForm data-testid="change-password-form" @submit.prevent="saveNewPassword">
+            <UiInput
+              v-model="currentPassword"
+              v-bind="currentPasswordProps"
+              :append-inner-icon="showCurrentPassword ? 'eyeOff' : 'eye'"
+              :error-messages="passwordErrors.currentPassword"
+              label="Senha atual"
+              prepend-inner-icon="lock"
+              :type="showCurrentPassword ? 'text' : 'password'"
+              @click:append-inner="showCurrentPassword = !showCurrentPassword"
+            />
+
+            <UiInput
+              v-model="newPassword"
+              v-bind="newPasswordProps"
+              :append-inner-icon="showNewPassword ? 'eyeOff' : 'eye'"
+              :error-messages="passwordErrors.newPassword"
+              hint="Mínimo de 6 caracteres"
+              label="Nova senha"
+              prepend-inner-icon="lock"
+              :type="showNewPassword ? 'text' : 'password'"
+              @click:append-inner="showNewPassword = !showNewPassword"
+            />
+
+            <UiInput
+              v-model="confirmPassword"
+              v-bind="confirmPasswordProps"
+              :append-inner-icon="showConfirmPassword ? 'eyeOff' : 'eye'"
+              :error-messages="passwordErrors.confirmPassword"
+              label="Confirmar nova senha"
+              prepend-inner-icon="lock"
+              :type="showConfirmPassword ? 'text' : 'password'"
+              @click:append-inner="showConfirmPassword = !showConfirmPassword"
+            />
+
+            <div class="d-flex justify-end mt-2">
+              <UiButton
+                color="primary"
+                :loading="isSavingPassword"
+                prepend-icon="lock"
+                size="lg"
+                type="submit"
+                variant="solid"
+              >
+                Alterar Senha
               </UiButton>
             </div>
           </UiForm>
