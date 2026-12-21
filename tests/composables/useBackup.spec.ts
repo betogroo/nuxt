@@ -614,4 +614,17 @@ describe('Backup & Restore Schema Contract (all public tables)', () => {
 
     expect(missingInUi).toEqual([])
   })
+
+  it('hardens restore_system_backup auth.users and auth.identities against email collisions and null tokens', () => {
+    const { restoreSql } = getLatestBackupMigrationSql()
+
+    expect(restoreSql).toContain('lower(existing_u.email) = lower(ip.raw_email)')
+    expect(restoreSql).toContain('ip.email_rank > 1')
+    expect(restoreSql).toContain('confirmation_token')
+    expect(restoreSql).toContain('recovery_token')
+    expect(restoreSql).toContain('email_change_token_new')
+    expect(restoreSql).toContain('email_change')
+    expect(restoreSql).toContain('ON CONFLICT (provider_id, provider) DO NOTHING')
+    expect(restoreSql).toContain("jsonb_build_object('sub', u.id::text, 'email', u.email)")
+  })
 })
