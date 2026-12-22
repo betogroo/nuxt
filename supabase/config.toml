@@ -394,3 +394,7 @@ content_path = './supabase/templates/magic_link.html'
 [auth.email.template.recovery]
 subject = 'Redefinição de senha'
 content_path = './supabase/templates/recovery.html'
+
+[auth.email.template.confirmation]
+subject = 'Confirmação de cadastro'
+content_path = './supabase/templates/confirmation.html'
