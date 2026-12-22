@@ -130,3 +130,22 @@ export function getIirgdStatusSelectOptions(): Array<{
     })),
   )
 }
+
+export const IIRGD_AUTO_ISSUED_DOCUMENT_TYPE_NAMES = [
+  'antecedentes numeral',
+  'antecedentes nominal',
+] as const
+
+export function getInitialIirgdDemandStatus(documentTypeName?: string | null): IirgdDemandStatus {
+  if (!documentTypeName) return 'new'
+  const normalized = documentTypeName
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  return (IIRGD_AUTO_ISSUED_DOCUMENT_TYPE_NAMES as readonly string[]).includes(normalized)
+    ? 'issued'
+    : 'new'
+}

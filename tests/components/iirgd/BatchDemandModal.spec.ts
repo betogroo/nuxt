@@ -183,6 +183,7 @@ describe('IirgdBatchDemandModal', () => {
         rg: '49770365-8',
         cpf: null,
         document_type_id: 'dt-new-pending',
+        document_type_name: 'Tipo Especial Novo',
         existingCitizenId: null,
       },
     ])

@@ -309,4 +309,53 @@ describe('NewDemandModal', () => {
     expect(items[1].name).toBe('Antecedentes Numeral')
     expect(items[1].is_frequent).toBe(false)
   })
+
+  it('shows auto-issued info alert when Antecedentes Numeral is selected and sends document_type_name', async () => {
+    const wrapper = mount(NewDemandModal, {
+      props: {
+        modelValue: true,
+      },
+      global: {
+        plugins: [vuetify],
+        stubs: {
+          UiModal: { template: '<div><slot /><slot name="actions" /></div>' },
+          UiButton: {
+            template: '<button @click="$emit(\'click\', $event)"><slot /></button>',
+            emits: ['click'],
+          },
+        },
+      },
+    })
+
+    const select = wrapper.findComponent({ name: 'UiSelect' })
+    const combobox = wrapper.findComponent({ name: 'UiCombobox' })
+
+    // Select Primeira Via -> no auto-issued alert
+    await combobox.vm.$emit('update:modelValue', DOC_TYPE_1)
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('cadastrada automaticamente com o status')
+
+    // Select Antecedentes Numeral -> shows auto-issued alert
+    await select.vm.$emit('update:modelValue', '1342-5')
+    await combobox.vm.$emit('update:modelValue', DOC_TYPE_2)
+    await flushPromises()
+    expect(wrapper.text()).toContain('cadastrada automaticamente com o status')
+
+    const rgInput = wrapper.findComponent({ name: 'UiRgInput' })
+    await rgInput.vm.$emit('update:modelValue', '72894286-0')
+    const allInputs = wrapper.findAllComponents({ name: 'UiInput' })
+    const nameInput = allInputs.find((i) => i.props('label')?.includes('Nome do Cidadão'))
+    await nameInput!.vm.$emit('update:modelValue', 'CIDADAO ANTECEDENTES')
+
+    const vm = wrapper.vm as unknown as { saveDemand: () => Promise<void> }
+    await vm.saveDemand()
+    await flushPromises()
+
+    expect(mockCreateDemand).toHaveBeenCalledWith(
+      expect.objectContaining({
+        document_type_id: DOC_TYPE_2,
+        document_type_name: 'Antecedentes Numeral',
+      }),
+    )
+  })
 })
