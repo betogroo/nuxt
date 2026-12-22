@@ -3,6 +3,7 @@ import {
   IIRGD_CONCLUDED_STATUSES,
   IIRGD_STATUS_BY_GROUP,
   IIRGD_STATUS_LABELS,
+  getInitialIirgdDemandStatus,
   type IirgdDemandStatus,
   type IirgdStatusGroup,
 } from '~/constants/iirgd-status'
@@ -40,6 +41,7 @@ export interface BatchCreateIirgdDemandInput {
   rg?: string | null
   cpf?: string | null
   document_type_id: string
+  document_type_name?: string | null
   existingCitizenId?: string | null
   observation?: string
 }
@@ -255,6 +257,7 @@ export const useIirgdDemands = () => {
     station_code: string
     name: string
     document_type_id?: string
+    document_type_name?: string | null
     rg?: string | null
     cpf?: string | null
     other_document?: string | null
@@ -343,7 +346,19 @@ export const useIirgdDemands = () => {
       citizenId = newCit.id
     }
 
-    // 2. Create Demand
+    // 2. Resolve initial status based on document type
+    let resolvedDocumentTypeName = payload.document_type_name || null
+    if (!resolvedDocumentTypeName && payload.document_type_id) {
+      const { data: docType } = await supabase
+        .from('iirgd_document_types')
+        .select('name')
+        .eq('id', payload.document_type_id)
+        .single()
+      resolvedDocumentTypeName = (docType as { name?: string } | null)?.name || null
+    }
+    const initialStatus = getInitialIirgdDemandStatus(resolvedDocumentTypeName)
+
+    // 3. Create Demand
     const { data, error } = await supabase
       .from('iirgd_demands')
       .insert([
@@ -352,7 +367,7 @@ export const useIirgdDemands = () => {
           document_type_id: payload.document_type_id || null,
           station_code: payload.station_code,
           observation: payload.observation,
-          status: 'new',
+          status: initialStatus,
           created_by: user.value?.id || null,
         },
       ])
@@ -776,6 +791,28 @@ export const useIirgdDemands = () => {
       }
     }
 
+    const docTypeNamesById = new Map<string, string>()
+    const missingDocTypeIds = Array.from(
+      new Set(
+        items
+          .filter((item) => !item.document_type_name && item.document_type_id)
+          .map((item) => item.document_type_id),
+      ),
+    )
+
+    if (missingDocTypeIds.length > 0) {
+      const { data: docTypes } = await supabase
+        .from('iirgd_document_types')
+        .select('id, name')
+        .in('id', missingDocTypeIds)
+
+      for (const dt of (docTypes || []) as Array<{ id: string; name: string }>) {
+        if (dt.id && dt.name) {
+          docTypeNamesById.set(dt.id, dt.name)
+        }
+      }
+    }
+
     const citizenOrderMap = new Map<string, number>()
 
     const demandsPayloads = items.map((item, index) => {
@@ -792,13 +829,18 @@ export const useIirgdDemands = () => {
 
       citizenOrderMap.set(citizenId, index)
       const itemTimestamp = new Date(baseTimestamp + index).toISOString()
+      const resolvedDocumentTypeName =
+        item.document_type_name ||
+        (item.document_type_id ? docTypeNamesById.get(item.document_type_id) : null) ||
+        null
+      const initialStatus = getInitialIirgdDemandStatus(resolvedDocumentTypeName)
 
       return {
         citizen_id: citizenId,
         document_type_id: item.document_type_id || null,
         station_code: item.station_code,
         observation: item.observation || null,
-        status: 'new',
+        status: initialStatus,
         created_by: user.value?.id || null,
         created_at: itemTimestamp,
         updated_at: itemTimestamp,

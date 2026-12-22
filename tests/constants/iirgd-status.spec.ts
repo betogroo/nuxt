@@ -8,6 +8,7 @@ import {
   IIRGD_STATUS_GROUP_TITLES,
   IIRGD_STATUS_LABELS,
   getIirgdStatusSelectOptions,
+  getInitialIirgdDemandStatus,
 } from '~/constants/iirgd-status'
 import { Constants } from '~/types/database.types'
 
@@ -52,5 +53,21 @@ describe('iirgd-status constants', () => {
       title: 'Erro Desconhecido (Erros e Cancelamentos)',
       value: 'unknown_error',
     })
+  })
+
+  it('resolves initial demand status as issued for Antecedentes Numeral and Antecedentes Nominal', () => {
+    expect(getInitialIirgdDemandStatus('Antecedentes Numeral')).toBe('issued')
+    expect(getInitialIirgdDemandStatus('Antecedentes Nominal')).toBe('issued')
+    expect(getInitialIirgdDemandStatus('  antecedentes   numeral ')).toBe('issued')
+    expect(getInitialIirgdDemandStatus('ANTECEDENTES NOMINAL')).toBe('issued')
+  })
+
+  it('resolves initial demand status as new for other document types or empty values', () => {
+    expect(getInitialIirgdDemandStatus('Primeira Via')).toBe('new')
+    expect(getInitialIirgdDemandStatus('Segunda Via CIN')).toBe('new')
+    expect(getInitialIirgdDemandStatus('Atestado de Antecedentes')).toBe('new')
+    expect(getInitialIirgdDemandStatus('')).toBe('new')
+    expect(getInitialIirgdDemandStatus(null)).toBe('new')
+    expect(getInitialIirgdDemandStatus(undefined)).toBe('new')
   })
 })

@@ -238,6 +238,8 @@ describe('useIirgdDemands', () => {
     queueSupabaseResults({ data: [], error: null }, { data: [], error: null })
     // Mock the insert for citizen
     supabaseFromMock.single.mockResolvedValueOnce({ data: { id: 'cit-123' }, error: null })
+    // Mock document type lookup when document_type_name is not passed
+    supabaseFromMock.single.mockResolvedValueOnce({ data: { name: 'Primeira Via' }, error: null })
     // Mock the insert for demand
     supabaseFromMock.single.mockResolvedValueOnce({ data: { id: 'dem-123' }, error: null })
 
@@ -294,6 +296,8 @@ describe('useIirgdDemands', () => {
       data: [{ id: 'cit-cpf-1', name: 'JANE DOE', cpf: '000.000.000-00', rg: null }],
       error: null,
     })
+    // Mock document type lookup
+    supabaseFromMock.single.mockResolvedValueOnce({ data: { name: 'Primeira Via' }, error: null })
     // Mock demand insert
     supabaseFromMock.single.mockResolvedValueOnce({ data: { id: 'dem-cpf-1' }, error: null })
 
@@ -423,6 +427,69 @@ describe('useIirgdDemands', () => {
       },
     ])
     expect(result).toEqual({ id: 'dem-new-ba' })
+  })
+
+  it('createDemand should insert with status issued when document_type_name is Antecedentes Numeral', async () => {
+    supabaseFromMock.eq.mockResolvedValueOnce({
+      data: [{ id: 'cit-ant-1', name: 'CAROLINA', rg: '49770365-8', cpf: null }],
+      error: null,
+    })
+    supabaseFromMock.single.mockResolvedValueOnce({
+      data: { id: 'dem-ant-num', status: 'issued' },
+      error: null,
+    })
+
+    const { createDemand } = useIirgdDemands()
+    const result = await createDemand({
+      station_code: '1342-5',
+      rg: '49770365-8',
+      name: 'Carolina',
+      document_type_id: 'doc-ant-num',
+      document_type_name: 'Antecedentes Numeral',
+    })
+
+    expect(supabaseFromMock.insert).toHaveBeenCalledWith([
+      {
+        citizen_id: 'cit-ant-1',
+        document_type_id: 'doc-ant-num',
+        station_code: '1342-5',
+        observation: undefined,
+        status: 'issued',
+        created_by: 'test-user-id',
+      },
+    ])
+    expect(result).toEqual({ id: 'dem-ant-num', status: 'issued' })
+  })
+
+  it('createDemand should insert with status issued when document_type_id resolves to Antecedentes Nominal', async () => {
+    supabaseFromMock.eq.mockResolvedValueOnce({
+      data: [{ id: 'cit-ant-2', name: 'MARIA', cpf: '111.444.777-35', rg: null }],
+      error: null,
+    })
+    supabaseFromMock.single
+      .mockResolvedValueOnce({ data: { name: 'Antecedentes Nominal' }, error: null })
+      .mockResolvedValueOnce({ data: { id: 'dem-ant-nom', status: 'issued' }, error: null })
+
+    const { createDemand } = useIirgdDemands()
+    const result = await createDemand({
+      station_code: '1062-9',
+      cpf: '111.444.777-35',
+      name: 'Maria',
+      document_type_id: 'doc-ant-nom',
+    })
+
+    expect(supabaseMock.from).toHaveBeenCalledWith('iirgd_document_types')
+    expect(supabaseFromMock.insert).toHaveBeenCalledWith([
+      {
+        citizen_id: 'cit-ant-2',
+        document_type_id: 'doc-ant-nom',
+        station_code: '1062-9',
+        observation: undefined,
+        status: 'issued',
+        created_by: 'test-user-id',
+      },
+    ])
+    expect(result).toEqual({ id: 'dem-ant-nom', status: 'issued' })
   })
 
   it('fetchDemandById should return a single demand', async () => {
@@ -876,6 +943,54 @@ describe('useIirgdDemands', () => {
 
       // Verify returned array matches the presentation order (dem-1, dem-2, dem-3)
       expect(result.map((d) => d.id)).toEqual(['dem-1', 'dem-2', 'dem-3'])
+    })
+
+    it('inserts Antecedentes Numeral and Antecedentes Nominal as issued and other types as new in batch', async () => {
+      const selectMock = vi.fn().mockResolvedValueOnce({
+        data: [
+          { id: 'dem-1', citizen_id: 'cit-1', status: 'issued' },
+          { id: 'dem-2', citizen_id: 'cit-2', status: 'issued' },
+          { id: 'dem-3', citizen_id: 'cit-3', status: 'new' },
+        ],
+        error: null,
+      })
+
+      const insertSpy = vi.fn(() => ({ select: selectMock }))
+      supabaseFromMock.insert = insertSpy
+
+      const { createDemandsBatch } = useIirgdDemands()
+      await createDemandsBatch([
+        {
+          station_code: '1342-5',
+          name: 'CIDADAO 1',
+          rg: '49770365-8',
+          document_type_id: 'doc-ant-num',
+          document_type_name: 'Antecedentes Numeral',
+          existingCitizenId: 'cit-1',
+        },
+        {
+          station_code: '1062-9',
+          name: 'CIDADAO 2',
+          cpf: '111.444.777-35',
+          document_type_id: 'doc-ant-nom',
+          document_type_name: 'Antecedentes Nominal',
+          existingCitizenId: 'cit-2',
+        },
+        {
+          station_code: '1062-9',
+          name: 'CIDADAO 3',
+          rg: '11864903-6',
+          document_type_id: 'doc-2via',
+          document_type_name: 'Segunda Via',
+          existingCitizenId: 'cit-3',
+        },
+      ])
+
+      const insertedPayloads = insertSpy.mock.calls[0]?.[0] as unknown as Array<{
+        citizen_id: string
+        status: string
+      }>
+      expect(insertedPayloads.map((p) => p.status)).toEqual(['issued', 'issued', 'new'])
     })
   })
 })

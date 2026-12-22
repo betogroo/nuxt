@@ -10,6 +10,7 @@
     type IirgdDemandFormInput,
   } from '~/schemas/forms/iirgd-demand'
   import { IIRGD_STATION_CODES } from '~/constants/iirgd-stations'
+  import { getInitialIirgdDemandStatus } from '~/constants/iirgd-status'
   import {
     padAndFormatRg,
     formatCpf,
@@ -106,6 +107,14 @@
 
   const isAntecedentes = computed(() => {
     return isAntecedentesDocumentType(selectedDocType.value?.name || values.document_type_id)
+  })
+
+  const willBeAutoIssued = computed(() => {
+    return (
+      getInitialIirgdDemandStatus(
+        selectedDocType.value?.name || values.document_type_name || values.document_type_id,
+      ) === 'issued'
+    )
   })
 
   // Ao alterar o tipo de documento, atualiza o nome no schema e revalida documentos se já preenchidos
@@ -252,6 +261,10 @@
         ...formValues,
         name: formatCitizenName(formValues.name),
         document_type_id: finalDocTypeId,
+        document_type_name:
+          selectedDocType.value?.name ||
+          formValues.document_type_name ||
+          formValues.document_type_id,
         rg:
           !formValues.is_other_state && formValues.rg ? padAndFormatRg(formValues.rg, true) : null,
         other_document:
@@ -367,6 +380,12 @@
           <div class="text-caption text-medium-emphasis">
             * Para Antecedentes, informe ao menos um documento (RG ou CPF).
           </div>
+        </UiCol>
+
+        <UiCol v-if="willBeAutoIssued" class="mb-2" cols="12">
+          <UiAlert size="sm" type="info" variant="soft">
+            Esta demanda será cadastrada automaticamente com o status <strong>Emitido</strong>.
+          </UiAlert>
         </UiCol>
 
         <UiCol v-if="isOtherState" cols="12" sm="6">

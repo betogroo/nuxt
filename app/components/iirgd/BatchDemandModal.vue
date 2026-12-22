@@ -16,6 +16,12 @@
     type ParseBatchIirgdDemandsResult,
   } from '~/utils/parseBatchIirgdDemands'
   import { formatCitizenName, padAndFormatRg } from '~/utils/formatters'
+  import {
+    IIRGD_STATUS_COLORS,
+    IIRGD_STATUS_LABELS,
+    getInitialIirgdDemandStatus,
+    type IirgdDemandStatus,
+  } from '~/constants/iirgd-status'
 
   const emit = defineEmits<{
     (e: 'created', count: number): void
@@ -198,6 +204,7 @@
           rg: item.rg,
           cpf: item.cpf,
           document_type_id: item.document_type_id as string,
+          document_type_name: item.document_type_name,
           existingCitizenId: item.existingCitizenId,
         }))
 
@@ -451,9 +458,17 @@
               </div>
             </template>
             <template #item-status="{ item }">
-              <div class="d-flex align-center ga-1">
+              <div class="d-flex align-center justify-center ga-1 flex-wrap">
                 <UiChip :color="getStatusChipColor(item.status)" size="xs" variant="soft">
                   {{ getStatusChipLabel(item.status) }}
+                </UiChip>
+                <UiChip
+                  v-if="getInitialIirgdDemandStatus(item.document_type_name) === 'issued'"
+                  color="info"
+                  size="xs"
+                  variant="soft"
+                >
+                  Emitido
                 </UiChip>
                 <UiChip v-if="item.hasActiveDemandWarning" color="warning" size="xs" variant="soft">
                   Demanda anterior aberta
@@ -585,8 +600,14 @@
             <template #item-document_type="{ item }">
               <span>{{ item.iirgd_document_types?.name || '-' }}</span>
             </template>
-            <template #item-status>
-              <UiChip color="success" size="xs" variant="soft"> Cadastrada </UiChip>
+            <template #item-status="{ item }">
+              <UiChip
+                :color="IIRGD_STATUS_COLORS[item.status as IirgdDemandStatus] || 'success'"
+                size="xs"
+                variant="soft"
+              >
+                {{ IIRGD_STATUS_LABELS[item.status as IirgdDemandStatus] || 'Cadastrada' }}
+              </UiChip>
             </template>
           </UiTable>
         </div>
