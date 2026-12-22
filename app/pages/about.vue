@@ -21,7 +21,7 @@
           naturezas de despesa com segurança, utilizando autenticação Supabase e um visual moderno
           em Vuetify.
         </p>
-        <p class="mt-4">Versão: 1.2.0</p>
+        <p class="mt-4">Versão: 1.3.0</p>
       </div>
     </UiCard>
   </div>
