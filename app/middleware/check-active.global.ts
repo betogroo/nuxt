@@ -8,10 +8,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   const { ensureUser } = useAuthSession()
+  const { profile, fetchProfile } = useProfile()
+  const { signOut } = useAuth()
+
   const user = await ensureUser()
   if (!user) return
-
-  const { profile, fetchProfile } = useProfile()
 
   if (!profile.value) {
     await fetchProfile()
@@ -19,7 +20,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // Se o usuário estiver inativo, faz o logout e redireciona
   if (profile.value && profile.value.is_active === false) {
-    const { signOut } = useAuth()
     return await signOut('/login?error=inactive')
   }
 })

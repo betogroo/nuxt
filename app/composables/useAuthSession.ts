@@ -1,5 +1,6 @@
 export const useAuthSession = () => {
   const user = useSupabaseUser()
+  const sessionState = useSupabaseSession()
   const supabase = useSupabaseClient()
 
   /**
@@ -15,7 +16,6 @@ export const useAuthSession = () => {
     try {
       const { data } = await supabase.auth.getSession()
       if (data?.session) {
-        const sessionState = useSupabaseSession()
         sessionState.value = data.session
 
         const { data: claimsData } = await supabase.auth.getClaims()
