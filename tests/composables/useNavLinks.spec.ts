@@ -326,4 +326,42 @@ describe('useNavLinks', () => {
     expect(ugeNav.getWorkspaceHomePath('management')).toBe('/demands')
     expect(ugeNav.getWorkspaceHomePath('iirgd')).toBeNull()
   })
+
+  it('deduplicates routes with identical paths returned by router.getRoutes()', () => {
+    mockProfileRef.value = { role: 'admin' }
+    const existingRoutes = mockGetRoutes()
+    mockGetRoutes.mockReturnValue([
+      ...existingRoutes,
+      {
+        path: '/demands',
+        meta: {
+          icon: 'mdi-clipboard-list-outline',
+          navLabel: 'Demandas',
+          navGroup: 'management',
+          navOrder: 10,
+          roles: ['admin', 'uge'],
+          showIn: ['drawer', 'home'],
+        },
+      },
+      {
+        path: '/about',
+        meta: {
+          icon: 'info',
+          navLabel: 'Sobre o Sistema',
+          navGroup: 'info',
+          navOrder: 10,
+          roles: ['admin'],
+          showIn: ['drawer'],
+        },
+      },
+    ])
+
+    const { drawerLinks, drawerSections } = useNavLinks()
+    const paths = drawerLinks.value.map((l) => l.path)
+    expect(paths.filter((p) => p === '/demands')).toHaveLength(1)
+    expect(paths.filter((p) => p === '/about')).toHaveLength(1)
+
+    const mgmtSection = drawerSections.value.find((s) => s.group === 'management')
+    expect(mgmtSection?.directLinks.filter((l) => l.path === '/demands')).toHaveLength(1)
+  })
 })
