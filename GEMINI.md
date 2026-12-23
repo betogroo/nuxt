@@ -1,7 +1,11 @@
-# Git Commits
+# Git Branching & Commits (CRITICAL / MANDATORY)
 
-Always write git commit messages in English. Use the conventional commits format (e.g., `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`).
-Before creating a new branch for a new task, ALWAYS commit and push any pending changes on the current branch first.
+**STOP AND READ THIS**: NEVER edit code, create features, fix bugs, or commit directly on the `main` branch.
+
+- **Pre-flight Branch Check**: Before making any file modification or commit, ALWAYS verify the current branch (`git branch --show-current`).
+- **Branch Creation**: If the repository is currently on `main`, you MUST create and switch to a dedicated task branch using a conventional prefix (`feat/<slug>`, `fix/<slug>`, `refactor/<slug>`, `chore/<slug>`, `docs/<slug>`) BEFORE making edits or commits — unless the user explicitly asks to merge/release on `main`.
+- **Commit Messages**: Always write git commit messages in English using the conventional commits format (e.g., `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`).
+- **Pending Changes**: Before creating a new branch for a new task (when already on a non-`main` feature/fix branch), ALWAYS commit and push any pending changes on the current branch first.
 
 # Logging
 
