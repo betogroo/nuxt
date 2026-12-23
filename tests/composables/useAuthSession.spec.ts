@@ -2,14 +2,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { useAuthSession } from '../../app/composables/useAuthSession'
 
-const userRef = { value: null as { id: string; email?: string } | null }
-const sessionRef = { value: null as Record<string, unknown> | null }
-
-const getSessionMock = vi.fn()
-const getClaimsMock = vi.fn()
+const { userRef, sessionRef, getSessionMock, getClaimsMock, useSupabaseSessionMock } = vi.hoisted(
+  () => {
+    const hoistedSessionRef = { value: null as Record<string, unknown> | null }
+    return {
+      userRef: { value: null as { id: string; email?: string } | null },
+      sessionRef: hoistedSessionRef,
+      getSessionMock: vi.fn(),
+      getClaimsMock: vi.fn(),
+      useSupabaseSessionMock: vi.fn(() => hoistedSessionRef),
+    }
+  },
+)
 
 mockNuxtImport('useSupabaseUser', () => () => userRef)
-mockNuxtImport('useSupabaseSession', () => () => sessionRef)
+mockNuxtImport('useSupabaseSession', () => useSupabaseSessionMock)
 mockNuxtImport('useSupabaseClient', () =>
   vi.fn(() => ({
     auth: {
@@ -73,5 +80,11 @@ describe('useAuthSession', () => {
     const result = await ensureUser()
 
     expect(result).toBeNull()
+  })
+
+  it('captures useSupabaseSession synchronously during setup before any await', () => {
+    useAuthSession()
+    expect(useSupabaseSessionMock).toHaveBeenCalledTimes(1)
+    expect(getSessionMock).not.toHaveBeenCalled()
   })
 })

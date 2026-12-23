@@ -1,4 +1,5 @@
 export const useAuth = () => {
+  const nuxtApp = tryUseNuxtApp()
   const supabase = useSupabaseClient()
   const user = useSupabaseUser()
   const { logAction } = useLogger()
@@ -186,7 +187,11 @@ export const useAuth = () => {
     }
     await supabase.auth.signOut()
     const target = typeof redirectTo === 'string' && redirectTo ? redirectTo : '/login'
-    await navigateTo(target)
+    if (nuxtApp) {
+      await nuxtApp.runWithContext(() => navigateTo(target))
+    } else {
+      await navigateTo(target)
+    }
   }
 
   return {

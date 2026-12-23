@@ -51,7 +51,11 @@
   } = useNavLinks()
   const route = useRoute()
   const { getIcon } = usePageIcon()
-  const workspacePref = useStoredPreference('sidebar-active-workspace')
+  const workspaceCookie = useCookie<NavWorkspaceId | null>('sidebar-active-workspace', {
+    default: () => null,
+    sameSite: 'lax',
+    maxAge: 60 * 60 * 24 * 365,
+  })
 
   // Pending badges per path (preserved as-is for badge-specific logic)
   const pathBadge = computed<Record<string, number>>(() => ({
@@ -97,7 +101,7 @@
     if (typeof val !== 'string') return
     const nextWorkspace = val as NavWorkspaceId
     activeWorkspace.value = nextWorkspace
-    workspacePref.write(nextWorkspace)
+    workspaceCookie.value = nextWorkspace
 
     const targetPath = getWorkspaceHomePath(nextWorkspace)
     if (targetPath && route.path !== targetPath) {
@@ -115,7 +119,7 @@
     const fromRoute = resolveWorkspaceForPath(currentPath)
     if (fromRoute) {
       activeWorkspace.value = fromRoute
-      workspacePref.write(fromRoute)
+      workspaceCookie.value = fromRoute
       return
     }
 
@@ -123,9 +127,9 @@
       return
     }
 
-    const saved = workspacePref.read()
+    const saved = workspaceCookie.value
     if (saved && list.some((w) => w.id === saved)) {
-      activeWorkspace.value = saved as NavWorkspaceId
+      activeWorkspace.value = saved
       return
     }
 
@@ -203,7 +207,7 @@
 
       <!-- Navegação principal: limpa, intuitiva e organizada -->
       <UiList v-model:opened="openedGroups" class="px-2" density="compact" nav>
-        <template v-for="section in visibleDrawerSections" :key="section.group">
+        <div v-for="section in visibleDrawerSections" :key="section.group" class="drawer-section">
           <!-- Separador para seção administrativa / informativa -->
           <UiDivider v-if="section.group === 'admin' || section.group === 'info'" class="my-1.5" />
 
@@ -274,7 +278,7 @@
               </template>
             </UiListItem>
           </UiListGroup>
-        </template>
+        </div>
       </UiList>
 
       <!-- Rodapé do Drawer: perfil do usuário -->

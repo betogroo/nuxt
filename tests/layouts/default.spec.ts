@@ -23,10 +23,12 @@ const { mockNavigateTo } = vi.hoisted(() => ({
 }))
 
 const mockRoute = reactive({ path: '/admin/units' })
+const mockWorkspaceCookie = ref<NavWorkspaceId | null>(null)
 
 mockNuxtImport('usePageIcon', () => () => ({ getIcon: vi.fn(() => 'circle') }))
 mockNuxtImport('useRoute', () => () => mockRoute)
 mockNuxtImport('navigateTo', () => mockNavigateTo)
+mockNuxtImport('useCookie', () => () => mockWorkspaceCookie)
 
 const mockPendingTasks = {
   pendingUnitsCount: ref(3),
@@ -225,6 +227,7 @@ describe('Default Layout Drawer', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockRoute.path = '/admin/units'
+    mockWorkspaceCookie.value = null
   })
 
   it('should render structured navigation with direct links and subgroups', async () => {
@@ -356,5 +359,60 @@ describe('Default Layout Drawer', () => {
     await flushPromises()
 
     expect(mockNavigateTo).not.toHaveBeenCalled()
+  })
+
+  it('should restore active workspace from SSR-safe cookie on neutral routes and persist changes to cookie', async () => {
+    mockRoute.path = '/admin/units'
+    mockWorkspaceCookie.value = 'iirgd'
+
+    const wrapper = mount(DefaultLayout, {
+      global: {
+        stubs: defaultStubs,
+      },
+    })
+    await flushPromises()
+
+    const select = wrapper.findComponent({ name: 'UiSelect' })
+    expect(select.props('modelValue')).toBe('iirgd')
+    const navText = wrapper.find('aside nav').text()
+    expect(navText).toContain('Dashboard IIRGD')
+    expect(navText).not.toContain('Demandas')
+
+    select.vm.$emit('update:modelValue', 'management')
+    await flushPromises()
+
+    expect(mockWorkspaceCookie.value).toBe('management')
+    expect(select.props('modelValue')).toBe('management')
+  })
+
+  it('should wrap each drawer section in a concrete container and never duplicate links on repeated module switches', async () => {
+    mockRoute.path = '/demands'
+    const wrapper = mount(DefaultLayout, {
+      global: {
+        stubs: defaultStubs,
+      },
+    })
+    await flushPromises()
+
+    const select = wrapper.findComponent({ name: 'UiSelect' })
+
+    // Switch management -> iirgd -> management
+    select.vm.$emit('update:modelValue', 'iirgd')
+    await flushPromises()
+    select.vm.$emit('update:modelValue', 'management')
+    await flushPromises()
+
+    const sections = wrapper.findAll('aside nav .drawer-section')
+    expect(sections.length).toBe(2) // management + admin
+
+    const itemTexts = wrapper
+      .findAll('aside nav .list-item > span')
+      .map((el) => el.text().trim())
+      .filter(Boolean)
+
+    expect(itemTexts.filter((t) => t === 'Demandas')).toHaveLength(1)
+    expect(itemTexts.filter((t) => t === 'Painel Geral')).toHaveLength(1)
+    expect(itemTexts.filter((t) => t === 'Unidades de Medida')).toHaveLength(1)
+    expect(itemTexts.filter((t) => t === 'Naturezas de Despesa')).toHaveLength(1)
   })
 })

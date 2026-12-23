@@ -99,11 +99,21 @@ export const useNavLinks = () => {
 
   const userRole = computed<UserRole>(() => (profile.value?.role as UserRole) || ROLES.USER)
 
-  /** All routes that opted-in to the navigation system via showIn */
-  const allNavLinks = computed<NavLinkMeta[]>(() =>
-    router
+  /** All routes that opted-in to the navigation system via showIn (deduplicated by path) */
+  const allNavLinks = computed<NavLinkMeta[]>(() => {
+    const seenPaths = new Set<string>()
+    return router
       .getRoutes()
-      .filter((r) => Array.isArray(r.meta?.showIn) && (r.meta.showIn as NavTarget[]).length > 0)
+      .filter((r) => {
+        if (!Array.isArray(r.meta?.showIn) || (r.meta.showIn as NavTarget[]).length === 0) {
+          return false
+        }
+        if (seenPaths.has(r.path)) {
+          return false
+        }
+        seenPaths.add(r.path)
+        return true
+      })
       .map((r) => ({
         path: r.path,
         label: (r.meta.navLabel as string) || r.path,
@@ -119,8 +129,8 @@ export const useNavLinks = () => {
       .sort((a, b) => {
         const groupDiff = GROUP_ORDER[a.navGroup] - GROUP_ORDER[b.navGroup]
         return groupDiff !== 0 ? groupDiff : a.navOrder - b.navOrder
-      }),
-  )
+      })
+  })
 
   /** Filter links by the current user's role */
   const forRole = (links: NavLinkMeta[]) =>

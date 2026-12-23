@@ -12,31 +12,38 @@ export async function enforceRouteRoleGuard(
   to: RouteLocationNormalized,
   allowedRoles: readonly UserRole[],
 ) {
+  const nuxtApp = tryUseNuxtApp()
   const { ensureUser } = useAuthSession()
+  const { profile, fetchProfile } = useProfile()
+
+  const runWithNuxt = <T>(fn: () => T): T => (nuxtApp ? nuxtApp.runWithContext(fn) : fn())
+
   const user = await ensureUser()
 
   if (!user) {
-    try {
-      const redirectInfo = useSupabaseCookieRedirect()
-      if (redirectInfo?.path) {
-        redirectInfo.path.value = to.fullPath
+    if (nuxtApp) {
+      try {
+        const redirectInfo = nuxtApp.runWithContext(() => useSupabaseCookieRedirect())
+        if (redirectInfo?.path) {
+          redirectInfo.path.value = to.fullPath
+        }
+      } catch {
+        // Ignore outside Nuxt/Supabase cookie context (e.g. unit tests)
       }
-    } catch {
-      // Ignore outside Nuxt/Supabase cookie context (e.g. unit tests)
     }
-    return navigateTo({
-      path: APP_ROUTES.login,
-      query: { redirect: to.fullPath },
-    })
+    return runWithNuxt(() =>
+      navigateTo({
+        path: APP_ROUTES.login,
+        query: { redirect: to.fullPath },
+      }),
+    )
   }
-
-  const { profile, fetchProfile } = useProfile()
 
   if (!profile.value) {
     await fetchProfile()
   }
 
   if (!hasAnyRole(profile.value?.role, allowedRoles)) {
-    return navigateTo(APP_ROUTES.home)
+    return runWithNuxt(() => navigateTo(APP_ROUTES.home))
   }
 }
