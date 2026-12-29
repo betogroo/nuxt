@@ -74,6 +74,33 @@ export interface PurchasedDemandSource {
     | null
 }
 
+export interface DemandExpenseNaturesSource {
+  id: string
+  name: string
+  status: string | null
+  internal_process_number: string | null
+  dispute_date: string | null
+  created_at: string | null
+  deleted_at: string | null
+  is_historical?: boolean | null
+  demand_products?:
+    | {
+        product?: {
+          expense_nature_id: string | null
+        } | null
+      }[]
+    | null
+}
+
+export interface PastDemandExpenseNatureSummary {
+  id: string
+  name: string
+  status: string | null
+  internal_process_number: string | null
+  year: number
+  expense_nature_ids: string[]
+}
+
 export interface ProductPurchasedYearStat {
   quantity: number
   lastUnitId: string | null
@@ -268,12 +295,91 @@ export function reconcileSheetExpenseNatures(
   return { nextNatureIds, changed }
 }
 
+/**
+ * Extracts unique, sorted expense nature IDs from a demand's products.
+ */
+export function extractExpenseNaturesFromDemand(
+  demand: Pick<DemandExpenseNaturesSource, 'demand_products'> | null | undefined,
+): string[] {
+  const unique = new Set<string>()
+  for (const item of demand?.demand_products || []) {
+    const natureId = item.product?.expense_nature_id?.trim()
+    if (natureId) {
+      unique.add(natureId)
+    }
+  }
+  return Array.from(unique).sort((a, b) => a.localeCompare(b))
+}
+
+/**
+ * Builds selectable past demand summaries containing at least one expense nature.
+ * Excludes deleted and cancelled demands, resolves fiscal year via `resolveDemandYear`,
+ * and sorts most recent first.
+ */
+export function buildPastDemandExpenseNatureSummaries(
+  demands: DemandExpenseNaturesSource[] | null | undefined,
+): PastDemandExpenseNatureSummary[] {
+  if (!demands || demands.length === 0) return []
+
+  const summaries: Array<PastDemandExpenseNatureSummary & { _createdAt: string }> = []
+
+  for (const demand of demands) {
+    if (demand.deleted_at || demand.status === 'cancelled') continue
+    const expenseNatureIds = extractExpenseNaturesFromDemand(demand)
+    if (expenseNatureIds.length === 0) continue
+
+    summaries.push({
+      id: demand.id,
+      name: demand.name,
+      status: demand.status,
+      internal_process_number: demand.internal_process_number,
+      year: resolveDemandYear(demand),
+      expense_nature_ids: expenseNatureIds,
+      _createdAt: demand.created_at || '',
+    })
+  }
+
+  summaries.sort((a, b) => {
+    if (b.year !== a.year) return b.year - a.year
+    if (b._createdAt !== a._createdAt) return b._createdAt.localeCompare(a._createdAt)
+    return a.name.localeCompare(b.name)
+  })
+
+  return summaries.map(({ _createdAt: _ignored, ...rest }) => rest)
+}
+
+/**
+ * Computes the deduplicated, sorted union of expense nature IDs across the selected demands.
+ */
+export function collectExpenseNatureIdsFromDemands(
+  demands: Pick<PastDemandExpenseNatureSummary, 'id' | 'expense_nature_ids'>[] | null | undefined,
+  selectedDemandIds: string[] | null | undefined,
+): string[] {
+  if (!demands || !selectedDemandIds || selectedDemandIds.length === 0) return []
+
+  const selectedSet = new Set(selectedDemandIds)
+  const natureSet = new Set<string>()
+
+  for (const demand of demands) {
+    if (!selectedSet.has(demand.id)) continue
+    for (const rawId of demand.expense_nature_ids) {
+      const trimmed = rawId?.trim()
+      if (trimmed) {
+        natureSet.add(trimmed)
+      }
+    }
+  }
+
+  return Array.from(natureSet).sort((a, b) => a.localeCompare(b))
+}
+
 export interface CreateWarehouseSheetInput {
   title: string
   reference_year: number
   expense_nature_ids: string[]
   description?: string | null
   populateMode: WarehouseSheetPopulateMode
+  sourceDemandLabels?: string[]
 }
 
 export interface CreateDemandForTransferInput {
@@ -307,6 +413,24 @@ export const useWarehouseSheets = () => {
   ): Promise<Map<string, ProductPurchasedYearStat>> => {
     const demands = await fetchPurchasedDemandsSource()
     return calculateProductPurchasedStatsByYear(demands, referenceYear)
+  }
+
+  const fetchPastDemandsWithExpenseNatures = async (): Promise<
+    PastDemandExpenseNatureSummary[]
+  > => {
+    const { data, error } = await supabase
+      .from('demands')
+      .select(
+        'id, name, status, internal_process_number, dispute_date, created_at, deleted_at, is_historical, demand_products(product:products(expense_nature_id))',
+      )
+      .is('deleted_at', null)
+      .neq('status', 'cancelled')
+      .order('created_at', { ascending: false })
+
+    if (error) throw error
+    return buildPastDemandExpenseNatureSummaries(
+      (data || []) as unknown as DemandExpenseNaturesSource[],
+    )
   }
 
   const fetchCatalogProducts = async (
@@ -428,9 +552,14 @@ export const useWarehouseSheets = () => {
       }
     }
 
+    const sourceDemandsSuffix =
+      input.sourceDemandLabels && input.sourceDemandLabels.length > 0
+        ? ` | a partir de ${input.sourceDemandLabels.length} demanda(s): ${input.sourceDemandLabels.join(', ')}`
+        : ''
+
     await logAction(
       'CREATE_WAREHOUSE_SHEET',
-      `Planilha de almoxarifado criada: ${createdSheet.title} (base ${referenceYear} -> compras ${targetYear})`,
+      `Planilha de almoxarifado criada: ${createdSheet.title} (base ${referenceYear} -> compras ${targetYear}${sourceDemandsSuffix})`,
       userId.value || undefined,
     )
 
@@ -863,6 +992,7 @@ export const useWarehouseSheets = () => {
     fetchSheetById,
     fetchCatalogProducts,
     fetchPurchasedStatsForYear,
+    fetchPastDemandsWithExpenseNatures,
     createSheet,
     updateSheetMetadata,
     deleteSheet,
