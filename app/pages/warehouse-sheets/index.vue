@@ -1,7 +1,9 @@
 <script setup lang="ts">
-  import type {
-    WarehouseSheetPopulateMode,
-    WarehouseSheetWithSummary,
+  import {
+    collectExpenseNatureIdsFromDemands,
+    type PastDemandExpenseNatureSummary,
+    type WarehouseSheetPopulateMode,
+    type WarehouseSheetWithSummary,
   } from '~/composables/useWarehouseSheets'
   import type { ExpenseNatureRow } from '~/composables/useExpenseNatures'
   import {
@@ -26,8 +28,14 @@
 
   const router = useRouter()
   const toast = useToast()
-  const { fetchSheets, createSheet, updateSheetMetadata, deleteSheet, fetchSheetById } =
-    useWarehouseSheets()
+  const {
+    fetchSheets,
+    fetchPastDemandsWithExpenseNatures,
+    createSheet,
+    updateSheetMetadata,
+    deleteSheet,
+    fetchSheetById,
+  } = useWarehouseSheets()
   const { fetchExpenseNatures } = useExpenseNatures()
   const { printWarehouseSheet } = useWarehouseSheetReports()
 
@@ -43,7 +51,9 @@
   const currentYear = new Date().getFullYear()
   const formTitle = ref(`Levantamento Almoxarifado — Compras ${currentYear + 1}`)
   const formReferenceYear = ref<number>(currentYear)
+  const formSourceMode = ref<'natures' | 'demands'>('natures')
   const formExpenseNatureIds = ref<string[]>([])
+  const formSelectedDemandIds = ref<string[]>([])
   const formDescription = ref('')
   const formPopulateMode = ref<WarehouseSheetPopulateMode>('all_active')
 
@@ -67,16 +77,24 @@
     pending,
     refresh,
   } = useAsyncData('warehouse-sheets-list', async () => {
-    const [sheets, naturesRes] = await Promise.all([fetchSheets(), fetchExpenseNatures(1, 500)])
+    const [sheets, naturesRes, pastDemands] = await Promise.all([
+      fetchSheets(),
+      fetchExpenseNatures(1, 500),
+      fetchPastDemandsWithExpenseNatures(),
+    ])
     return {
       sheets,
       natures: (naturesRes.data || []) as ExpenseNatureRow[],
+      pastDemands,
     }
   })
 
   const sheets = computed<WarehouseSheetWithSummary[]>(() => loadedData.value?.sheets || [])
   const natures = computed<ExpenseNatureRow[]>(() =>
     (loadedData.value?.natures || []).filter((n) => n.is_active),
+  )
+  const pastDemands = computed<PastDemandExpenseNatureSummary[]>(
+    () => loadedData.value?.pastDemands || [],
   )
 
   const natureMap = computed<Map<string, ExpenseNatureRow>>(() => {
@@ -92,6 +110,22 @@
       title: `${n.id} — ${n.name}`,
       value: n.id,
     })),
+  )
+
+  const pastDemandOptions = computed(() =>
+    pastDemands.value.map((d) => {
+      const natureCount = d.expense_nature_ids.length
+      const natureLabel = `${natureCount} ${natureCount === 1 ? 'natureza' : 'naturezas'}`
+      const identifier = d.internal_process_number ? `${d.internal_process_number} — ` : ''
+      return {
+        title: `${d.year} • ${identifier}${d.name} (${natureLabel})`,
+        value: d.id,
+      }
+    }),
+  )
+
+  const resolvedDemandNatureIds = computed<string[]>(() =>
+    collectExpenseNatureIdsFromDemands(pastDemands.value, formSelectedDemandIds.value),
   )
 
   const targetYearOptions = computed(() => {
@@ -135,17 +169,34 @@
   const openCreateModal = () => {
     formReferenceYear.value = currentYear
     formTitle.value = `Levantamento Almoxarifado — Compras ${currentYear + 1}`
+    formSourceMode.value = 'natures'
     formExpenseNatureIds.value = []
+    formSelectedDemandIds.value = []
     formDescription.value = ''
     formPopulateMode.value = 'all_active'
     createModal.openAdd()
   }
 
   const handleCreateSheet = async () => {
+    let effectiveExpenseNatureIds = formExpenseNatureIds.value
+    let sourceDemandLabels: string[] | undefined
+
+    if (formSourceMode.value === 'demands') {
+      if (formSelectedDemandIds.value.length === 0) {
+        createModal.error.value = 'Selecione pelo menos uma demanda passada.'
+        return
+      }
+      effectiveExpenseNatureIds = resolvedDemandNatureIds.value
+      const selectedSet = new Set(formSelectedDemandIds.value)
+      sourceDemandLabels = pastDemands.value
+        .filter((d) => selectedSet.has(d.id))
+        .map((d) => d.internal_process_number || d.name)
+    }
+
     const parsed = warehouseSheetFormSchema.safeParse({
       title: formTitle.value,
       reference_year: formReferenceYear.value,
-      expense_nature_ids: formExpenseNatureIds.value,
+      expense_nature_ids: effectiveExpenseNatureIds,
       description: formDescription.value,
     })
 
@@ -162,6 +213,7 @@
         expense_nature_ids: parsed.data.expense_nature_ids,
         description: parsed.data.description,
         populateMode: formPopulateMode.value,
+        sourceDemandLabels,
       })
       createModal.close()
       toast.success('Planilha criada com sucesso!')
@@ -482,7 +534,23 @@
           placeholder="Ex: Levantamento Material de Consumo — Compras 2027"
         />
 
+        <UiTabs v-model="formSourceMode" color="primary" density="comfortable">
+          <UiTab value="natures">
+            <div class="d-flex align-center gap-2">
+              <UiIcon name="categories" size="18" />
+              <span>Por Natureza de Despesa</span>
+            </div>
+          </UiTab>
+          <UiTab value="demands">
+            <div class="d-flex align-center gap-2">
+              <UiIcon name="history" size="18" />
+              <span>A partir de Demandas Passadas</span>
+            </div>
+          </UiTab>
+        </UiTabs>
+
         <UiAutocomplete
+          v-if="formSourceMode === 'natures'"
           v-model="formExpenseNatureIds"
           chips
           closable-chips
@@ -493,6 +561,55 @@
           multiple
           placeholder="Selecione uma ou mais naturezas de despesa..."
         />
+
+        <div v-else class="d-flex flex-column gap-3">
+          <UiAlert
+            v-if="pastDemands.length === 0"
+            color="info"
+            icon="info"
+            rounded="lg"
+            size="sm"
+            variant="soft"
+          >
+            Nenhuma demanda com produtos vinculados foi encontrada para extrair naturezas de
+            despesa.
+          </UiAlert>
+          <template v-else>
+            <UiAutocomplete
+              v-model="formSelectedDemandIds"
+              chips
+              closable-chips
+              item-title="title"
+              item-value="value"
+              :items="pastDemandOptions"
+              label="Demanda(s) Passada(s)"
+              multiple
+              placeholder="Busque por ano, número interno ou nome da demanda..."
+            />
+
+            <div
+              v-if="resolvedDemandNatureIds.length > 0"
+              class="rounded-lg border pa-3 bg-surface"
+            >
+              <div class="text-caption font-weight-bold text-medium-emphasis mb-2">
+                Naturezas de despesa identificadas ({{ resolvedDemandNatureIds.length }})
+              </div>
+              <div class="d-flex flex-wrap gap-1">
+                <UiChip
+                  v-for="natId in resolvedDemandNatureIds"
+                  :key="natId"
+                  color="primary"
+                  label
+                  size="xs"
+                  variant="soft"
+                >
+                  {{ natId }}
+                  <span v-if="natureMap.get(natId)"> — {{ natureMap.get(natId)?.name }}</span>
+                </UiChip>
+              </div>
+            </div>
+          </template>
+        </div>
 
         <UiSelect
           v-model="formPopulateMode"

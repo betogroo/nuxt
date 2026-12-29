@@ -2,7 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import {
   addMissingExpenseNature,
+  buildPastDemandExpenseNatureSummaries,
   calculateProductPurchasedStatsByYear,
+  collectExpenseNatureIdsFromDemands,
+  extractExpenseNaturesFromDemand,
   isDemandEligibleForTransfer,
   isDemandItemEffectivelyPurchased,
   isWarehouseSheetItemReadOnly,
@@ -10,6 +13,7 @@ import {
   reconcileSheetExpenseNatures,
   removeOrphanedExpenseNature,
   useWarehouseSheets,
+  type DemandExpenseNaturesSource,
   type PurchasedDemandSource,
   type WarehouseSheetDetail,
   type WarehouseSheetItemWithRelations,
@@ -240,6 +244,114 @@ describe('useWarehouseSheets pure helpers', () => {
       nextNatureIds: ['339030'],
       changed: false,
     })
+  })
+
+  it('extracts unique sorted expense nature IDs from a demand', () => {
+    expect(
+      extractExpenseNaturesFromDemand({
+        demand_products: [
+          { product: { expense_nature_id: '449052' } },
+          { product: { expense_nature_id: ' 339030 ' } },
+          { product: { expense_nature_id: '339030' } },
+          { product: { expense_nature_id: null } },
+          { product: null },
+        ],
+      }),
+    ).toEqual(['339030', '449052'])
+
+    expect(extractExpenseNaturesFromDemand(null)).toEqual([])
+  })
+
+  it('builds selectable past demand summaries excluding deleted, cancelled, or empty demands', () => {
+    const rawDemands: DemandExpenseNaturesSource[] = [
+      {
+        id: 'd-old',
+        name: 'Expediente 2024',
+        status: 'completed',
+        internal_process_number: '2024-0005',
+        dispute_date: null,
+        created_at: '2024-04-10T10:00:00Z',
+        deleted_at: null,
+        demand_products: [{ product: { expense_nature_id: '339030' } }],
+      },
+      {
+        id: 'd-recent',
+        name: 'Limpeza e Copa 2025',
+        status: 'homologation',
+        internal_process_number: '2025-0010',
+        dispute_date: null,
+        created_at: '2025-06-15T10:00:00Z',
+        deleted_at: null,
+        demand_products: [
+          { product: { expense_nature_id: '339030' } },
+          { product: { expense_nature_id: '339039' } },
+        ],
+      },
+      {
+        id: 'd-cancelled',
+        name: 'Cancelada',
+        status: 'cancelled',
+        internal_process_number: '2025-0011',
+        dispute_date: null,
+        created_at: '2025-07-01T10:00:00Z',
+        deleted_at: null,
+        demand_products: [{ product: { expense_nature_id: '449052' } }],
+      },
+      {
+        id: 'd-deleted',
+        name: 'Excluída',
+        status: 'completed',
+        internal_process_number: '2025-0012',
+        dispute_date: null,
+        created_at: '2025-07-02T10:00:00Z',
+        deleted_at: '2025-08-01T00:00:00Z',
+        demand_products: [{ product: { expense_nature_id: '449052' } }],
+      },
+      {
+        id: 'd-empty',
+        name: 'Sem Itens',
+        status: 'planning',
+        internal_process_number: '2025-0013',
+        dispute_date: null,
+        created_at: '2025-07-03T10:00:00Z',
+        deleted_at: null,
+        demand_products: [],
+      },
+    ]
+
+    expect(buildPastDemandExpenseNatureSummaries(rawDemands)).toEqual([
+      {
+        id: 'd-recent',
+        name: 'Limpeza e Copa 2025',
+        status: 'homologation',
+        internal_process_number: '2025-0010',
+        year: 2025,
+        expense_nature_ids: ['339030', '339039'],
+      },
+      {
+        id: 'd-old',
+        name: 'Expediente 2024',
+        status: 'completed',
+        internal_process_number: '2024-0005',
+        year: 2024,
+        expense_nature_ids: ['339030'],
+      },
+    ])
+  })
+
+  it('collects deduplicated union of expense natures across multiple selected demands', () => {
+    const summaries = [
+      { id: 'd1', expense_nature_ids: ['339030', '449052'] },
+      { id: 'd2', expense_nature_ids: ['339030', '339039'] },
+      { id: 'd3', expense_nature_ids: ['339036'] },
+    ]
+
+    expect(collectExpenseNatureIdsFromDemands(summaries, ['d1', 'd2'])).toEqual([
+      '339030',
+      '339039',
+      '449052',
+    ])
+    expect(collectExpenseNatureIdsFromDemands(summaries, [])).toEqual([])
   })
 })
 
@@ -717,5 +829,110 @@ describe('useWarehouseSheets actions', () => {
     expect(sheetUpdateMock).toHaveBeenCalledWith({ expense_nature_ids: ['339039'] })
     expect(sheetUpdateEqMock).toHaveBeenCalledWith('id', 'sheet-1')
     expect(res).toEqual({ updatedItemsCount: 0, naturesSynced: true })
+  })
+
+  it('fetches past demands with their unique expense nature IDs', async () => {
+    const orderMock = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: 'dem-1',
+          name: 'Material de Escritório',
+          status: 'completed',
+          internal_process_number: '2025-0003',
+          dispute_date: null,
+          created_at: '2025-03-01T10:00:00Z',
+          deleted_at: null,
+          is_historical: false,
+          demand_products: [
+            { product: { expense_nature_id: '339030' } },
+            { product: { expense_nature_id: '339030' } },
+            { product: { expense_nature_id: '449052' } },
+          ],
+        },
+        {
+          id: 'dem-empty',
+          name: 'Sem Produtos',
+          status: 'planning',
+          internal_process_number: '2025-0004',
+          dispute_date: null,
+          created_at: '2025-04-01T10:00:00Z',
+          deleted_at: null,
+          is_historical: false,
+          demand_products: [],
+        },
+      ],
+      error: null,
+    })
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'demands') {
+        return {
+          select: vi.fn().mockReturnValue({
+            is: vi.fn().mockReturnValue({
+              neq: vi.fn().mockReturnValue({
+                order: orderMock,
+              }),
+            }),
+          }),
+        }
+      }
+      return {}
+    })
+
+    const { fetchPastDemandsWithExpenseNatures } = useWarehouseSheets()
+    const summaries = await fetchPastDemandsWithExpenseNatures()
+
+    expect(summaries).toEqual([
+      {
+        id: 'dem-1',
+        name: 'Material de Escritório',
+        status: 'completed',
+        internal_process_number: '2025-0003',
+        year: 2025,
+        expense_nature_ids: ['339030', '449052'],
+      },
+    ])
+  })
+
+  it('logs source demands when creating a warehouse sheet from past demands', async () => {
+    const createdSheet = {
+      id: 'sheet-from-demands',
+      title: 'Levantamento 2027',
+      description: null,
+      reference_year: 2026,
+      target_year: 2027,
+      expense_nature_ids: ['339030', '449052'],
+      created_by: 'user-1',
+      created_at: '2026-12-29T00:00:00Z',
+      updated_at: '2026-12-29T00:00:00Z',
+    }
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === 'warehouse_sheets') {
+        return {
+          insert: vi.fn().mockReturnValue({
+            select: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({ data: createdSheet, error: null }),
+            }),
+          }),
+        }
+      }
+      return {}
+    })
+
+    const { createSheet } = useWarehouseSheets()
+    await createSheet({
+      title: 'Levantamento 2027',
+      reference_year: 2026,
+      expense_nature_ids: ['339030', '449052'],
+      populateMode: 'empty',
+      sourceDemandLabels: ['2025-0003', '2025-0008'],
+    })
+
+    expect(logActionMock).toHaveBeenCalledWith(
+      'CREATE_WAREHOUSE_SHEET',
+      expect.stringContaining('a partir de 2 demanda(s): 2025-0003, 2025-0008'),
+      'user-1',
+    )
   })
 })
