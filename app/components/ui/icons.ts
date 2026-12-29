@@ -101,6 +101,7 @@ export const iconMap = {
   receipt: 'mdi-receipt',
   extract: 'mdi-receipt',
   table: 'mdi-table-large',
+  viewColumns: 'mdi-view-column-outline',
   timer: 'mdi-timer-outline',
   warning: 'mdi-alert',
   fileText: 'mdi-file-document-outline',

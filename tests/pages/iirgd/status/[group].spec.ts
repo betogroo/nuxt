@@ -111,6 +111,28 @@ const defaultStubs = {
     props: ['modelValue'],
     template: '<div v-if="modelValue" class="mock-error-report-modal">Error Report Modal</div>',
   },
+  IirgdPendenciesSummary: {
+    name: 'IirgdPendenciesSummary',
+    props: ['summary', 'selectedStatus', 'selectedPriority', 'loading'],
+    template: '<div class="mock-pendencies-summary">Pendencies Summary</div>',
+  },
+  IirgdPendenciesBoard: {
+    name: 'IirgdPendenciesBoard',
+    props: [
+      'columns',
+      'loading',
+      'canEditStatus',
+      'canBatchEdit',
+      'selectedIds',
+      'blockedDemandsMap',
+      'hasActiveFilters',
+    ],
+    template: '<div class="mock-pendencies-board">Pendencies Board</div>',
+  },
+  UiBtnToggle: {
+    props: ['modelValue'],
+    template: '<div class="mock-btn-toggle"><slot /></div>',
+  },
 }
 
 describe('IIRGD Group Status Page - Batch Status Update', () => {
@@ -351,5 +373,48 @@ describe('IIRGD Group Status Page - Batch Status Update', () => {
     const vm = wrapper.vm as any
     expect(vm.group).toBe('pendencies')
     expect(vm.tableHeaders.some((h: { value: string }) => h.value === 'observation')).toBe(true)
+  })
+
+  it('should render summary and Kanban board by default on pendencies and allow switching to table', async () => {
+    mockRoute.params.group = 'pendencies'
+    mockProfile.value = { role: 'admin' }
+    const wrapper = mount(GroupPage, {
+      global: {
+        stubs: defaultStubs,
+      },
+    })
+    await flushPromises()
+
+    const vm = wrapper.vm as any
+    expect(vm.isPendenciesGroup).toBe(true)
+    expect(vm.pendenciesViewMode).toBe('board')
+    expect(wrapper.find('.mock-pendencies-summary').exists()).toBe(true)
+    expect(wrapper.find('.mock-pendencies-board').exists()).toBe(true)
+    expect(wrapper.find('.mock-table').exists()).toBe(false)
+
+    // Switch to table view
+    vm.pendenciesViewMode = 'table'
+    await flushPromises()
+
+    expect(wrapper.find('.mock-pendencies-board').exists()).toBe(false)
+    expect(wrapper.find('.mock-table').exists()).toBe(true)
+  })
+
+  it('should support column batch selection via toggleSelectColumn', async () => {
+    mockRoute.params.group = 'pendencies'
+    mockProfile.value = { role: 'admin' }
+    const wrapper = mount(GroupPage, {
+      global: {
+        stubs: defaultStubs,
+      },
+    })
+    await flushPromises()
+
+    const vm = wrapper.vm as any
+    vm.toggleSelectColumn(['1', '2'], true)
+    expect(vm.selectedDemandIds).toEqual(['1', '2'])
+
+    vm.toggleSelectColumn(['1'], false)
+    expect(vm.selectedDemandIds).toEqual(['2'])
   })
 })

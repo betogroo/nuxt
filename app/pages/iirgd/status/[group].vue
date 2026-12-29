@@ -8,11 +8,23 @@
     IIRGD_STATUS_LABELS,
     IIRGD_STATUS_COLORS,
     IIRGD_STATUS_GROUP_TITLES,
+    IIRGD_PENDENCY_TYPE_CONFIG,
     getIirgdStatusSelectOptions,
     type IirgdDemandStatus,
+    type IirgdPendencyStatus,
+    type IirgdPriorityFilter,
   } from '~/constants/iirgd-status'
   import { IIRGD_STATION_CODES } from '~/constants/iirgd-stations'
   import { padAndFormatRg, formatCitizenName } from '~/utils/formatters'
+  import {
+    buildPendencySummary,
+    filterPendencyDemands,
+    formatOpenDaysLabel,
+    getDemandOpenDays,
+    groupPendenciesByStatus,
+    sortPendenciesByUrgency,
+    type IirgdDemandWithMeta,
+  } from '~/utils/iirgdPendencies'
   import { usePermissions } from '~/composables/usePermissions'
 
   definePageMeta({
@@ -62,8 +74,12 @@
   const { currentPage, itemsPerPage, totalItems, totalPages, resetPage } = usePagination()
   const searchQuery = ref('')
   const stationCode = ref<string | null>(null)
+  const pendenciesViewMode = ref<'board' | 'table'>('board')
+  const selectedPendencyStatus = ref<IirgdPendencyStatus | null>(null)
+  const selectedPriority = ref<IirgdPriorityFilter>('all')
 
-  const isUnpaginated = computed(() => group.value === 'consulted')
+  const isPendenciesGroup = computed(() => group.value === 'pendencies')
+  const isUnpaginated = computed(() => group.value === 'consulted' || group.value === 'pendencies')
 
   const tableHeaders = computed(() => {
     const headers = [
@@ -112,11 +128,59 @@
     },
   )
 
-  const demands = computed(() => {
+  const demands = computed<IirgdDemandWithMeta[]>(() => {
     return demandsRaw.value.map((d) => ({
       ...d,
       priority: computePriority(d, slaSettings.value || null),
+      openDays: getDemandOpenDays(d.created_at),
     }))
+  })
+
+  const pendencySummary = computed(() => buildPendencySummary(demands.value))
+
+  const filteredPendencyDemands = computed(() => {
+    if (!isPendenciesGroup.value) return demands.value
+    const filtered = filterPendencyDemands(demands.value, {
+      status: selectedPendencyStatus.value,
+      priority: selectedPriority.value,
+    })
+    return sortPendenciesByUrgency(filtered)
+  })
+
+  const pendencyColumns = computed(() => {
+    if (!isPendenciesGroup.value) return []
+    return groupPendenciesByStatus(
+      filteredPendencyDemands.value,
+      selectedPendencyStatus.value ? [selectedPendencyStatus.value] : null,
+    )
+  })
+
+  const tableDemands = computed(() => {
+    if (!isPendenciesGroup.value) return demands.value
+    const start = (currentPage.value - 1) * itemsPerPage.value
+    return filteredPendencyDemands.value.slice(start, start + itemsPerPage.value)
+  })
+
+  const selectableDemands = computed(() => {
+    if (!isPendenciesGroup.value) return demands.value
+    return pendenciesViewMode.value === 'board' ? filteredPendencyDemands.value : tableDemands.value
+  })
+
+  const displayTotalItems = computed(() =>
+    isPendenciesGroup.value ? filteredPendencyDemands.value.length : totalItems.value,
+  )
+
+  const displayTotalPages = computed(() =>
+    isPendenciesGroup.value
+      ? Math.max(1, Math.ceil(filteredPendencyDemands.value.length / itemsPerPage.value))
+      : totalPages.value,
+  )
+
+  const showTablePagination = computed(() => {
+    if (isPendenciesGroup.value) {
+      return pendenciesViewMode.value === 'table' && displayTotalPages.value > 1
+    }
+    return !isUnpaginated.value
   })
 
   watch(
@@ -140,22 +204,46 @@
     toggleSelectRow,
     toggleSelectAllPage,
     clearSelection,
-  } = useRowSelection(demands, (d) => d.id)
+  } = useRowSelection(selectableDemands, (d) => d.id)
+
+  const toggleSelectColumn = (ids: string[], selected: boolean) => {
+    for (const id of ids) {
+      const currentlySelected = isRowSelected(id)
+      if (selected && !currentlySelected) {
+        toggleSelectRow(id)
+      } else if (!selected && currentlySelected) {
+        toggleSelectRow(id)
+      }
+    }
+  }
 
   watch([searchQuery, stationCode, group], () => {
     clearSelection()
     resetPage()
   })
 
+  watch(group, () => {
+    selectedPendencyStatus.value = null
+    selectedPriority.value = 'all'
+  })
+
+  watch([selectedPendencyStatus, selectedPriority], () => {
+    resetPage()
+  })
+
   const hasActiveFilters = computed(
     () =>
       Boolean(searchQuery.value.trim()) ||
-      Boolean(stationCode.value && stationCode.value !== 'Todos'),
+      Boolean(stationCode.value && stationCode.value !== 'Todos') ||
+      (isPendenciesGroup.value &&
+        (selectedPendencyStatus.value !== null || selectedPriority.value !== 'all')),
   )
 
   const clearFilters = () => {
     searchQuery.value = ''
     stationCode.value = null
+    selectedPendencyStatus.value = null
+    selectedPriority.value = 'all'
   }
 
   // Chunk logic
@@ -353,16 +441,46 @@
         <UiTab value="errors">Erros</UiTab>
       </UiTabs>
 
+      <!-- Painel de Resumo de Pendências (exclusivo da aba Pendências) -->
+      <IirgdPendenciesSummary
+        v-if="isPendenciesGroup"
+        v-model:selected-priority="selectedPriority"
+        v-model:selected-status="selectedPendencyStatus"
+        :loading="pending"
+        :summary="pendencySummary"
+      />
+
       <UiCard variant="outline">
         <template #header>
           <div class="d-flex flex-wrap align-center w-100 ga-2">
             <UiIcon class="text-primary" left name="recordsList" />
-            <span class="font-weight-medium">Demandas: {{ titles[group] }}</span>
+            <span class="font-weight-medium">
+              Demandas: {{ titles[group] }}
+              <template v-if="isPendenciesGroup && selectedPendencyStatus">
+                — {{ IIRGD_PENDENCY_TYPE_CONFIG[selectedPendencyStatus].shortLabel }}
+              </template>
+            </span>
             <UiChip class="flex-shrink-0" color="primary" size="sm" variant="solid">
-              {{ totalItems }}
+              {{ displayTotalItems }}
             </UiChip>
 
-            <div class="ml-auto d-flex align-center" style="gap: 8px">
+            <div class="ml-auto d-flex flex-wrap align-center" style="gap: 8px">
+              <UiBtnToggle
+                v-if="isPendenciesGroup"
+                v-model="pendenciesViewMode"
+                color="primary"
+                density="compact"
+                mandatory
+                variant="outlined"
+              >
+                <UiButton prepend-icon="viewColumns" size="sm" value="board" variant="ghost">
+                  Quadro
+                </UiButton>
+                <UiButton prepend-icon="table" size="sm" value="table" variant="ghost">
+                  Tabela
+                </UiButton>
+              </UiBtnToggle>
+
               <UiButton
                 v-if="canBatchEdit && selectedDemandIds.length > 0"
                 color="primary"
@@ -471,7 +589,25 @@
           </div>
         </div>
 
-        <UiTable :headers="tableHeaders" :items="demands" :loading="pending">
+        <!-- Visualização em Quadro Kanban (aba Pendências) -->
+        <IirgdPendenciesBoard
+          v-if="isPendenciesGroup && pendenciesViewMode === 'board'"
+          :blocked-demands-map="blockedDemandsMap"
+          :can-batch-edit="canBatchEdit"
+          :can-edit-status="canEditStatus"
+          :columns="pendencyColumns"
+          :has-active-filters="hasActiveFilters"
+          :loading="pending"
+          :selected-ids="selectedDemandIds"
+          @clear-filters="clearFilters"
+          @copy-rg="copySingleRg"
+          @open-status-modal="openStatusModal"
+          @toggle-select="toggleSelectRow"
+          @toggle-select-column="toggleSelectColumn"
+        />
+
+        <!-- Visualização em Tabela -->
+        <UiTable v-else :headers="tableHeaders" :items="tableDemands" :loading="pending">
           <template #empty>
             <UiEmptyState
               compact
@@ -509,7 +645,7 @@
           <template #header-select>
             <div class="d-flex justify-center">
               <UiCheckbox
-                :disabled="demands.length === 0"
+                :disabled="tableDemands.length === 0"
                 hide-details
                 :indeterminate="isSomePageSelected"
                 :model-value="isAllPageSelected"
@@ -615,17 +751,32 @@
             <span v-else class="text-medium-emphasis">-</span>
           </template>
           <template #item-created_at="{ item }">
-            <span class="text-caption text-medium-emphasis">
-              {{ new Date(item.created_at).toLocaleString('pt-BR') }}
-            </span>
+            <div class="d-flex flex-column align-end">
+              <span class="text-caption text-medium-emphasis">
+                {{ new Date(item.created_at).toLocaleString('pt-BR') }}
+              </span>
+              <span
+                v-if="isPendenciesGroup"
+                class="text-caption font-weight-medium"
+                :class="
+                  item.priority === 'delay'
+                    ? 'text-error'
+                    : item.priority === 'alert'
+                      ? 'text-warning'
+                      : 'text-medium-emphasis'
+                "
+              >
+                {{ formatOpenDaysLabel(Number(item.openDays ?? 0)) }}
+              </span>
+            </div>
           </template>
         </UiTable>
 
-        <template v-if="!isUnpaginated" #actions>
+        <template v-if="showTablePagination" #actions>
           <UiPagination
             v-model="currentPage"
             class="mt-2"
-            :length="totalPages"
+            :length="displayTotalPages"
             size="sm"
             :total-visible="5"
           />

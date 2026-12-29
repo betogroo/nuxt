@@ -149,3 +149,68 @@ export function getInitialIirgdDemandStatus(documentTypeName?: string | null): I
     ? 'issued'
     : 'new'
 }
+
+export type IirgdPendencyStatus = 'mailbag' | 'cegaf' | 'no_data' | 'other_pending'
+
+export type IirgdPriorityFilter = 'all' | 'delay' | 'alert' | 'normal'
+
+export interface IirgdPendencyTypeMeta {
+  status: IirgdPendencyStatus
+  label: string
+  shortLabel: string
+  description: string
+  icon: string
+  color: 'warning' | 'primary' | 'info' | 'secondary'
+}
+
+export const IIRGD_PENDENCY_TYPE_CONFIG: Record<IirgdPendencyStatus, IirgdPendencyTypeMeta> = {
+  mailbag: {
+    status: 'mailbag',
+    label: IIRGD_STATUS_LABELS.mailbag,
+    shortLabel: 'Malote',
+    description: 'Aguardando envio ou retorno via malote',
+    icon: 'delivery',
+    color: 'warning',
+  },
+  cegaf: {
+    status: 'cegaf',
+    label: IIRGD_STATUS_LABELS.cegaf,
+    shortLabel: 'Cegaf',
+    description: 'Encaminhado para análise do CEGAF',
+    icon: 'building',
+    color: 'primary',
+  },
+  no_data: {
+    status: 'no_data',
+    label: IIRGD_STATUS_LABELS.no_data,
+    shortLabel: 'Sem dados',
+    description: 'Sem dados suficientes para confronto',
+    icon: 'searchDocument',
+    color: 'info',
+  },
+  other_pending: {
+    status: 'other_pending',
+    label: IIRGD_STATUS_LABELS.other_pending,
+    shortLabel: 'Outra Pendência',
+    description: 'Pendências diversas registradas em observação',
+    icon: 'alertCircle',
+    color: 'secondary',
+  },
+}
+
+export const IIRGD_PENDENCY_STATUS_ORDER: IirgdPendencyStatus[] = [
+  'mailbag',
+  'cegaf',
+  'no_data',
+  'other_pending',
+]
+
+export const IIRGD_PRIORITY_FILTER_OPTIONS: Array<{
+  title: string
+  value: IirgdPriorityFilter
+}> = [
+  { title: 'Todas as prioridades', value: 'all' },
+  { title: 'Em Atraso', value: 'delay' },
+  { title: 'Em Alerta', value: 'alert' },
+  { title: 'Normal', value: 'normal' },
+]
