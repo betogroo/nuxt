@@ -3,13 +3,13 @@
   import {
     IIRGD_STATUS_LABELS,
     IIRGD_STATUS_COLORS,
-    getIirgdStatusSelectOptions,
+    getAllowedIirgdStatusSelectOptions,
     type IirgdDemandStatus,
   } from '~/constants/iirgd-status'
   import { IIRGD_STATION_CODES } from '~/constants/iirgd-stations'
   import { iirgdStatusChangeFormSchema } from '~/schemas/forms/iirgd-status-change'
   const stationCodes = IIRGD_STATION_CODES
-  const { canManageIirgd: canEditStatus } = usePermissions()
+  const { canManageIirgd, canMarkIirgdOtherPending } = usePermissions()
 
   definePageMeta({ middleware: ['iirgd'] })
   const route = useRoute()
@@ -93,8 +93,12 @@
   }
 
   // Modal State para Editar Observação/Status
+  const canEditStatus = computed(() => {
+    return canManageIirgd.value || canMarkIirgdOtherPending(demand.value?.status)
+  })
+
   const canEditData = computed(() => {
-    return canEditStatus.value || demand.value?.status === 'new'
+    return canManageIirgd.value || demand.value?.status === 'new'
   })
 
   const isEditing = ref(false)
@@ -113,7 +117,12 @@
   const [documentTypeId] = defineField('document_type_id')
 
   // Achatar os grupos para o UiSelect formatando com o nome do grupo
-  const statusOptions = computed(() => getIirgdStatusSelectOptions())
+  const statusOptions = computed(() =>
+    getAllowedIirgdStatusSelectOptions(
+      canManageIirgd.value,
+      (demand.value?.status as IirgdDemandStatus) || null,
+    ),
+  )
 
   const openEditModal = () => {
     if (demand.value) {
@@ -549,14 +558,13 @@
           />
         </UiCol>
         <UiCol cols="12">
-          <UiTextarea
+          <IirgdOtherPendingObservationField
             v-model="observation"
             :error-messages="errors.observation"
+            :is-other-pending="status === 'other_pending'"
             label="Observações Gerais"
-            rounded="lg"
-            rows="4"
-            size="md"
-            variant="outline"
+            :reset-key="isEditing"
+            :rows="4"
           />
         </UiCol>
       </UiRow>

@@ -1,12 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import {
   IIRGD_ACTIVE_STATUSES,
+  IIRGD_DEFAULT_OTHER_PENDING_OBSERVATION,
   IIRGD_SLA_IGNORED_STATUSES,
   IIRGD_STATUS_BY_GROUP,
   IIRGD_STATUS_COLORS,
   IIRGD_STATUS_GROUPS,
   IIRGD_STATUS_GROUP_TITLES,
   IIRGD_STATUS_LABELS,
+  getAllowedIirgdStatusSelectOptions,
   getIirgdStatusSelectOptions,
   getInitialIirgdDemandStatus,
 } from '~/constants/iirgd-status'
@@ -69,5 +71,25 @@ describe('iirgd-status constants', () => {
     expect(getInitialIirgdDemandStatus('')).toBe('new')
     expect(getInitialIirgdDemandStatus(null)).toBe('new')
     expect(getInitialIirgdDemandStatus(undefined)).toBe('new')
+  })
+
+  it('defines default observation for other_pending status', () => {
+    expect(IIRGD_DEFAULT_OTHER_PENDING_OBSERVATION).toBe('Aguardando Receita Federal')
+  })
+
+  it('restricts allowed status options to other_pending (and optional current status) for non-managers', () => {
+    expect(getAllowedIirgdStatusSelectOptions(true)).toHaveLength(allDbStatuses.length)
+
+    expect(getAllowedIirgdStatusSelectOptions(false)).toEqual([
+      {
+        title: 'Outra Pendência (constar) (Pendências)',
+        value: 'other_pending',
+      },
+    ])
+
+    expect(getAllowedIirgdStatusSelectOptions(false, 'new').map((o) => o.value)).toEqual([
+      'new',
+      'other_pending',
+    ])
   })
 })

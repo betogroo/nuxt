@@ -4,6 +4,7 @@ import {
   IIRGD_STATUS_BY_GROUP,
   IIRGD_STATUS_LABELS,
   getInitialIirgdDemandStatus,
+  isIirgdDemandConcluded,
   type IirgdDemandStatus,
   type IirgdStatusGroup,
 } from '~/constants/iirgd-status'
@@ -57,6 +58,7 @@ export const useIirgdDemands = () => {
   const supabase = useSupabaseClient()
   const user = useSupabaseUser()
   const { logAction } = useLogger()
+  const { isIirgdUser } = usePermissions()
 
   const fetchDemandCounts = async () => {
     // 1. Fetch antecedent document type ids
@@ -543,7 +545,7 @@ export const useIirgdDemands = () => {
     if (updates.status !== undefined) {
       const { data: currentDemand, error: curErr } = await supabase
         .from('iirgd_demands')
-        .select('id, citizen_id, created_at, status')
+        .select('id, citizen_id, created_at, status, observation')
         .eq('id', id)
         .single()
 
@@ -552,6 +554,15 @@ export const useIirgdDemands = () => {
       }
 
       if (updates.status !== currentDemand.status) {
+        if (isIirgdUser.value) {
+          if (isIirgdDemandConcluded(currentDemand.status)) {
+            throw new Error('Não é possível alterar o status de uma demanda já concluída.')
+          }
+          if (updates.status !== 'other_pending') {
+            throw new Error('Usuários IIRGD só podem alterar o status para "Outra Pendência".')
+          }
+        }
+
         const older = await fetchOlderUnconcludedDemand(
           id,
           currentDemand.citizen_id,
@@ -561,6 +572,14 @@ export const useIirgdDemands = () => {
           throw new Error(
             'Não é possível alterar o status desta demanda pois o cidadão possui uma solicitação anterior ainda não concluída.',
           )
+        }
+      }
+
+      if (updates.status === 'other_pending') {
+        const effectiveObservation =
+          updates.observation !== undefined ? updates.observation : currentDemand.observation || ''
+        if (effectiveObservation.trim().length === 0) {
+          throw new Error('A observação é obrigatória para o status "Outra Pendência".')
         }
       }
     }

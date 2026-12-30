@@ -33,6 +33,11 @@ mockNuxtImport('useLogger', () => () => ({
   logAction: logActionMock,
 }))
 
+const mockIsIirgdUser = ref(false)
+mockNuxtImport('usePermissions', () => () => ({
+  isIirgdUser: mockIsIirgdUser,
+}))
+
 let thenQueue: Array<{ data?: unknown; count?: number; error?: unknown }> = []
 const queueSupabaseResults = (
   ...results: Array<{ data?: unknown; count?: number; error?: unknown }>
@@ -43,6 +48,7 @@ const queueSupabaseResults = (
 describe('useIirgdDemands', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockIsIirgdUser.value = false
     thenQueue = []
     supabaseFromMock.then = (onfulfilled: (res: unknown) => unknown) => {
       const result =
@@ -991,6 +997,107 @@ describe('useIirgdDemands', () => {
         status: string
       }>
       expect(insertedPayloads.map((p) => p.status)).toEqual(['issued', 'issued', 'new'])
+    })
+  })
+
+  describe('updateDemand iirgd_user other_pending rules', () => {
+    it('allows iirgd_user to change a non-concluded demand to other_pending with observation', async () => {
+      mockIsIirgdUser.value = true
+
+      supabaseFromMock.single = vi
+        .fn()
+        .mockResolvedValueOnce({
+          data: {
+            id: 'dem-1',
+            citizen_id: 'cit-1',
+            created_at: '2026-12-01T10:00:00Z',
+            status: 'new',
+            observation: '',
+          },
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: {
+            id: 'dem-1',
+            status: 'other_pending',
+            observation: 'Aguardando Receita Federal',
+          },
+          error: null,
+        })
+
+      // fetchOlderUnconcludedDemand returns empty
+      queueSupabaseResults({ data: [], error: null })
+
+      const { updateDemand } = useIirgdDemands()
+      const res = await updateDemand('dem-1', {
+        status: 'other_pending',
+        observation: 'Aguardando Receita Federal',
+      })
+
+      expect(res.status).toBe('other_pending')
+    })
+
+    it('blocks iirgd_user from changing status to anything other than other_pending', async () => {
+      mockIsIirgdUser.value = true
+
+      supabaseFromMock.single = vi.fn().mockResolvedValueOnce({
+        data: {
+          id: 'dem-1',
+          citizen_id: 'cit-1',
+          created_at: '2026-12-01T10:00:00Z',
+          status: 'new',
+          observation: '',
+        },
+        error: null,
+      })
+
+      const { updateDemand } = useIirgdDemands()
+      await expect(updateDemand('dem-1', { status: 'released' })).rejects.toThrow(
+        'Usuários IIRGD só podem alterar o status para "Outra Pendência".',
+      )
+    })
+
+    it('blocks iirgd_user from changing status of an already concluded demand', async () => {
+      mockIsIirgdUser.value = true
+
+      supabaseFromMock.single = vi.fn().mockResolvedValueOnce({
+        data: {
+          id: 'dem-1',
+          citizen_id: 'cit-1',
+          created_at: '2026-12-01T10:00:00Z',
+          status: 'issued',
+          observation: '',
+        },
+        error: null,
+      })
+
+      const { updateDemand } = useIirgdDemands()
+      await expect(
+        updateDemand('dem-1', {
+          status: 'other_pending',
+          observation: 'Aguardando Receita Federal',
+        }),
+      ).rejects.toThrow('Não é possível alterar o status de uma demanda já concluída.')
+    })
+
+    it('requires a non-empty observation when updating status to other_pending', async () => {
+      supabaseFromMock.single = vi.fn().mockResolvedValueOnce({
+        data: {
+          id: 'dem-1',
+          citizen_id: 'cit-1',
+          created_at: '2026-12-01T10:00:00Z',
+          status: 'new',
+          observation: '',
+        },
+        error: null,
+      })
+
+      queueSupabaseResults({ data: [], error: null })
+
+      const { updateDemand } = useIirgdDemands()
+      await expect(
+        updateDemand('dem-1', { status: 'other_pending', observation: '   ' }),
+      ).rejects.toThrow('A observação é obrigatória para o status "Outra Pendência".')
     })
   })
 })

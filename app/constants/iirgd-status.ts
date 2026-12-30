@@ -119,6 +119,8 @@ export function isIirgdDemandConcluded(status: string | null | undefined): boole
   return IIRGD_CONCLUDED_STATUSES.includes(status as IirgdDemandStatus)
 }
 
+export const IIRGD_DEFAULT_OTHER_PENDING_OBSERVATION = 'Aguardando Receita Federal'
+
 export function getIirgdStatusSelectOptions(): Array<{
   title: string
   value: IirgdDemandStatus
@@ -129,6 +131,26 @@ export function getIirgdStatusSelectOptions(): Array<{
       value: opt,
     })),
   )
+}
+
+export function getAllowedIirgdStatusSelectOptions(
+  canManage: boolean,
+  currentStatus?: IirgdDemandStatus | null,
+): Array<{
+  title: string
+  value: IirgdDemandStatus
+}> {
+  const allOptions = getIirgdStatusSelectOptions()
+  if (canManage) {
+    return allOptions
+  }
+
+  const allowedSet = new Set<IirgdDemandStatus>(['other_pending'])
+  if (currentStatus) {
+    allowedSet.add(currentStatus)
+  }
+
+  return allOptions.filter((option) => allowedSet.has(option.value))
 }
 
 export const IIRGD_AUTO_ISSUED_DOCUMENT_TYPE_NAMES = [

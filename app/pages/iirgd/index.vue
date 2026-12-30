@@ -175,7 +175,14 @@
 
     if (isIirgdUser.value) {
       return all.filter((c) =>
-        ['in-progress', 'pendencies', 'issued', 'issued-antecedents', 'errors'].includes(c.group),
+        [
+          'in-progress',
+          'pendencies',
+          'released',
+          'issued',
+          'issued-antecedents',
+          'errors',
+        ].includes(c.group),
       )
     }
     return all

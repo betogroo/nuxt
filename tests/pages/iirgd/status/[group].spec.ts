@@ -417,4 +417,54 @@ describe('IIRGD Group Status Page - Batch Status Update', () => {
     vm.toggleSelectColumn(['1'], false)
     expect(vm.selectedDemandIds).toEqual(['2'])
   })
+
+  it('should allow iirgd_user to open inline status modal only for non-concluded demands with other_pending default', async () => {
+    mockRoute.params.group = 'in-progress'
+    mockProfile.value = { role: 'iirgd_user' }
+    const wrapper = mount(GroupPage, {
+      global: {
+        stubs: defaultStubs,
+      },
+    })
+    await flushPromises()
+
+    const vm = wrapper.vm as any
+    expect(vm.inlineStatusOptions).toEqual([
+      {
+        title: 'Outra Pendência (constar) (Pendências)',
+        value: 'other_pending',
+      },
+    ])
+
+    // Blocked on concluded demand
+    vm.openStatusModal({ id: 'dem-issued', status: 'issued', observation: '' })
+    expect(vm.statusModal.isOpen).toBe(false)
+
+    // Allowed on non-concluded demand, pre-filling other_pending and default Receita Federal observation
+    vm.openStatusModal({ id: 'dem-new', status: 'new', observation: '' })
+    expect(vm.statusModal.isOpen).toBe(true)
+    expect(vm.statusModal.newStatus).toBe('other_pending')
+    expect(vm.statusModal.observation).toBe('Aguardando Receita Federal')
+
+    await vm.confirmStatusChange()
+    expect(updateDemandMock).toHaveBeenCalledWith('dem-new', {
+      status: 'other_pending',
+      observation: 'Aguardando Receita Federal',
+    })
+  })
+
+  it('should allow iirgd_user to access released group without 403', async () => {
+    mockRoute.params.group = 'released'
+    mockProfile.value = { role: 'iirgd_user' }
+    const wrapper = mount(GroupPage, {
+      global: {
+        stubs: defaultStubs,
+      },
+    })
+    await flushPromises()
+
+    const vm = wrapper.vm as any
+    expect(vm.currentTab).toBe('released')
+    expect(vm.titles['released']).toBe('Liberados')
+  })
 })
