@@ -18,7 +18,6 @@ mockNuxtImport('useUsers', () => {
     ]),
     isLoading: ref(false),
     fetchUsers: vi.fn(),
-    createUser: vi.fn(),
     updateUser: vi.fn(),
     toggleUserStatus: vi.fn(),
   })
@@ -39,7 +38,6 @@ mockNuxtImport('useAsyncData', () => {
 })
 mockNuxtImport('useHead', () => vi.fn())
 mockNuxtImport('definePageMeta', () => vi.fn())
-mockNuxtImport('$fetch', () => vi.fn())
 
 describe('Users Page', () => {
   it('should render successfully', () => {
@@ -47,5 +45,11 @@ describe('Users Page', () => {
     // avoiding the "Could not find defaults instance" Vuetify error
     const wrapper = shallowMount(UsersPage)
     expect(wrapper.exists()).toBe(true)
+  })
+
+  it('should not expose admin user creation UI', () => {
+    const wrapper = shallowMount(UsersPage)
+    expect(wrapper.html()).not.toContain('Novo Usuário')
+    expect(wrapper.html()).not.toContain('Criar Novo Usuário')
   })
 })

@@ -45,11 +45,3 @@ export const adminUserEditSchema = z.object({
   is_active: z.boolean(),
 })
 export type AdminUserEditInput = z.infer<typeof adminUserEditSchema>
-
-export const adminUserCreateSchema = z.object({
-  name: z.string().min(3, 'Nome deve ter no mínimo 3 caracteres.'),
-  email: z.string().email('E-mail inválido.'),
-  password: z.string().min(6, 'A senha deve ter no mínimo 6 caracteres.'),
-  role: z.enum(USER_ROLES_TUPLE).default('user'),
-})
-export type AdminUserCreateInput = z.infer<typeof adminUserCreateSchema>

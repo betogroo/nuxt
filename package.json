@@ -6,6 +6,9 @@
   "scripts": {
     "test": "vitest",
     "test:watch": "vitest watch",
+    "test:security": "vitest run tests/security",
+    "test:security:integration": "cross-env RUN_SECURITY_INTEGRATION=true vitest run tests/security/rls-integration.spec.ts",
+    "test:db": "supabase test db",
     "build": "nuxt build",
     "dev": "nuxt dev",
     "generate": "nuxt generate",

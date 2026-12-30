@@ -3,12 +3,7 @@
   import type { ProfileRow } from '~/composables/useUsers'
   import { useZodForm } from '~/composables/useZodForm'
   import { USER_ROLE_CONFIG, ROLE_OPTIONS } from '~/constants/roles'
-  import {
-    adminUserEditSchema,
-    adminUserCreateSchema,
-    type AdminUserEditInput,
-    type AdminUserCreateInput,
-  } from '~/schemas/forms/user'
+  import { adminUserEditSchema, type AdminUserEditInput } from '~/schemas/forms/user'
   const toast = useToast()
 
   // 1. Aplica a Regra (Middleware) criada
@@ -125,60 +120,6 @@
     }
   }
 
-  // 4. Lógica de Criação de Novo Usuário (Admin)
-  const isAddModalOpen = ref(false)
-  const isCreating = ref(false)
-  const createError = ref('')
-
-  const {
-    errors: createErrors,
-    defineField: defineCreateField,
-    handleSubmit: handleCreateSubmit,
-    resetForm: resetCreateForm,
-  } = useZodForm(adminUserCreateSchema, { name: '', email: '', password: '', role: 'user' })
-
-  const [createName, createNameProps] = defineCreateField('name')
-  const [createEmail, createEmailProps] = defineCreateField('email')
-  const [createPassword, createPasswordProps] = defineCreateField('password')
-  const [createRole, createRoleProps] = defineCreateField('role')
-
-  const openAddModal = () => {
-    resetCreateForm({ values: { name: '', email: '', password: '', role: 'user' } })
-    createError.value = ''
-    isAddModalOpen.value = true
-  }
-
-  const closeAddModal = () => {
-    isAddModalOpen.value = false
-  }
-
-  const createUser = handleCreateSubmit(async (values: AdminUserCreateInput) => {
-    isCreating.value = true
-    createError.value = ''
-
-    try {
-      await $fetch('/api/admin/users', {
-        method: 'POST',
-        body: values,
-      })
-
-      await logAction(
-        'ADMIN_CREATE_USER',
-        `Administrador criou novo usuário: ${values.email}`,
-        loggedProfile.value?.id,
-      )
-
-      await refresh()
-      closeAddModal()
-    } catch (err: unknown) {
-      const fetchErr = err as { data?: { statusMessage?: string }; message?: string }
-      createError.value =
-        fetchErr.data?.statusMessage || fetchErr.message || 'Erro ao criar usuário'
-    } finally {
-      isCreating.value = false
-    }
-  })
-
   const roleConfig = USER_ROLE_CONFIG
 </script>
 
@@ -217,9 +158,6 @@
             variant="soft"
             @click="refresh"
           />
-          <UiButton color="primary" prepend-icon="addUserSolid" size="sm" @click="openAddModal"
-            >Novo Usuário</UiButton
-          >
         </div>
       </template>
 
@@ -431,62 +369,6 @@
         <UiButton :disabled="isSaving" variant="ghost" @click="closeEditModal">Cancelar</UiButton>
         <UiButton color="primary" :loading="isSaving" variant="solid" @click="saveUser">
           Salvar Alterações
-        </UiButton>
-      </template>
-    </UiModal>
-
-    <!-- Modal de Adição (Novo Usuário) -->
-    <UiModal v-model="isAddModalOpen" max-width="500px" title="Criar Novo Usuário">
-      <UiAlert v-if="createError" class="mb-4" size="sm" type="error" variant="soft">
-        {{ createError }}
-      </UiAlert>
-
-      <UiInput
-        v-model="createName"
-        v-bind="createNameProps"
-        :error-messages="createErrors.name"
-        label="Nome Completo"
-        placeholder="Nome do usuário"
-      />
-
-      <UiInput
-        v-model="createEmail"
-        v-bind="createEmailProps"
-        :error-messages="createErrors.email"
-        label="E-mail"
-        placeholder="email@exemplo.com"
-        prepend-inner-icon="emailAlt"
-        type="email"
-      />
-
-      <UiInput
-        v-model="createPassword"
-        v-bind="createPasswordProps"
-        :error-messages="createErrors.password"
-        label="Senha (Inicial)"
-        placeholder="Pelo menos 6 caracteres"
-        prepend-inner-icon="security"
-        type="password"
-      />
-
-      <UiSelect
-        v-model="createRole"
-        v-bind="createRoleProps"
-        class="mb-3"
-        :error-messages="createErrors.role"
-        item-title="title"
-        item-value="value"
-        :items="ROLE_OPTIONS"
-        label="Cargo (Role)"
-        rounded="lg"
-        size="md"
-        variant="outline"
-      />
-
-      <template #actions>
-        <UiButton :disabled="isCreating" variant="ghost" @click="closeAddModal">Cancelar</UiButton>
-        <UiButton color="primary" :loading="isCreating" variant="solid" @click="createUser">
-          Criar Usuário
         </UiButton>
       </template>
     </UiModal>
