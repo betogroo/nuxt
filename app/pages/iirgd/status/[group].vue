@@ -9,6 +9,8 @@
     IIRGD_STATUS_COLORS,
     IIRGD_STATUS_GROUP_TITLES,
     IIRGD_PENDENCY_TYPE_CONFIG,
+    IIRGD_DEFAULT_OTHER_PENDING_OBSERVATION,
+    getAllowedIirgdStatusSelectOptions,
     getIirgdStatusSelectOptions,
     type IirgdDemandStatus,
     type IirgdPendencyStatus,
@@ -37,12 +39,13 @@
     isIirgdUser,
     canEditIirgdStatus: canEditStatus,
     canManageIirgd: canBatchEdit,
+    canMarkIirgdOtherPending,
   } = usePermissions()
   const group = computed(() => (route.params.group as string) || '')
 
   // Restringir acesso para iirgd_user
   watchEffect(() => {
-    if (isIirgdUser.value && ['consulted', 'released'].includes(group.value)) {
+    if (isIirgdUser.value && group.value === 'consulted') {
       throw createError({ statusCode: 403, message: 'Acesso negado' })
     }
   })
@@ -322,16 +325,31 @@
 
   const statusOptions = computed(() => getIirgdStatusSelectOptions())
 
+  const inlineStatusOptions = computed(() => getAllowedIirgdStatusSelectOptions(canBatchEdit.value))
+
+  const canOpenInlineStatusModal = (item: Pick<IirgdDemand, 'status'>): boolean => {
+    return canEditStatus.value || canMarkIirgdOtherPending(item.status)
+  }
+
   const openStatusModal = (demand: IirgdDemand) => {
+    if (!canOpenInlineStatusModal(demand)) return
     statusModal.value.demand = demand
-    statusModal.value.newStatus = demand.status as string
-    statusModal.value.observation = demand.observation || ''
+    statusModal.value.newStatus = canBatchEdit.value ? (demand.status as string) : 'other_pending'
+    statusModal.value.observation =
+      !canBatchEdit.value && !(demand.observation || '').trim()
+        ? IIRGD_DEFAULT_OTHER_PENDING_OBSERVATION
+        : demand.observation || ''
     statusModal.value.isOpen = true
     statusModal.value.error = ''
   }
 
   const confirmStatusChange = async () => {
     if (!statusModal.value.demand?.id || !statusModal.value.newStatus) return
+
+    if (statusModal.value.newStatus === 'other_pending' && !statusModal.value.observation.trim()) {
+      statusModal.value.error = 'A observação é obrigatória para o status "Outra Pendência".'
+      return
+    }
 
     statusModal.value.isSaving = true
     statusModal.value.error = ''
@@ -378,6 +396,11 @@
 
   const confirmBatchStatusChange = async () => {
     if (!batchModal.value.newStatus || selectedDemandIds.value.length === 0) return
+
+    if (batchModal.value.newStatus === 'other_pending' && !batchModal.value.observation.trim()) {
+      batchModal.value.error = 'A observação é obrigatória para o status "Outra Pendência".'
+      return
+    }
 
     batchModal.value.isSaving = true
     batchModal.value.error = ''
@@ -435,7 +458,7 @@
         <UiTab value="in-progress">Em Andamento</UiTab>
         <UiTab value="pendencies">Pendências</UiTab>
         <UiTab v-if="canEditStatus" value="consulted">Consultados</UiTab>
-        <UiTab v-if="canEditStatus" value="released">Liberados</UiTab>
+        <UiTab value="released">Liberados</UiTab>
         <UiTab value="issued">RGs Emitidos</UiTab>
         <UiTab value="issued-antecedents">Antecedentes Emitidos</UiTab>
         <UiTab value="errors">Erros</UiTab>
@@ -594,7 +617,7 @@
           v-if="isPendenciesGroup && pendenciesViewMode === 'board'"
           :blocked-demands-map="blockedDemandsMap"
           :can-batch-edit="canBatchEdit"
-          :can-edit-status="canEditStatus"
+          :can-edit-status="canEditStatus || isIirgdUser"
           :columns="pendencyColumns"
           :has-active-filters="hasActiveFilters"
           :loading="pending"
@@ -720,12 +743,12 @@
               <UiChip
                 :color="IIRGD_STATUS_COLORS[item.status as IirgdDemandStatus] || 'grey'"
                 size="sm"
-                :style="canEditStatus ? 'cursor: pointer' : ''"
+                :style="canOpenInlineStatusModal(item) ? 'cursor: pointer' : ''"
                 variant="soft"
-                @click="canEditStatus ? openStatusModal(item) : undefined"
+                @click="canOpenInlineStatusModal(item) ? openStatusModal(item) : undefined"
               >
                 {{ IIRGD_STATUS_LABELS[item.status as IirgdDemandStatus] || item.status }}
-                <UiIcon v-if="canEditStatus" class="ml-1" name="edit" size="xs" />
+                <UiIcon v-if="canOpenInlineStatusModal(item)" class="ml-1" name="edit" size="xs" />
               </UiChip>
               <UiChip
                 v-if="blockedDemandsMap.get(item.id)?.isBlocked"
@@ -912,20 +935,21 @@
           "
           item-title="title"
           item-value="value"
-          :items="statusOptions"
+          :items="inlineStatusOptions"
           label="Novo Status"
         />
 
-        <UiTextarea
+        <IirgdOtherPendingObservationField
           v-model="statusModal.observation"
           :hint="
             statusModal.newStatus === 'unknown_error'
               ? 'Descreva o motivo do erro desconhecido.'
               : 'Opcional. Registre observações sobre este status.'
           "
+          :is-other-pending="statusModal.newStatus === 'other_pending'"
           label="Observação"
-          persistent-hint
           placeholder="Ex: Motivo do erro ou observações sobre a solicitação..."
+          :reset-key="`${statusModal.isOpen}-${statusModal.demand?.id || ''}`"
           :rows="3"
         />
         <template #actions>
@@ -989,12 +1013,13 @@
           placeholder="Selecione o novo status"
         />
 
-        <UiTextarea
+        <IirgdOtherPendingObservationField
           v-model="batchModal.observation"
           hint="Opcional. Se informada, esta observação será registrada para todas as demandas selecionadas."
-          label="Observação (opcional)"
-          persistent-hint
+          :is-other-pending="batchModal.newStatus === 'other_pending'"
+          label="Observação"
           placeholder="Ex: Atualização em lote autorizada pela gestão..."
+          :reset-key="batchModal.isOpen"
           :rows="3"
         />
 

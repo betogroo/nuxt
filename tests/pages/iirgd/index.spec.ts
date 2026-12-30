@@ -14,9 +14,11 @@ mockNuxtImport('useIirgdDemands', () => {
   })
 })
 
+const mockProfile = ref<{ role: string }>({ role: 'admin' })
+
 mockNuxtImport('useProfile', () => {
   return () => ({
-    profile: { value: { role: 'admin' } },
+    profile: mockProfile,
   })
 })
 
@@ -95,5 +97,18 @@ describe('IIRGD Page Dashboard', () => {
     await nextTick()
 
     expect(vm.isModalOpen).toBe(true)
+  })
+
+  it('should show released card and hide consulted card for iirgd_user', () => {
+    mockProfile.value = { role: 'iirgd_user' }
+    const wrapper = shallowMount(IirgdPage)
+    const vm = wrapper.vm as unknown as IirgdPageVm
+
+    const groups = vm.cards.map((c) => c.group)
+    expect(groups).toContain('released')
+    expect(groups).not.toContain('consulted')
+    expect(groups).toHaveLength(6)
+
+    mockProfile.value = { role: 'admin' }
   })
 })

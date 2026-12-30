@@ -1,5 +1,6 @@
 import { computed } from 'vue'
 import type { DemandRow } from '~/composables/useDemands'
+import { isIirgdDemandConcluded } from '~/constants/iirgd-status'
 import { ROLES } from '~/constants/roles'
 import {
   canAccessElectionsRole,
@@ -45,6 +46,16 @@ export function usePermissions() {
    * Determina se o usuário logado pode editar status na listagem do IIRGD.
    */
   const canEditIirgdStatus = computed(() => profile.value?.role !== ROLES.IIRGD_USER)
+
+  /**
+   * Determina se o usuário logado pode alterar o status de uma demanda IIRGD para `other_pending`.
+   * Regra: gestores/admin sempre podem; `iirgd_user` pode apenas em demandas ainda não concluídas.
+   */
+  const canMarkIirgdOtherPending = (status?: string | null): boolean => {
+    if (canManageIirgd.value) return true
+    if (!isIirgdUser.value) return false
+    return !isIirgdDemandConcluded(status)
+  }
 
   const isOwnerOrAdmin = (entity: Pick<DemandRow, 'user_id'> | null | undefined): boolean => {
     if (!entity) return false
@@ -161,6 +172,7 @@ export function usePermissions() {
     currentRoleConfig,
     canManageIirgd,
     canEditIirgdStatus,
+    canMarkIirgdOtherPending,
     canEditDemand,
     canDeleteDemand,
     canManageElections,
