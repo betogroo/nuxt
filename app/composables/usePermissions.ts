@@ -57,6 +57,12 @@ export function usePermissions() {
     return !isIirgdDemandConcluded(status)
   }
 
+  /**
+   * Determina se o usuário logado pode excluir definitivamente uma demanda do IIRGD.
+   * Regra: apenas administradores (`admin`).
+   */
+  const canDeleteIirgdDemand = computed(() => isAdmin.value)
+
   const isOwnerOrAdmin = (entity: Pick<DemandRow, 'user_id'> | null | undefined): boolean => {
     if (!entity) return false
     if (isAdmin.value) return true
@@ -173,6 +179,7 @@ export function usePermissions() {
     canManageIirgd,
     canEditIirgdStatus,
     canMarkIirgdOtherPending,
+    canDeleteIirgdDemand,
     canEditDemand,
     canDeleteDemand,
     canManageElections,

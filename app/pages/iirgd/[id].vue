@@ -8,8 +8,14 @@
   } from '~/constants/iirgd-status'
   import { IIRGD_STATION_CODES } from '~/constants/iirgd-stations'
   import { iirgdStatusChangeFormSchema } from '~/schemas/forms/iirgd-status-change'
+  import type { IirgdDemand } from '~/composables/useIirgdDemands'
+  import {
+    findPotentialDuplicateDemands,
+    type IirgdDemandComparison,
+  } from '~/utils/iirgdDuplicates'
   const stationCodes = IIRGD_STATION_CODES
-  const { canManageIirgd, canMarkIirgdOtherPending } = usePermissions()
+  const { canManageIirgd, canMarkIirgdOtherPending, canDeleteIirgdDemand } = usePermissions()
+  const toast = useToast()
 
   definePageMeta({ middleware: ['iirgd'] })
   const route = useRoute()
@@ -18,10 +24,13 @@
   const {
     fetchDemandById,
     updateDemand,
+    deleteDemand,
+    dismissDuplicatePair,
     fetchCitizenHistory,
     fetchDemandStatusHistory,
     fetchOlderUnconcludedDemand,
   } = useIirgdDemands()
+  const { refreshPendingIirgdDuplicates } = usePendingTasks()
   const { fetchAllActiveDocumentTypes, createPendingDocumentType } = useIirgdDocumentTypes()
 
   const demandId = route.params.id as string
@@ -55,7 +64,7 @@
     }
   })
 
-  const { data: history } = useAsyncData(
+  const { data: history, refresh: refreshHistory } = useAsyncData(
     `iirgd-history-${demandId}`,
     async () => {
       if (demand.value?.citizen_id) {
@@ -88,8 +97,102 @@
 
   const isStatusBlocked = computed(() => Boolean(olderUnconcludedDemand.value))
 
+  const duplicateComparisons = computed<IirgdDemandComparison[]>(() =>
+    findPotentialDuplicateDemands(
+      demand.value as IirgdDemand | null,
+      (history.value || []) as IirgdDemand[],
+    ),
+  )
+
+  const duplicateComparisonById = computed<Map<string, IirgdDemandComparison>>(() => {
+    const map = new Map<string, IirgdDemandComparison>()
+    for (const comp of duplicateComparisons.value) {
+      if (comp.otherDemand.id) {
+        map.set(comp.otherDemand.id, comp)
+      }
+    }
+    return map
+  })
+
+  const topSuspiciousDuplicate = computed<IirgdDemandComparison | null>(() => {
+    return (
+      duplicateComparisons.value.find(
+        (c) =>
+          (c.likelihood === 'high' || c.likelihood === 'medium') &&
+          !(demand.value?.duplicate_reviewed_at && c.otherDemand.duplicate_reviewed_at),
+      ) || null
+    )
+  })
+
+  // Compare Modal state
+  const isCompareModalOpen = ref(false)
+  const selectedComparison = ref<IirgdDemandComparison | null>(null)
+  const isDismissingDuplicate = ref(false)
+
+  const openCompareModal = (comparison: IirgdDemandComparison) => {
+    selectedComparison.value = comparison
+    isCompareModalOpen.value = true
+  }
+
+  const handleDismissDuplicate = async (demandIds: string[]) => {
+    isDismissingDuplicate.value = true
+    try {
+      await dismissDuplicatePair(demandIds)
+      isCompareModalOpen.value = false
+      toast.success('Solicitações confirmadas como distintas.')
+      await Promise.all([refresh(), refreshPendingIirgdDuplicates()])
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Erro ao dispensar alerta de duplicidade.')
+    } finally {
+      isDismissingDuplicate.value = false
+    }
+  }
+
+  // Delete Modal state (admin only)
+  const deleteModal = useFormModal<IirgdDemand>()
+
+  const openDeleteModal = (target: IirgdDemand) => {
+    isCompareModalOpen.value = false
+    deleteModal.openForTarget(target)
+  }
+
+  const handleConfirmDelete = async (reason: string) => {
+    const target = deleteModal.target.value
+    if (!target?.id) return
+
+    const deletingCurrent = target.id === demandId
+    const citizenIdForRedirect = demand.value?.citizen_id
+    const remainingOtherId =
+      duplicateComparisons.value.find((c) => c.otherDemand.id && c.otherDemand.id !== target.id)
+        ?.otherDemand.id || null
+
+    await deleteModal.executeSave(async () => {
+      await deleteDemand(target.id!, reason)
+      deleteModal.close()
+      toast.success('Demanda excluída definitivamente com sucesso.')
+      await refreshPendingIirgdDuplicates()
+
+      if (deletingCurrent) {
+        if (remainingOtherId) {
+          await router.push(APP_ROUTES.iirgd.detail(remainingOtherId))
+        } else if (citizenIdForRedirect) {
+          await router.push(APP_ROUTES.iirgd.citizenDetail(citizenIdForRedirect))
+        } else {
+          await router.push(APP_ROUTES.iirgd.index)
+        }
+      } else {
+        await refresh()
+      }
+    })
+  }
+
   const refresh = async () => {
-    await Promise.all([refreshDemand(), refreshStatusHistory(), refreshOlderDemand()])
+    await Promise.all([
+      refreshDemand(),
+      refreshHistory(),
+      refreshStatusHistory(),
+      refreshOlderDemand(),
+    ])
   }
 
   // Modal State para Editar Observação/Status
@@ -207,6 +310,24 @@
     <div v-else-if="demand">
       <UiRow justify="center">
         <UiCol cols="12" lg="10" xl="9">
+          <UiAlert v-if="topSuspiciousDuplicate" class="mb-6" type="info" variant="soft">
+            <div class="d-flex align-center justify-space-between flex-wrap ga-3">
+              <div>
+                <strong>Possível duplicidade detectada:</strong> Este cidadão possui outra
+                solicitação semelhante ({{ topSuspiciousDuplicate.reasons.join(' · ') }}).
+              </div>
+              <UiButton
+                color="primary"
+                prepend-icon="searchDocument"
+                size="sm"
+                variant="solid"
+                @click="openCompareModal(topSuspiciousDuplicate)"
+              >
+                Comparar Solicitações
+              </UiButton>
+            </div>
+          </UiAlert>
+
           <UiAlert v-if="isStatusBlocked" class="mb-6" type="warning" variant="soft">
             <strong>Atenção:</strong> Este cidadão possui uma solicitação anterior (cadastrada em
             {{
@@ -267,6 +388,15 @@
               @click="openEditModal"
             >
               Atualizar
+            </UiButton>
+            <UiButton
+              v-if="canDeleteIirgdDemand"
+              color="error"
+              prepend-icon="deleteOutline"
+              variant="soft"
+              @click="openDeleteModal(demand)"
+            >
+              Excluir
             </UiButton>
           </div>
 
@@ -441,7 +571,9 @@
             <UiTable
               :headers="[
                 { text: 'Posto', value: 'station_code' },
+                { text: 'Tipo Doc.', value: 'document_type' },
                 { text: 'Status', value: 'status', align: 'center' },
+                { text: 'Cadastrado por', value: 'author' },
                 { text: 'Observações', value: 'observation' },
                 { text: 'Data', value: 'created_at', align: 'right' },
                 { text: '', value: 'actions', align: 'right' },
@@ -458,6 +590,33 @@
                   {{ item.station_code }}
                 </UiChip>
               </template>
+              <template #item-document_type="{ item }">
+                <div class="d-flex align-center ga-1 flex-wrap">
+                  <span class="text-caption">{{ item.iirgd_document_types?.name || '-' }}</span>
+                  <UiChip
+                    v-if="
+                      item.id !== demandId &&
+                      duplicateComparisonById.get(item.id)?.likelihood === 'high'
+                    "
+                    color="error"
+                    size="xs"
+                    variant="soft"
+                  >
+                    Provável duplicidade
+                  </UiChip>
+                  <UiChip
+                    v-else-if="
+                      item.id !== demandId &&
+                      duplicateComparisonById.get(item.id)?.likelihood === 'medium'
+                    "
+                    color="warning"
+                    size="xs"
+                    variant="soft"
+                  >
+                    Possível duplicidade
+                  </UiChip>
+                </div>
+              </template>
               <template #item-status="{ item }">
                 <UiChip
                   :color="IIRGD_STATUS_COLORS[item.status as IirgdDemandStatus] || 'default'"
@@ -472,12 +631,17 @@
                   }}
                 </UiChip>
               </template>
+              <template #item-author="{ item }">
+                <span class="text-caption text-medium-emphasis">
+                  {{ item.profiles?.name || 'Sistema' }}
+                </span>
+              </template>
               <template #item-observation="{ item }">
                 <span
                   class="text-caption"
                   style="
                     display: block;
-                    max-width: 250px;
+                    max-width: 220px;
                     white-space: nowrap;
                     overflow: hidden;
                     text-overflow: ellipsis;
@@ -492,13 +656,24 @@
                 </span>
               </template>
               <template #item-actions="{ item }">
-                <UiActionButton
-                  v-if="item.id !== demandId"
-                  action="view"
-                  icon="externalLink"
-                  :to="APP_ROUTES.iirgd.detail(item.id)"
-                  tooltip="Acessar"
-                />
+                <div v-if="item.id !== demandId" class="d-flex align-center justify-end ga-1">
+                  <UiButton
+                    v-if="duplicateComparisonById.get(item.id)"
+                    color="primary"
+                    prepend-icon="searchDocument"
+                    size="xs"
+                    variant="soft"
+                    @click="openCompareModal(duplicateComparisonById.get(item.id)!)"
+                  >
+                    Comparar
+                  </UiButton>
+                  <UiActionButton
+                    action="view"
+                    icon="externalLink"
+                    :to="APP_ROUTES.iirgd.detail(item.id)"
+                    tooltip="Acessar"
+                  />
+                </div>
                 <UiChip v-else color="primary" size="sm" variant="solid">Atual</UiChip>
               </template>
             </UiTable>
@@ -576,5 +751,26 @@
         </UiButton>
       </template>
     </UiModal>
+
+    <!-- Modal de Comparação de Solicitações -->
+    <IirgdDemandCompareModal
+      v-model="isCompareModalOpen"
+      :can-delete="canDeleteIirgdDemand"
+      :comparison="selectedComparison"
+      :current-demand="demand"
+      :dismissing="isDismissingDuplicate"
+      @dismiss-duplicate="handleDismissDuplicate"
+      @request-delete="openDeleteModal"
+    />
+
+    <!-- Modal de Exclusão Definitiva (Admin) -->
+    <IirgdDemandDeleteModal
+      v-model="deleteModal.isOpen.value"
+      :citizen-name="demand?.iirgd_citizens?.name"
+      :demand="deleteModal.target.value"
+      :error="deleteModal.error.value"
+      :loading="deleteModal.isSaving.value"
+      @confirm="handleConfirmDelete"
+    />
   </div>
 </template>

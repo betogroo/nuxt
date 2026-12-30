@@ -8,6 +8,7 @@ Object.assign(supabaseFromMock, {
   order: vi.fn(() => supabaseFromMock),
   insert: vi.fn(() => supabaseFromMock),
   update: vi.fn(() => supabaseFromMock),
+  delete: vi.fn(() => supabaseFromMock),
   eq: vi.fn(() => supabaseFromMock),
   neq: vi.fn(() => supabaseFromMock),
   lt: vi.fn(() => supabaseFromMock),
@@ -34,8 +35,10 @@ mockNuxtImport('useLogger', () => () => ({
 }))
 
 const mockIsIirgdUser = ref(false)
+const mockCanDeleteIirgdDemand = ref(false)
 mockNuxtImport('usePermissions', () => () => ({
   isIirgdUser: mockIsIirgdUser,
+  canDeleteIirgdDemand: mockCanDeleteIirgdDemand,
 }))
 
 let thenQueue: Array<{ data?: unknown; count?: number; error?: unknown }> = []
@@ -49,6 +52,7 @@ describe('useIirgdDemands', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockIsIirgdUser.value = false
+    mockCanDeleteIirgdDemand.value = false
     thenQueue = []
     supabaseFromMock.then = (onfulfilled: (res: unknown) => unknown) => {
       const result =
@@ -1098,6 +1102,87 @@ describe('useIirgdDemands', () => {
       await expect(
         updateDemand('dem-1', { status: 'other_pending', observation: '   ' }),
       ).rejects.toThrow('A observação é obrigatória para o status "Outra Pendência".')
+    })
+  })
+
+  describe('deleteDemand', () => {
+    it('blocks non-admin users from deleting an IIRGD demand', async () => {
+      mockCanDeleteIirgdDemand.value = false
+      const { deleteDemand } = useIirgdDemands()
+
+      await expect(deleteDemand('dem-1', 'Cadastro duplicado')).rejects.toThrow(
+        'Apenas administradores podem excluir demandas do IIRGD.',
+      )
+    })
+
+    it('requires a reason with at least 5 characters', async () => {
+      mockCanDeleteIirgdDemand.value = true
+      const { deleteDemand } = useIirgdDemands()
+
+      await expect(deleteDemand('dem-1', 'dup')).rejects.toThrow(
+        'Informe um motivo com pelo menos 5 caracteres para excluir a demanda.',
+      )
+    })
+
+    it('deletes the demand and logs full audit details for admin', async () => {
+      mockCanDeleteIirgdDemand.value = true
+
+      supabaseFromMock.single = vi.fn().mockResolvedValueOnce({
+        data: {
+          id: 'dem-dup-1',
+          station_code: '1062-9',
+          status: 'new',
+          created_at: '2026-12-30T10:00:00Z',
+          observation: '',
+          iirgd_citizens: { name: 'SIMONE REGINA FONTES SALES', rg: '123456', cpf: null },
+          iirgd_document_types: { name: 'Segunda Via' },
+        },
+        error: null,
+      })
+
+      const deleteEqMock = vi.fn().mockResolvedValueOnce({ error: null })
+      supabaseFromMock.delete = vi.fn(() => ({ eq: deleteEqMock }))
+
+      const { deleteDemand } = useIirgdDemands()
+      const res = await deleteDemand('dem-dup-1', 'Cadastro duplicado por equívoco do usuário')
+
+      expect(res).toBe(true)
+      expect(deleteEqMock).toHaveBeenCalledWith('id', 'dem-dup-1')
+      expect(logActionMock).toHaveBeenCalledWith(
+        'DELETE_IIRGD_DEMAND',
+        expect.stringContaining('SIMONE REGINA FONTES SALES'),
+      )
+      expect(logActionMock).toHaveBeenCalledWith(
+        'DELETE_IIRGD_DEMAND',
+        expect.stringContaining('Cadastro duplicado por equívoco do usuário'),
+      )
+    })
+  })
+
+  describe('dismissDuplicatePair', () => {
+    it('blocks non-admin users from dismissing duplicate alerts', async () => {
+      mockCanDeleteIirgdDemand.value = false
+      const { dismissDuplicatePair } = useIirgdDemands()
+
+      await expect(dismissDuplicatePair(['d1', 'd2'])).rejects.toThrow(
+        'Apenas administradores podem confirmar solicitações como não duplicadas.',
+      )
+    })
+
+    it('marks pair with duplicate_reviewed_at and logs DISMISS_IIRGD_DUPLICATE for admin', async () => {
+      mockCanDeleteIirgdDemand.value = true
+      const inMock = vi.fn().mockResolvedValueOnce({ error: null })
+      supabaseFromMock.update = vi.fn(() => ({ in: inMock }))
+
+      const { dismissDuplicatePair } = useIirgdDemands()
+      const res = await dismissDuplicatePair(['d1', 'd2'])
+
+      expect(res).toBe(true)
+      expect(inMock).toHaveBeenCalledWith('id', ['d1', 'd2'])
+      expect(logActionMock).toHaveBeenCalledWith(
+        'DISMISS_IIRGD_DUPLICATE',
+        expect.stringContaining('d1, d2'),
+      )
     })
   })
 })

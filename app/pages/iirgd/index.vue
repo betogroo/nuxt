@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useIirgdDemands } from '~/composables/useIirgdDemands'
+  import type { IirgdDuplicateGroup } from '~/utils/iirgdDuplicates'
 
   definePageMeta({
     icon: 'userBadge',
@@ -18,8 +19,16 @@
     title: 'Dashboard IIRGD',
   })
 
-  const { fetchDemandCounts, fetchIssuedDemandsTrend } = useIirgdDemands()
+  const {
+    fetchDemandCounts,
+    fetchIssuedDemandsTrend,
+    fetchPotentialDuplicateGroups,
+    dismissDuplicatePair,
+  } = useIirgdDemands()
+  const { refreshPendingIirgdDuplicates } = usePendingTasks()
   const { palette: chartPalette } = useChartTheme()
+  const route = useRoute()
+  const toast = useToast()
 
   const { data: trendData, pending: trendPending } = useAsyncData(
     'iirgd-demand-trend',
@@ -116,9 +125,55 @@
     { name: 'Demandas Emitidas', data: trendData.value?.series || [] },
   ])
 
-  const { isIirgdUser, canManageIirgd } = usePermissions()
+  const { isAdmin, isIirgdUser, canManageIirgd } = usePermissions()
   const isModalOpen = ref(false)
   const isBatchModalOpen = ref(false)
+  const isDuplicatesModalOpen = ref(false)
+  const dismissingDuplicateId = ref<string | null>(null)
+
+  const {
+    data: duplicateGroups,
+    pending: duplicatesPending,
+    refresh: refreshDuplicateGroups,
+  } = useAsyncData(
+    'iirgd-duplicate-groups',
+    async () => {
+      if (!isAdmin.value) return []
+      return await fetchPotentialDuplicateGroups()
+    },
+    {
+      default: () => [] as IirgdDuplicateGroup[],
+      watch: [isAdmin],
+    },
+  )
+
+  watch(
+    () => route.query.reviewDuplicates,
+    (flag) => {
+      if (flag && isAdmin.value) {
+        isDuplicatesModalOpen.value = true
+      }
+    },
+    { immediate: true },
+  )
+
+  const handleDismissDuplicate = async (group: IirgdDuplicateGroup) => {
+    const ids = [group.primaryDemand.id, group.otherDemand.id].filter((id): id is string =>
+      Boolean(id),
+    )
+    if (ids.length === 0) return
+
+    dismissingDuplicateId.value = group.primaryDemand.id || null
+    try {
+      await dismissDuplicatePair(ids)
+      toast.success('Solicitações confirmadas como distintas.')
+      await Promise.all([refreshDuplicateGroups(), refreshPendingIirgdDuplicates()])
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Erro ao dispensar alerta de duplicidade.')
+    } finally {
+      dismissingDuplicateId.value = null
+    }
+  }
 
   const cards = computed(() => {
     const all = [
@@ -219,6 +274,34 @@
     </UiPageHeader>
 
     <UiContainer>
+      <UiAlert
+        v-if="isAdmin && duplicateGroups.length > 0"
+        class="mb-6"
+        type="warning"
+        variant="soft"
+      >
+        <div class="d-flex align-center justify-space-between flex-wrap ga-3">
+          <div>
+            <strong>Possíveis duplicidades detectadas:</strong> {{ duplicateGroups.length }}
+            {{
+              duplicateGroups.length === 1
+                ? 'cidadão possui solicitações altamente semelhantes'
+                : 'cidadãos possuem solicitações altamente semelhantes'
+            }}
+            aguardando revisão do administrador.
+          </div>
+          <UiButton
+            color="warning"
+            prepend-icon="searchDocument"
+            size="sm"
+            variant="solid"
+            @click="isDuplicatesModalOpen = true"
+          >
+            Revisar Duplicidades
+          </UiButton>
+        </div>
+      </UiAlert>
+
       <UiRow>
         <UiCol v-for="card in cards" :key="card.group" cols="12" md="4" sm="6">
           <UiCard
@@ -316,5 +399,13 @@
     <!-- Modal isolado de nova demanda -->
     <IirgdNewDemandModal v-model="isModalOpen" @created="refresh" />
     <IirgdBatchDemandModal v-model="isBatchModalOpen" @created="refresh" />
+    <IirgdDuplicatesListModal
+      v-if="isAdmin"
+      v-model="isDuplicatesModalOpen"
+      :dismissing-id="dismissingDuplicateId"
+      :groups="duplicateGroups"
+      :loading="duplicatesPending"
+      @dismiss="handleDismissDuplicate"
+    />
   </div>
 </template>

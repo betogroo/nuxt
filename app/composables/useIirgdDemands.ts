@@ -8,6 +8,7 @@ import {
   type IirgdDemandStatus,
   type IirgdStatusGroup,
 } from '~/constants/iirgd-status'
+import { detectDuplicateIirgdDemandGroups, type IirgdDuplicateGroup } from '~/utils/iirgdDuplicates'
 
 export interface IirgdCitizen {
   id?: string
@@ -28,6 +29,7 @@ export interface IirgdDemand {
   observation?: string
   status?: string
   priority?: 'alert' | 'delay' | 'normal' | 'none'
+  duplicate_reviewed_at?: string | null
   created_by?: string | null
   created_at?: string
   updated_at?: string
@@ -58,7 +60,7 @@ export const useIirgdDemands = () => {
   const supabase = useSupabaseClient()
   const user = useSupabaseUser()
   const { logAction } = useLogger()
-  const { isIirgdUser } = usePermissions()
+  const { isIirgdUser, canDeleteIirgdDemand } = usePermissions()
 
   const fetchDemandCounts = async () => {
     // 1. Fetch antecedent document type ids
@@ -449,7 +451,7 @@ export const useIirgdDemands = () => {
   const fetchCitizenHistory = async (citizenId: string) => {
     const { data, error } = await supabase
       .from('iirgd_demands')
-      .select('*')
+      .select('*, iirgd_document_types(name), profiles(name)')
       .eq('citizen_id', citizenId)
       .order('created_at', { ascending: false })
 
@@ -895,6 +897,99 @@ export const useIirgdDemands = () => {
     return sortedDemands
   }
 
+  const deleteDemand = async (id: string, reason: string) => {
+    if (!canDeleteIirgdDemand.value) {
+      throw new Error('Apenas administradores podem excluir demandas do IIRGD.')
+    }
+
+    const trimmedReason = reason.trim()
+    if (trimmedReason.length < 5) {
+      throw new Error('Informe um motivo com pelo menos 5 caracteres para excluir a demanda.')
+    }
+
+    const { data: existing, error: fetchErr } = await supabase
+      .from('iirgd_demands')
+      .select(
+        'id, station_code, status, created_at, observation, iirgd_citizens(name, rg, cpf), iirgd_document_types(name)',
+      )
+      .eq('id', id)
+      .single()
+
+    if (fetchErr || !existing) {
+      throw new Error('Demanda não encontrada para exclusão.')
+    }
+
+    const { error: deleteErr } = await supabase.from('iirgd_demands').delete().eq('id', id)
+
+    if (deleteErr) {
+      console.error(deleteErr)
+      throw new Error(deleteErr.message || 'Erro ao excluir a demanda do IIRGD.')
+    }
+
+    const citizen = existing.iirgd_citizens as
+      { name?: string | null; rg?: string | null; cpf?: string | null } | null | undefined
+    const docType = existing.iirgd_document_types as { name?: string | null } | null | undefined
+    const statusLabel =
+      IIRGD_STATUS_LABELS[existing.status as IirgdDemandStatus] || existing.status || '-'
+    const citizenName = citizen?.name || 'Cidadão não identificado'
+    const docInfo = docType?.name || 'Não informado'
+
+    await logAction(
+      'DELETE_IIRGD_DEMAND',
+      `Demanda IIRGD excluída: ID ${id} | Cidadão: ${citizenName} | Posto: ${existing.station_code} | Tipo: ${docInfo} | Status: ${statusLabel} | Motivo: ${trimmedReason}`,
+    )
+
+    return true
+  }
+
+  const fetchPotentialDuplicateGroups = async (
+    recentDays: number = 7,
+  ): Promise<IirgdDuplicateGroup[]> => {
+    const cutoffIso = new Date(Date.now() - recentDays * 24 * 60 * 60 * 1000).toISOString()
+
+    const { data, error } = await supabase
+      .from('iirgd_demands')
+      .select(
+        'id, citizen_id, document_type_id, station_code, observation, status, duplicate_reviewed_at, created_by, created_at, iirgd_citizens(id, name, rg, cpf), iirgd_document_types(name), profiles(name)',
+      )
+      .or(`status.not.in.(${IIRGD_CONCLUDED_STATUSES.join(',')}),created_at.gte.${cutoffIso}`)
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      console.error('Erro ao buscar possíveis duplicidades do IIRGD:', error)
+      return []
+    }
+
+    return detectDuplicateIirgdDemandGroups((data || []) as IirgdDemand[], { recentDays })
+  }
+
+  const dismissDuplicatePair = async (demandIds: string[]): Promise<boolean> => {
+    if (!canDeleteIirgdDemand.value) {
+      throw new Error('Apenas administradores podem confirmar solicitações como não duplicadas.')
+    }
+
+    const cleanIds = Array.from(new Set(demandIds.filter(Boolean)))
+    if (cleanIds.length === 0) return false
+
+    const nowIso = new Date().toISOString()
+    const { error } = await supabase
+      .from('iirgd_demands')
+      .update({ duplicate_reviewed_at: nowIso })
+      .in('id', cleanIds)
+
+    if (error) {
+      console.error(error)
+      throw new Error(error.message || 'Erro ao marcar solicitações como revisadas.')
+    }
+
+    await logAction(
+      'DISMISS_IIRGD_DUPLICATE',
+      `Possível duplicidade revisada e confirmada como solicitações distintas para demanda(s): ${cleanIds.join(', ')}`,
+    )
+
+    return true
+  }
+
   return {
     fetchDemands,
     fetchDemandCounts,
@@ -905,6 +1000,9 @@ export const useIirgdDemands = () => {
     createDemand,
     updateDemand,
     updateDemandsBatch,
+    deleteDemand,
+    fetchPotentialDuplicateGroups,
+    dismissDuplicatePair,
     checkExistingCitizensAndActiveDemands,
     createDemandsBatch,
     fetchOlderUnconcludedDemand,
