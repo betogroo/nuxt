@@ -74,13 +74,55 @@ describe('usePendingTasks', () => {
           eq: vi.fn().mockResolvedValue(characteristicKeysMockEq),
         }
       }
+      if (table === 'brands') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockResolvedValue({ count: 0, error: null }),
+        }
+      }
+      if (table === 'iirgd_demands') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          or: vi.fn().mockResolvedValue({
+            data: [
+              {
+                id: 'dup-1',
+                citizen_id: 'cit-1',
+                document_type_id: 'doc-1',
+                station_code: '1062-9',
+                status: 'new',
+                duplicate_reviewed_at: null,
+                created_by: 'u1',
+                created_at: new Date().toISOString(),
+              },
+              {
+                id: 'dup-2',
+                citizen_id: 'cit-1',
+                document_type_id: 'doc-1',
+                station_code: '1062-9',
+                status: 'new',
+                duplicate_reviewed_at: null,
+                created_by: 'u1',
+                created_at: new Date().toISOString(),
+              },
+            ],
+            error: null,
+          }),
+        }
+      }
     })
 
-    const { totalPending, pendingCharacteristicKeysCount, refreshAll } = usePendingTasks()
+    const {
+      totalPending,
+      pendingCharacteristicKeysCount,
+      pendingIirgdDuplicatesCount,
+      refreshAll,
+    } = usePendingTasks()
 
     await new Promise((r) => setTimeout(r, 10))
 
-    expect(totalPending.value).toBe(21) // 3 + 2 + 4 + 1 + 5 + 6
+    expect(pendingIirgdDuplicatesCount.value).toBe(1)
+    expect(totalPending.value).toBe(22) // 3 + 2 + 4 + 1 + 5 + 6 + 0 + 1
     expect(pendingCharacteristicKeysCount.value).toBe(6)
     await expect(refreshAll()).resolves.not.toThrow()
   })

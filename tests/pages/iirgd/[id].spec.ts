@@ -10,17 +10,25 @@ mockNuxtImport('useRoute', () => () => ({ params: { id: '123' } }))
 mockNuxtImport('useRouter', () => () => ({ push: vi.fn(), back: vi.fn() }))
 mockNuxtImport('useSupabaseClient', () => () => ({}))
 mockNuxtImport('useSupabaseUser', () => () => ({ value: { id: 'test-user' } }))
-mockNuxtImport('useProfile', () => () => ({ profile: { value: { role: 'admin' } } }))
+const mockProfile = { value: { role: 'admin' } }
+mockNuxtImport('useProfile', () => () => ({ profile: mockProfile }))
 
+const deleteDemandMock = vi.fn().mockResolvedValue(true)
 mockNuxtImport('useIirgdDemands', () => {
   return () => ({
     fetchDemandById: vi.fn(),
     updateDemand: vi.fn(),
+    deleteDemand: deleteDemandMock,
+    dismissDuplicatePair: vi.fn().mockResolvedValue(true),
     fetchCitizenHistory: vi.fn(),
     fetchDemandStatusHistory: vi.fn(),
     fetchOlderUnconcludedDemand: vi.fn().mockResolvedValue(null),
   })
 })
+
+mockNuxtImport('usePendingTasks', () => () => ({
+  refreshPendingIirgdDuplicates: vi.fn().mockResolvedValue(undefined),
+}))
 
 mockNuxtImport('useIirgdSettings', () => {
   return () => ({
@@ -88,5 +96,21 @@ describe('IIRGD Detail Page', () => {
 
     expect(vm.isEditing).toBe(true)
     expect(vm.status).toBe('Novo')
+  })
+
+  it('should expose delete button only for admin users', () => {
+    mockProfile.value = { role: 'admin' }
+    const adminWrapper = shallowMount(IirgdDetailPage, {
+      global: { renderStubDefaultSlot: true },
+    })
+    expect(adminWrapper.html()).toContain('Excluir')
+
+    mockProfile.value = { role: 'iirgd_manager' }
+    const managerWrapper = shallowMount(IirgdDetailPage, {
+      global: { renderStubDefaultSlot: true },
+    })
+    expect(managerWrapper.html()).not.toContain('Excluir')
+
+    mockProfile.value = { role: 'admin' }
   })
 })

@@ -1135,6 +1135,7 @@ export type Database = {
           created_at: string | null
           created_by: string | null
           document_type_id: string | null
+          duplicate_reviewed_at: string | null
           id: string
           observation: string | null
           station_code: string
@@ -1146,6 +1147,7 @@ export type Database = {
           created_at?: string | null
           created_by?: string | null
           document_type_id?: string | null
+          duplicate_reviewed_at?: string | null
           id?: string
           observation?: string | null
           station_code: string
@@ -1157,6 +1159,7 @@ export type Database = {
           created_at?: string | null
           created_by?: string | null
           document_type_id?: string | null
+          duplicate_reviewed_at?: string | null
           id?: string
           observation?: string | null
           station_code?: string

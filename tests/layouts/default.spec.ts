@@ -37,6 +37,7 @@ const mockPendingTasks = {
   pendingCharacteristicKeysCount: ref(0),
   pendingBrandsCount: ref(0),
   pendingReturnsCount: ref(0),
+  pendingIirgdDuplicatesCount: ref(0),
   totalPending: ref(6),
   refreshAll: vi.fn().mockResolvedValue(undefined),
 }

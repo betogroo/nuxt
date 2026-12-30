@@ -6,13 +6,20 @@ import IirgdPage from '~/pages/iirgd/index.vue'
 
 mockNuxtImport('useHead', () => vi.fn())
 mockNuxtImport('definePageMeta', () => vi.fn())
+mockNuxtImport('useRoute', () => () => ({ query: {} }))
 
 mockNuxtImport('useIirgdDemands', () => {
   return () => ({
     fetchDemandCounts: vi.fn(),
     fetchIssuedDemandsTrend: vi.fn(),
+    fetchPotentialDuplicateGroups: vi.fn().mockResolvedValue([]),
+    dismissDuplicatePair: vi.fn().mockResolvedValue(true),
   })
 })
+
+mockNuxtImport('usePendingTasks', () => () => ({
+  refreshPendingIirgdDuplicates: vi.fn().mockResolvedValue(undefined),
+}))
 
 const mockProfile = ref<{ role: string }>({ role: 'admin' })
 
@@ -36,6 +43,13 @@ mockNuxtImport('useAsyncData', () => {
     if (key === 'iirgd-demand-counts') {
       return {
         data: mockCountsData,
+        pending: ref(false),
+        refresh: vi.fn(),
+      }
+    }
+    if (key === 'iirgd-duplicate-groups') {
+      return {
+        data: ref([]),
         pending: ref(false),
         refresh: vi.fn(),
       }

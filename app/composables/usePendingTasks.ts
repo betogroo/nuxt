@@ -1,4 +1,7 @@
 import type { Database } from '~/types/database.types'
+import type { IirgdDemand } from '~/composables/useIirgdDemands'
+import { IIRGD_CONCLUDED_STATUSES } from '~/constants/iirgd-status'
+import { detectDuplicateIirgdDemandGroups } from '~/utils/iirgdDuplicates'
 
 export const usePendingTasks = () => {
   const supabase = useSupabaseClient<Database>()
@@ -127,6 +130,29 @@ export const usePendingTasks = () => {
     { default: () => 0 },
   )
 
+  const { data: pendingIirgdDuplicatesCount, refresh: refreshPendingIirgdDuplicates } =
+    useAsyncData(
+      'pending-iirgd-duplicates-count',
+      async () => {
+        const cutoffIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
+        const { data, error } = await supabase
+          .from('iirgd_demands')
+          .select(
+            'id, citizen_id, document_type_id, station_code, status, duplicate_reviewed_at, created_by, created_at',
+          )
+          .or(`status.not.in.(${IIRGD_CONCLUDED_STATUSES.join(',')}),created_at.gte.${cutoffIso}`)
+
+        if (error) {
+          console.error('Erro ao buscar possíveis duplicidades do IIRGD:', error)
+          return 0
+        }
+
+        return detectDuplicateIirgdDemandGroups((data || []) as IirgdDemand[], { recentDays: 7 })
+          .length
+      },
+      { default: () => 0 },
+    )
+
   const totalPending = computed(() => {
     return (
       (pendingUnitsCount.value || 0) +
@@ -135,7 +161,8 @@ export const usePendingTasks = () => {
       (pendingProductClassesCount.value || 0) +
       (pendingIirgdDocumentTypesCount.value || 0) +
       (pendingCharacteristicKeysCount.value || 0) +
-      (pendingBrandsCount.value || 0)
+      (pendingBrandsCount.value || 0) +
+      (pendingIirgdDuplicatesCount.value || 0)
     )
   })
 
@@ -148,6 +175,7 @@ export const usePendingTasks = () => {
       refreshPendingIirgdDocumentTypes(),
       refreshPendingCharacteristicKeys(),
       refreshPendingBrands(),
+      refreshPendingIirgdDuplicates(),
     ])
   }
 
@@ -159,6 +187,7 @@ export const usePendingTasks = () => {
     pendingBrandsCount,
     pendingReturnsCount,
     pendingIirgdDocumentTypesCount,
+    pendingIirgdDuplicatesCount,
     totalPending,
     refreshAll,
     refreshPendingUnits,
@@ -167,5 +196,6 @@ export const usePendingTasks = () => {
     refreshPendingCharacteristicKeys,
     refreshPendingReturns,
     refreshPendingIirgdDocumentTypes,
+    refreshPendingIirgdDuplicates,
   }
 }

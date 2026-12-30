@@ -30,6 +30,7 @@
     pendingCharacteristicKeysCount,
     pendingBrandsCount,
     pendingReturnsCount,
+    pendingIirgdDuplicatesCount,
     totalPending,
     refreshAll: refreshPendingTasks,
   } = usePendingTasks()
@@ -65,6 +66,7 @@
     [APP_ROUTES.admin.productClasses]: pendingProductClassesCount.value,
     [APP_ROUTES.admin.productCharacteristics]: pendingCharacteristicKeysCount.value,
     [APP_ROUTES.admin.brands]: pendingBrandsCount.value,
+    [APP_ROUTES.iirgd.index]: pendingIirgdDuplicatesCount.value,
   }))
 
   const getSubgroupBadge = (subgroupLinks: { path: string }[]): number => {
@@ -391,6 +393,14 @@
               :subtitle="`${pendingReturnsCount} pedido(s) de retorno em demandas`"
               title="Retornos de Status"
               :to="APP_ROUTES.demands.index"
+            />
+            <UiListItem
+              v-if="pendingIirgdDuplicatesCount > 0"
+              :prepend-icon="getIcon(APP_ROUTES.iirgd.index)"
+              rounded="lg"
+              :subtitle="`${pendingIirgdDuplicatesCount} cidadão(s) com solicitações possivelmente duplicadas`"
+              title="Possíveis Duplicidades (IIRGD)"
+              :to="`${APP_ROUTES.iirgd.index}?reviewDuplicates=1`"
             />
           </UiList>
         </UiCard>
